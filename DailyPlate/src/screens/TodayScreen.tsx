@@ -17,7 +17,24 @@ import { UsageNote } from "@/components/UsageNote";
 import { PersonalizationInsightBanner } from "@/components/PersonalizationInsightBanner";
 import { useAppStore } from "@/store/useAppStore";
 import { slotsForMealsPerDay } from "@/utils/generateDayPlan";
-import { effectiveMealSizes, mealShareNote } from "@/utils/mealTargets";
+import {
+  freedShareNote,
+  mealAboveCeiling,
+  mealSetupKey,
+  mealShareNote,
+  shouldAskMealCeiling,
+  slotName,
+  splitPrefs,
+} from "@/utils/mealTargets";
+import { calorieFloorApplies } from "@/utils/tdee";
+import { isMealLocked } from "@/utils/mealLocks";
+import {
+  CalorieFloorNote,
+  FreedShareNote,
+  MealCeilingNotice,
+  RebalanceOffer,
+  calorieFloorText,
+} from "@/components/DayBalanceNotes";
 import { fromDateKey } from "@/utils/date";
 import {
   countsFromOverride,
@@ -44,6 +61,11 @@ type UndoState = {
   undo: () => void;
 };
 
+/** D7 / D10: an open offer to re-balance today around a logged snack or a skipped meal. */
+type Offer =
+  | { kind: "snack"; loggedAt: string; text: string }
+  | { kind: "slot"; slot: MealSlotId; text: string };
+
 const REGENERATE_CONFIRM =
   "Regenerate today's meals? This changes today's plan and your grocery list. Meals you kept or marked eaten stay the same.";
 
@@ -67,6 +89,7 @@ export function TodayScreen() {
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [expandedSlot, setExpandedSlot] = useState<MealSlotId | "init" | null>("init");
   const [undo, setUndo] = useState<UndoState | null>(null);
+  const [offer, setOffer] = useState<Offer | null>(null);
   const undoTimer = useRef<number | null>(null);
 
   const targets = useAppStore((s) => s.targets);
@@ -85,12 +108,30 @@ export function TodayScreen() {
   const removeSnackLog = useAppStore((s) => s.removeSnackLog);
   const todayNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.today);
   const dismissUsageNote = useAppStore((s) => s.dismissUsageNote);
+  const lockedMeals = useAppStore((s) => s.lockedMeals);
+  const setRebalance = useAppStore((s) => s.setRebalance);
+  const setDeclineFreedShare = useAppStore((s) => s.setDeclineFreedShare);
+  const setMealCeiling = useAppStore((s) => s.setMealCeiling);
+  const undoMealCeiling = useAppStore((s) => s.undoMealCeiling);
+  const floorNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.calorieFloor === true);
   const personalizationInsight = useAppStore((s) => s.personalizationInsight);
   const dismissPersonalizationInsight = useAppStore((s) => s.dismissPersonalizationInsight);
 
-  const shareNote = userProfile
-    ? mealShareNote(slotsForMealsPerDay(userProfile), effectiveMealSizes(userProfile))
+  const profileSlots = userProfile ? slotsForMealsPerDay(userProfile) : [];
+  const prefs = userProfile ? splitPrefs(userProfile, profileSlots) : null;
+  // D4: where freed calories went, with Decline; a Large-only setup keeps the plain note.
+  const freedNote = prefs
+    ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed)
     : null;
+  const shareNote = prefs && !freedNote ? mealShareNote(profileSlots, prefs.sizes) : null;
+  // D9: one meal above 60% of the day.
+  const overCeiling = prefs ? mealAboveCeiling(profileSlots, prefs, targets.calories) : null;
+  const askCeiling =
+    prefs != null &&
+    shouldAskMealCeiling(overCeiling, userProfile?.mealCeiling, mealSetupKey(profileSlots, prefs.sizes));
+  // T8: said once.
+  const showFloorNote =
+    userProfile != null && !floorNoteDismissed && calorieFloorApplies(userProfile, targets.calories);
 
   const slotOrder = userProfile
     ? slotsForMealsPerDay(userProfile)
@@ -190,19 +231,81 @@ export function TodayScreen() {
     undoTimer.current = window.setTimeout(() => setUndo(null), ms);
   }
 
+  /** Meals still open today (not logged, kept or locked), other than `except`. */
+  function openMealsExcept(except: MealSlotId | null) {
+    return sortedMeals.filter(
+      (m) =>
+        m.slot !== except &&
+        !dayTracking?.[m.slot] &&
+        !m.kept &&
+        !isMealLocked(lockedMeals, todayDateKey, m.slot),
+    );
+  }
+
+  function clearSlotOffer(slot: MealSlotId) {
+    setOffer((o) => (o?.kind === "slot" && o.slot === slot ? null : o));
+  }
+
   function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
     const previous = dayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
     if (entry === null) {
       setUndo(null);
+      clearSlotOffer(slot);
       return;
     }
     const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
     setExpandedSlot(remaining?.slot ?? null);
+    // D10: offer to move a skipped meal's calories; nothing changes without a Yes.
+    const meal = sortedMeals.find((m) => m.slot === slot);
+    const kcal = Math.round(meal?.portion?.target.calories ?? meal?.recipe.calories ?? 0);
+    if (entry.status === "skipped" && kcal > 0 && openMealsExcept(slot).length > 0) {
+      setOffer({
+        kind: "slot",
+        slot,
+        text: `Move ${slotName(slot)}'s calories (about ${(Math.round(kcal / 10) * 10).toLocaleString()} kcal) to your other open meals today?`,
+      });
+    } else {
+      clearSlotOffer(slot);
+    }
     showUndo({
       message: fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry),
-      undo: () => setMealTracking(todayDateKey, slot, previous),
+      undo: () => {
+        setMealTracking(todayDateKey, slot, previous);
+        clearSlotOffer(slot);
+      },
     });
+  }
+
+  function acceptOffer(o: Offer) {
+    setOffer(null);
+    if (o.kind === "slot") {
+      setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, true);
+      showUndo({
+        message: `Moved ${slotName(o.slot)}'s calories to your open meals`,
+        undo: () => setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, false),
+      });
+    } else {
+      setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, true);
+      showUndo({
+        message: "Re-balanced the rest of today",
+        undo: () => setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, false),
+      });
+    }
+  }
+
+  function chooseCeiling(choice: "keep" | "spread") {
+    if (!overCeiling) return;
+    const slot = overCeiling.slot;
+    const result = setMealCeiling(choice);
+    if (!result) return;
+    const message =
+      choice === "keep"
+        ? `Large ${slot}s: allowed. You can reset this in Settings.`
+        : result.addedSnack
+          ? `Added a snack and spread some of ${slot} into it`
+          : `Spread some of ${slot} into your snack`;
+    showUndo({ message, undo: () => undoMealCeiling(result) }, 10000);
   }
 
   function handleSnackLogged(entry: MealTrackingEntry) {
@@ -215,8 +318,20 @@ export function TodayScreen() {
     });
     showUndo({
       message: `Logged ${entry.note ?? "snack"} · ${after.calories.toLocaleString()} kcal and ${after.protein} g protein left today`,
-      undo: () => removeSnackLog(todayDateKey, entry.loggedAt),
+      undo: () => {
+        removeSnackLog(todayDateKey, entry.loggedAt);
+        setOffer((o) => (o?.kind === "snack" && o.loggedAt === entry.loggedAt ? null : o));
+      },
     });
+    // D7: offer to re-balance the rest of the day; nothing changes without a Yes.
+    const kcal = Math.round(entry.calories ?? 0);
+    if (kcal > 0 && openMealsExcept(null).length > 0) {
+      setOffer({
+        kind: "snack",
+        loggedAt: entry.loggedAt,
+        text: `Re-balance the rest of today? Your open meals get about ${(Math.round(kcal / 10) * 10).toLocaleString()} kcal smaller to stay on target.`,
+      });
+    }
   }
 
   return (
@@ -233,6 +348,15 @@ export function TodayScreen() {
           <UsageNote
             text="Tap the circle to mark a meal eaten. Open a row for details, or use ⋯ to adjust servings, skip, or log something else."
             onDismiss={() => dismissUsageNote("today")}
+          />
+        </div>
+      )}
+
+      {showFloorNote && userProfile && (
+        <div className="section-gap">
+          <CalorieFloorNote
+            text={calorieFloorText(targets.calories, userProfile.sex)}
+            onDismiss={() => dismissUsageNote("calorieFloor")}
           />
         </div>
       )}
@@ -286,8 +410,23 @@ export function TodayScreen() {
           )}
         </div>
 
+        {freedNote && prefs && sortedMeals.length > 0 && (
+          <FreedShareNote
+            text={freedNote}
+            declined={prefs.declineFreed}
+            onToggle={() => setDeclineFreedShare(!prefs.declineFreed)}
+          />
+        )}
         {shareNote && sortedMeals.length > 0 && (
           <p className="px-1 text-xs leading-snug text-slate-500">{shareNote}</p>
+        )}
+        {askCeiling && overCeiling && sortedMeals.length > 0 && (
+          <MealCeilingNotice
+            slot={overCeiling.slot}
+            share={overCeiling.share}
+            onKeep={() => chooseCeiling("keep")}
+            onSpread={() => chooseCeiling("spread")}
+          />
         )}
 
         {sortedMeals.length === 0 ? (
@@ -319,6 +458,15 @@ export function TodayScreen() {
               </li>
             ))}
           </ul>
+        )}
+
+        {offer && (
+          <RebalanceOffer
+            text={offer.text}
+            yesLabel={offer.kind === "slot" ? "Move them" : "Re-balance"}
+            onYes={() => acceptOffer(offer)}
+            onNo={() => setOffer(null)}
+          />
         )}
 
         {/* Under the meals so both are visible on a phone without scrolling past the day. */}
@@ -381,7 +529,10 @@ export function TodayScreen() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => removeSnackLog(todayDateKey, entry.loggedAt)}
+                  onClick={() => {
+                    removeSnackLog(todayDateKey, entry.loggedAt);
+                    setOffer((o) => (o?.kind === "snack" && o.loggedAt === entry.loggedAt ? null : o));
+                  }}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50"
                   aria-label={`Remove ${entry.note ?? "snack"}`}
                 >

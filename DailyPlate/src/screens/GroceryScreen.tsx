@@ -143,9 +143,10 @@ export function GroceryScreen() {
             todayOverride: todayHouseholdOverride,
           });
           if (!prep) return null;
-          // A batch cooked on a past day, or today and already eaten, needs nothing more.
+          // A batch cooked on a past day, or today and already logged, needs nothing more
+          // (a skipped cook day doesn't count as cooked).
           const cook = prep.days[0]!;
-          if (meal.mealPrep && batchAlreadyCooked({ dateKey: cook.dateKey, slot: cook.meal.slot }, todayDateKey, mealTracking[todayDateKey])) {
+          if (meal.mealPrep && batchAlreadyCooked({ dateKey: cook.dateKey, slot: cook.meal.slot }, todayDateKey, mealTracking[cook.dateKey])) {
             return [];
           }
           return prep.lines;

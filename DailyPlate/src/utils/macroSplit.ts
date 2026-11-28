@@ -17,7 +17,7 @@ export const MACRO_SPLIT_OPTIONS: {
   },
   {
     id: "lower_carb",
-    label: "40/60 Fat to Carbs",
+    label: "40/60 Carbs to Fat",
     description: "Higher fat — steadier energy with fewer carbs.",
   },
 ];

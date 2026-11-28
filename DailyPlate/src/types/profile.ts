@@ -63,6 +63,18 @@ export type CookingLimit = "microwave_only" | "no_oven" | "short_time" | "little
 export type MealSize = "light" | "normal" | "large";
 export type MealSizes = Partial<Record<MealSourceSlot, MealSize>>;
 
+/**
+ * D9: the answer to "one meal is above 60% of the day", remembered for the meal setup it was given
+ * for (which meals, their sizes, number of snacks; see mealSetupKey).
+ */
+export interface MealCeilingChoice {
+  setup: string;
+  slot: MealSourceSlot;
+  /** The meal's share of the day when the answer was given (0–1). */
+  share: number;
+  choice: "keep" | "spread";
+}
+
 export interface UserProfile {
   age: number;
   sex: BiologicalSex;
@@ -93,6 +105,10 @@ export interface UserProfile {
   mealTiming: MealTimingPreference | null;
   /** Light / Normal / Large per meal. Older saves use mealTiming (see effectiveMealSizes). */
   mealSizes?: MealSizes;
+  /** D4: calories freed by a skipped or Light meal stay unplanned (the day ends lower). */
+  declineFreedShare?: boolean;
+  /** D9: Keep or Spread out for a meal above 60% of the day. */
+  mealCeiling?: MealCeilingChoice | null;
   favoriteFoodChips: string[];
   dislikedFoodChips: string[];
   /** Comma-separated extra favorites matched against recipe text. */

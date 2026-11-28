@@ -28,16 +28,20 @@ export function groceryMealsForDay(
 }
 
 /**
- * A batch is already cooked (nothing left to buy for its leftover days) when its cook day is past,
- * or is today and that meal is already logged.
+ * A batch is already cooked (nothing left to buy for its other days) when its cook day is past, or
+ * is today and that meal is already logged. A cook-day meal logged as Skipped means the batch
+ * wasn't cooked, so its groceries stay on the list (G3).
  */
 export function batchAlreadyCooked(
   cook: { dateKey: string; slot: PlannedMeal["slot"] },
   todayKey: string,
-  todayTracking: DayMealTracking | undefined,
+  /** Logs for the cook day. */
+  cookDayTracking: DayMealTracking | undefined,
 ): boolean {
+  const entry = cookDayTracking?.[cook.slot];
+  if (entry?.status === "skipped") return false;
   if (cook.dateKey < todayKey) return true;
-  return cook.dateKey === todayKey && todayTracking?.[cook.slot] != null;
+  return cook.dateKey === todayKey && entry != null;
 }
 
 /**

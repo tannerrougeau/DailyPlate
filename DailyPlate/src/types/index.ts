@@ -235,6 +235,11 @@ export interface MealTrackingEntry {
   carbs?: number;
   fat?: number;
   fiber?: number;
+  /**
+   * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
+   * open meals get smaller (D7), or a skipped meal's calories move to the open meals (D10).
+   */
+  rebalance?: boolean;
 }
 
 /** Per-day meal logs keyed by slot. */

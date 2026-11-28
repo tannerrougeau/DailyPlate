@@ -38,7 +38,19 @@ import {
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
 import { applyGoalPortions, samePortions } from "@/utils/mealPortions";
-import { effectiveMealSizes, splitMealTargets } from "@/utils/mealTargets";
+import {
+  MAIN_MEALS,
+  MEAL_CEILING_SHARE,
+  SNACK_FILL_KCAL,
+  effectiveMealSizes,
+  mealAboveCeiling,
+  mealSetupKey,
+  slotShares,
+  splitMealTargets,
+  splitPrefs,
+} from "@/utils/mealTargets";
+import { mealsPerDayFromSelections } from "@/utils/planningPrefs";
+import type { MealCeilingChoice } from "@/types/profile";
 import {
   applyTopic,
   topicQuestions,
@@ -119,7 +131,8 @@ import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
 
 export type NavTab = "today" | "plan" | "recipes" | "grocery" | "guide";
-export type UsageNoteKey = "today" | "plan" | "recipes" | "grocery";
+/** "calorieFloor": the one-time note that the daily calorie floor applies (T8). */
+export type UsageNoteKey = "today" | "plan" | "recipes" | "grocery" | "calorieFloor";
 
 function mealsForDate(
   s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey">,
@@ -413,7 +426,7 @@ function buildDayPlanRespectingLocks(
   keepSlots?: Set<MealSlotId>,
 ): DayPlanBuildResult | null {
   const library = recipesFor(state);
-  const opts = buildGenerateOptions(state, overrides);
+  const opts = buildGenerateOptions(state, overrides, dateKey);
   if (!opts) return null;
 
   const existing = mealsForDate(state, dateKey);
@@ -465,6 +478,8 @@ function buildGenerateOptions(
   > &
     Partial<Pick<AppState, "swapLog" | "tdeeFeedbackHistory">>,
   overrides?: GenerateOverrides,
+  /** The day being planned (Q4 repeat windows). */
+  dateKey?: string,
 ): GenerateOptions | null {
   if (!s.userProfile) return null;
   const minimumProteinGrams = effectiveMinimumProteinGrams(s.userProfile);
@@ -504,16 +519,23 @@ function buildGenerateOptions(
     kitchenEquipment: s.userProfile.kitchenEquipment,
     cookingLimits: s.userProfile.cookingLimits,
     budget: s.userProfile.budget,
+    dateKey,
     ingredientVariety: s.userProfile.ingredientVariety ?? "minimal",
     personalization: {
       profile: s.userProfile,
       signals,
     },
-    slotTargets: splitMealTargets({
-      daily: s.targets,
-      slots: slotsForMealsPerDay(s.userProfile).map((slot) => ({ slot, kind: "cooked" as const })),
-      sizes: effectiveMealSizes(s.userProfile),
-    }),
+    slotTargets: (() => {
+      const slots = slotsForMealsPerDay(s.userProfile);
+      const prefs = splitPrefs(s.userProfile, slots);
+      return splitMealTargets({
+        daily: s.targets,
+        slots: slots.map((slot) => ({ slot, kind: "cooked" as const })),
+        sizes: prefs.sizes,
+        declineFreed: prefs.declineFreed,
+        spread: prefs.spread,
+      });
+    })(),
   };
 }
 
@@ -677,6 +699,17 @@ export interface AppState {
    * day's other open meals. Returns the previous size (for Undo), or undefined if there's no meal.
    */
   setMealDaySize: (dateKey: string, slot: MealSlotId, size: DaySize | null) => DaySize | null | undefined;
+  /** D7 / D10: Yes (or No / Undo) to re-balancing the day around a logged snack or a skipped meal. */
+  setRebalance: (dateKey: string, target: RebalanceTarget, on: boolean) => void;
+  /** D4: decline (or allow again) moving freed calories to other meals. */
+  setDeclineFreedShare: (decline: boolean) => void;
+  /**
+   * D9: Keep or Spread out for a meal above 60% of the day (null = Reset). Spread out adds a snack
+   * when the existing snacks can't take the excess (filled into today's and upcoming plans).
+   * Returns what's needed to undo it, or null when nothing applied.
+   */
+  setMealCeiling: (choice: MealCeilingChoice["choice"] | null) => MealCeilingUndo | null;
+  undoMealCeiling: (undo: MealCeilingUndo) => void;
   addSnackLog: (dateKey: string, entry: MealTrackingEntry) => void;
   /** Count a usage event (details opened, Adjust used, meal cards shown). */
   recordUsage: (kind: UsageEvent["kind"], n?: number) => void;
@@ -824,6 +857,7 @@ export const useAppStore = create<AppState>()(
         plan: false,
         recipes: false,
         grocery: false,
+        calorieFloor: false,
       },
       favoriteIds: [],
       dislikedIds: [],
@@ -1113,7 +1147,7 @@ export const useAppStore = create<AppState>()(
         const noticeKeys: string[] = [];
         for (const key of keys) {
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1175,7 +1209,7 @@ export const useAppStore = create<AppState>()(
         const noticeKeys: string[] = [];
         for (const key of keys) {
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1312,7 +1346,7 @@ export const useAppStore = create<AppState>()(
           const key = toDateKey(new Date(year, month, day));
           monthKeys.push(key);
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1473,12 +1507,14 @@ export const useAppStore = create<AppState>()(
       },
 
       applyTopicAnswer: (topic, draft) => {
-        const profile = get().userProfile;
+        const state = get();
+        const profile = state.userProfile;
         if (!profile) return;
         const next = applyTopic(profile, topic, draft);
         set({
           userProfile: next,
-          ...(topic === "targets" ? { targets: applyProfileToTargets(next) } : {}),
+          // T1: recalculated only when a target input changed; an applied target is kept otherwise.
+          ...(topic === "targets" ? { targets: targetsAfterProfileChange(profile, next, state.targets) } : {}),
         });
         void get().syncAccountSnapshot();
       },
@@ -1913,6 +1949,117 @@ export const useAppStore = create<AppState>()(
         return previous;
       },
 
+      setRebalance: (dateKey, target, on) => {
+        set((s) => {
+          if (target.kind === "snack") {
+            const list = s.snackLogs[dateKey];
+            if (!list) return {};
+            return {
+              snackLogs: {
+                ...s.snackLogs,
+                [dateKey]: list.map((e) => (e.loggedAt === target.loggedAt ? withRebalance(e, on) : e)),
+              },
+            };
+          }
+          const entry = s.mealTracking[dateKey]?.[target.slot];
+          if (!entry) return {};
+          return {
+            mealTracking: {
+              ...s.mealTracking,
+              [dateKey]: { ...s.mealTracking[dateKey], [target.slot]: withRebalance(entry, on) },
+            },
+          };
+        });
+        void get().syncAccountSnapshot();
+      },
+
+      setDeclineFreedShare: (decline) => {
+        const profile = get().userProfile;
+        if (!profile) return;
+        set({ userProfile: { ...profile, declineFreedShare: decline ? true : undefined } });
+        void get().syncAccountSnapshot();
+      },
+
+      setMealCeiling: (choice) => {
+        const state = get();
+        const profile = state.userProfile;
+        if (!profile) return null;
+        const previous: MealCeilingUndo["previous"] = {
+          mealCeiling: profile.mealCeiling ?? null,
+          snacksPerDay: profile.snacksPerDay,
+          mealsPerDay: profile.mealsPerDay,
+        };
+        if (choice === null) {
+          set({ userProfile: { ...profile, mealCeiling: null } });
+          void get().syncAccountSnapshot();
+          return { previous, addedSnack: null, addedDays: [] };
+        }
+        const kcal = state.targets.calories;
+        const slots = slotsForMealsPerDay(profile);
+        const prefs = splitPrefs(profile, slots);
+        const over = mealAboveCeiling(slots, prefs, kcal);
+        if (!over) return null;
+        let next: UserProfile = profile;
+        let nextSlots = slots;
+        let addedSnack: MealSlotId | null = null;
+        if (choice === "spread") {
+          // Room left in the snacks (up to 400 kcal each); not enough: add one snack.
+          const shares = slotShares(slots, { sizes: prefs.sizes, dailyKcal: kcal, declineFreed: prefs.declineFreed });
+          const room = slots
+            .filter((x) => !(MAIN_MEALS as MealSlotId[]).includes(x))
+            .reduce((a, x) => a + Math.max(0, SNACK_FILL_KCAL - (shares[x] ?? 0) * kcal), 0);
+          const excess = (over.share - MEAL_CEILING_SHARE) * kcal;
+          const snacks = profile.snacksPerDay ?? 0;
+          if (room + 1 < excess && snacks < 3) {
+            const eaten = profile.eatenMeals ?? ["breakfast", "lunch", "dinner"];
+            next = {
+              ...profile,
+              snacksPerDay: snacks + 1,
+              mealsPerDay: mealsPerDayFromSelections(eaten, snacks + 1),
+            };
+            nextSlots = slotsForMealsPerDay(next);
+            addedSnack = nextSlots.find((x) => !slots.includes(x)) ?? null;
+          }
+        }
+        const share = mealAboveCeiling(nextSlots, prefs, kcal)?.share ?? over.share;
+        next = {
+          ...next,
+          mealCeiling: { setup: mealSetupKey(nextSlots, prefs.sizes), slot: over.slot, share, choice },
+        };
+        set({ userProfile: next });
+        const addedDays: string[] = [];
+        if (addedSnack) {
+          // Put the new snack into today's and upcoming plans right away.
+          const s = get();
+          for (const key of Object.keys(s.dailyPlans).sort()) {
+            if (key < s.todayDateKey || s.lockedDays.includes(key)) continue;
+            const meals = s.dailyPlans[key] ?? [];
+            if (meals.length === 0 || meals.some((m) => m.slot === addedSnack)) continue;
+            get().regenerateSlot(addedSnack, key);
+            if (mealsForDate(get(), key).some((m) => m.slot === addedSnack)) addedDays.push(key);
+          }
+        }
+        void get().syncAccountSnapshot();
+        return { previous, addedSnack, addedDays };
+      },
+
+      undoMealCeiling: (undo) => {
+        const profile = get().userProfile;
+        if (!profile) return;
+        set({
+          userProfile: {
+            ...profile,
+            mealCeiling: undo.previous.mealCeiling,
+            snacksPerDay: undo.previous.snacksPerDay,
+            mealsPerDay: undo.previous.mealsPerDay,
+          },
+        });
+        if (undo.addedSnack) {
+          for (const key of undo.addedDays) get().removeMealSlot(key, undo.addedSnack);
+        }
+        void get().syncAccountSnapshot();
+      },
+
       setWeighedBatch: (dateKey, slot, grams) => {
         const value = grams != null && Number.isFinite(grams) && grams > 0 ? Math.round(grams) : undefined;
         const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
@@ -2016,7 +2163,7 @@ export const useAppStore = create<AppState>()(
         const targetDateKey = dateKey ?? state.todayDateKey;
         if (state.lockedDays.includes(targetDateKey)) return;
         if (isMealLocked(state.lockedMeals, targetDateKey, slot)) return;
-        const opts = buildGenerateOptions(state);
+        const opts = buildGenerateOptions(state, undefined, targetDateKey);
         if (!opts) return;
         const base = mealsForDate(state, targetDateKey);
         const others = base.filter((m) => m.slot !== slot);
@@ -2379,6 +2526,37 @@ export const useAppStore = create<AppState>()(
   ),
 );
 
+/** What a D7 / D10 Yes points at: a logged snack (by loggedAt) or a meal slot. */
+export type RebalanceTarget = { kind: "snack"; loggedAt: string } | { kind: "slot"; slot: MealSlotId };
+
+/** Everything setMealCeiling changed, so Undo can put it back. */
+export type MealCeilingUndo = {
+  previous: Pick<UserProfile, "snacksPerDay" | "mealsPerDay"> & { mealCeiling: MealCeilingChoice | null };
+  addedSnack: MealSlotId | null;
+  addedDays: string[];
+};
+
+function withRebalance(entry: MealTrackingEntry, on: boolean): MealTrackingEntry {
+  const { rebalance: _old, ...rest } = entry;
+  return on ? { ...rest, rebalance: true } : rest;
+}
+
+/** D7: logged snacks the user chose to re-balance around count first in that day's split. */
+export function rebalancedSnackTotals(entries: MealTrackingEntry[] | undefined): DailyTargets | null {
+  const yes = (entries ?? []).filter((e) => e.rebalance);
+  if (yes.length === 0) return null;
+  return yes.reduce<DailyTargets>(
+    (a, e) => ({
+      calories: a.calories + Math.round(e.calories ?? 0),
+      protein: a.protein + Math.round(e.protein ?? 0),
+      carbs: a.carbs + Math.round(e.carbs ?? 0),
+      fat: a.fat + Math.round(e.fat ?? 0),
+      fiber: (a.fiber ?? 0) + Math.round(e.fiber ?? 0),
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+  );
+}
+
 /** Apply profile to targets (call after profile save / activity change). */
 export function applyProfileToTargets(profile: UserProfile): DailyTargets {
   return computeDailyTargets(profile);
@@ -2401,7 +2579,7 @@ function portionedPlans(
   s: AppState,
 ): Pick<AppState, "dailyPlans" | "plannedMeals"> | null {
   if (!s.userProfile || !(s.targets.calories > 0)) return null;
-  const sizes = effectiveMealSizes(s.userProfile);
+  const prefs = splitPrefs(s.userProfile, slotsForMealsPerDay(s.userProfile));
   const resize = (dateKey: string, meals: PlannedMeal[]) => {
     const lockedSlots = new Set(
       meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
@@ -2416,7 +2594,21 @@ function portionedPlans(
         })
         .map((m) => m.slot),
     );
-    return applyGoalPortions(meals, s.targets, { sizes, lockedSlots, fixedSlots, addOns: s.userProfile?.slotAddOns });
+    // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
+    const movedSlots = new Set(
+      meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
+    );
+    const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
+    return applyGoalPortions(meals, s.targets, {
+      sizes: prefs.sizes,
+      declineFreed: prefs.declineFreed,
+      spread: prefs.spread,
+      lockedSlots,
+      fixedSlots,
+      movedSlots,
+      extraFixed,
+      addOns: s.userProfile?.slotAddOns,
+    });
   };
   let dailyChanged = false;
   let todayChanged = false;
@@ -2460,6 +2652,7 @@ useAppStore.subscribe((s, prev) => {
     s.userProfile === prev.userProfile &&
     s.lockedMeals === prev.lockedMeals &&
     s.mealTracking === prev.mealTracking &&
+    s.snackLogs === prev.snackLogs &&
     s.todayDateKey === prev.todayDateKey
   ) {
     return;

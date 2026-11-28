@@ -1,5 +1,5 @@
 import type { DailyTargets, MealSlotId } from "@/types";
-import type { MealSize, MealSizes, MealSourceSlot, MealTimingPreference, UserProfile } from "@/types/profile";
+import type { MealCeilingChoice, MealSize, MealSizes, MealSourceSlot, MealTimingPreference, UserProfile } from "@/types/profile";
 
 /** Default share of the day per slot when every meal is eaten (adds to 1 with one snack). */
 const BASE_SHARES: Record<MealSlotId, number> = {
@@ -45,16 +45,35 @@ export function sizesFromTiming(timing: MealTimingPreference | null | undefined)
   return {};
 }
 
+/** D9: a single meal above this share of the day gets a notice (Keep or Spread out). */
+export const MEAL_CEILING_SHARE = 0.6;
+/** D9: a remembered answer is asked again when the meal rises more than this above the kept share. */
+export const CEILING_RECHECK_POINTS = 0.1;
+/** D3: a Large meal's extra may take other main meals down to this fraction of their share. */
+const DONOR_MIN_FRACTION = 0.5;
+
+export type ShareOptions = {
+  sizes?: MealSizes;
+  dailyKcal?: number;
+  /** D4 declined: freed share (skipped or Light meals) isn't moved; the day ends lower. */
+  declineFreed?: boolean;
+  /** D9 Spread out: this main meal is held to 60% and the excess goes into snacks (up to 400 kcal each). */
+  spread?: MealSourceSlot | null;
+};
+
 /**
- * Share of the day for each slot present (adds to 1).
+ * Share of the day for each slot present (adds to 1 unless freed share was declined).
  * 1. Base shares, with Light (0.6x) and Large (1.4x) on main meals.
- * 2. What's left over (skipped meals, Light meals) goes first to snacks when a main meal is skipped,
+ * 2. More than the whole day: a Large meal's extra comes from the other main meals first (D3),
+ *    then anything still over (e.g. extra snacks) scales everything down evenly.
+ * 3. What's left over (skipped meals, Light meals) goes first to snacks when a main meal is skipped,
  *    filling each snack up to 400 kcal, then to the main meals eaten, weighted toward meals not
- *    marked Light. More than the whole day (extra snacks, Large) scales everything down evenly.
+ *    marked Light (D4). Declined: nothing moves.
+ * 4. Spread out (D9): the chosen meal is held to 60%, the excess fills snacks up to 400 kcal each.
  */
 export function slotShares(
   slots: MealSlotId[],
-  opts: { sizes?: MealSizes; dailyKcal?: number } = {},
+  opts: ShareOptions = {},
 ): Partial<Record<MealSlotId, number>> {
   const sizes = opts.sizes ?? {};
   const share: Partial<Record<MealSlotId, number>> = {};
@@ -62,34 +81,126 @@ export function slotShares(
     const mult = isMain(slot) ? SIZE_MULTIPLIER[sizes[slot] ?? "normal"] : 1;
     share[slot] = (BASE_SHARES[slot] ?? 0.1) * mult;
   }
-  const sum = slots.reduce((a, s) => a + share[s]!, 0);
+  let sum = slots.reduce((a, s) => a + share[s]!, 0);
   if (!(sum > 0)) return share;
-  let pool = 1 - sum;
-  if (pool <= 1e-9) {
-    for (const s of slots) share[s] = share[s]! / sum;
-    return share;
-  }
   const mains = slots.filter(isMain);
   const snacks = slots.filter(isSnack);
-  const mainSkipped = MAIN_MEALS.some((m) => !slots.includes(m));
   const kcal = opts.dailyKcal && opts.dailyKcal > 0 ? opts.dailyKcal : null;
-  if (mainSkipped && kcal && mains.length > 0) {
-    const fill = SNACK_FILL_KCAL / kcal;
+
+  if (sum > 1 + 1e-9) {
+    // D3: the Large extra comes out of the other main meals first.
+    const largeExtra = mains
+      .filter((m) => sizes[m] === "large")
+      .reduce((a, m) => a + BASE_SHARES[m] * (SIZE_MULTIPLIER.large - 1), 0);
+    const donors = mains.filter((m) => sizes[m] !== "large");
+    const donorRoom = donors.reduce((a, m) => a + share[m]! * (1 - DONOR_MIN_FRACTION), 0);
+    const take = Math.min(sum - 1, largeExtra, donorRoom);
+    if (take > 0 && donorRoom > 0) {
+      for (const m of donors) share[m] = share[m]! - (take * share[m]! * (1 - DONOR_MIN_FRACTION)) / donorRoom;
+      sum -= take;
+    }
+    if (sum > 1 + 1e-9) for (const s of slots) share[s] = share[s]! / sum;
+  } else if (!opts.declineFreed) {
+    let pool = 1 - sum;
+    const mainSkipped = MAIN_MEALS.some((m) => !slots.includes(m));
+    if (mainSkipped && kcal && mains.length > 0) {
+      const fill = SNACK_FILL_KCAL / kcal;
+      for (const s of snacks) {
+        const add = Math.min(pool, Math.max(0, fill - share[s]!));
+        share[s] = share[s]! + add;
+        pool -= add;
+      }
+    }
+    const receivers = mains.length > 0 ? mains : snacks;
+    const weights = receivers.map(
+      (s) => share[s]! * (isMain(s) && sizes[s] === "light" ? LIGHT_EXTRA_WEIGHT : 1),
+    );
+    const wsum = weights.reduce((a, b) => a + b, 0);
+    receivers.forEach((s, i) => {
+      share[s] = share[s]! + (wsum > 0 ? (pool * weights[i]!) / wsum : pool / receivers.length);
+    });
+  }
+
+  const spread = opts.spread;
+  if (spread && slots.includes(spread) && share[spread]! > MEAL_CEILING_SHARE && kcal) {
+    let excess = share[spread]! - MEAL_CEILING_SHARE;
+    const cap = SNACK_FILL_KCAL / kcal;
     for (const s of snacks) {
-      const add = Math.min(pool, Math.max(0, fill - share[s]!));
+      const add = Math.min(excess, Math.max(0, cap - share[s]!));
       share[s] = share[s]! + add;
-      pool -= add;
+      share[spread] = share[spread]! - add;
+      excess -= add;
     }
   }
-  const receivers = mains.length > 0 ? mains : snacks;
-  const weights = receivers.map(
-    (s) => share[s]! * (isMain(s) && sizes[s] === "light" ? LIGHT_EXTRA_WEIGHT : 1),
-  );
-  const wsum = weights.reduce((a, b) => a + b, 0);
-  receivers.forEach((s, i) => {
-    share[s] = share[s]! + (wsum > 0 ? (pool * weights[i]!) / wsum : pool / receivers.length);
-  });
   return share;
+}
+
+/** Per-meal preferences that change the split, read from the profile. */
+export type SplitPrefs = { sizes: MealSizes; declineFreed: boolean; spread: MealSourceSlot | null };
+
+/** "breakfast,dinner,snack|breakfast:light,dinner:normal": the meal setup a D9 answer belongs to. */
+export function mealSetupKey(slots: MealSlotId[], sizes: MealSizes): string {
+  const mains = MAIN_MEALS.filter((m) => slots.includes(m)).map((m) => `${m}:${sizes[m] ?? "normal"}`);
+  return `${slots.join(",")}|${mains.join(",")}`;
+}
+
+export function splitPrefs(
+  profile: Pick<UserProfile, "mealSizes" | "mealTiming" | "declineFreedShare" | "mealCeiling"> | null | undefined,
+  /** The profile's meal slots (slotsForMealsPerDay). */
+  slots: MealSlotId[],
+): SplitPrefs {
+  const sizes = effectiveMealSizes(profile);
+  const c = profile?.mealCeiling;
+  const spread = c && c.choice === "spread" && c.setup === mealSetupKey(slots, sizes) ? c.slot : null;
+  return { sizes, declineFreed: profile?.declineFreedShare === true, spread };
+}
+
+/** D9: the main meal above 60% of the day for this setup (before Spread out), if any. */
+export function mealAboveCeiling(
+  slots: MealSlotId[],
+  prefs: Pick<SplitPrefs, "sizes" | "declineFreed">,
+  dailyKcal: number,
+): { slot: MealSourceSlot; share: number } | null {
+  const shares = slotShares(slots, { sizes: prefs.sizes, dailyKcal, declineFreed: prefs.declineFreed });
+  let top: { slot: MealSourceSlot; share: number } | null = null;
+  for (const m of MAIN_MEALS) {
+    const s = shares[m];
+    if (s != null && s > MEAL_CEILING_SHARE && (!top || s > top.share)) top = { slot: m, share: s };
+  }
+  return top;
+}
+
+/**
+ * D9: whether to show the Keep / Spread out notice. Not when the remembered answer is for this same
+ * setup and the meal hasn't risen more than 10 percentage points above the share it was given for.
+ */
+export function shouldAskMealCeiling(
+  over: { slot: MealSourceSlot; share: number } | null,
+  remembered: MealCeilingChoice | null | undefined,
+  setup: string,
+): boolean {
+  if (!over) return false;
+  if (!remembered || remembered.setup !== setup || remembered.slot !== over.slot) return true;
+  return over.share > remembered.share + CEILING_RECHECK_POINTS + 1e-9;
+}
+
+/**
+ * D4: where freed calories went, per meal (kcal added versus that meal's own size), and the total.
+ * Empty when nothing was freed.
+ */
+export function freedShareMoves(
+  slots: MealSlotId[],
+  sizes: MealSizes,
+  dailyKcal: number,
+): { moves: { slot: MealSlotId; kcal: number }[]; total: number } {
+  const moved = slotShares(slots, { sizes, dailyKcal });
+  const kept = slotShares(slots, { sizes, dailyKcal, declineFreed: true });
+  const keptSum = slots.reduce((a, s) => a + kept[s]!, 0);
+  if (keptSum >= 1 - 1e-9) return { moves: [], total: 0 };
+  const moves = slots
+    .map((slot) => ({ slot, kcal: Math.round((moved[slot]! - kept[slot]!) * dailyKcal) }))
+    .filter((m) => m.kcal > 0);
+  return { moves, total: Math.round((1 - keptSum) * dailyKcal) };
 }
 
 /** @deprecated Kept for callers that only know the timing preset. */
@@ -129,8 +240,13 @@ export function splitInteger(total: number, weights: number[]): number[] {
  * "Size today": a meal with daySize gets that fraction of its target; the removed amount moves to
  * the day's other cooked meals that aren't sized, or is dropped (the day ends lower) when none are.
  *
- * Without daySize, cooked targets + fixed + drinks add up to the daily target exactly (whole kcal
- * and grams) unless fixed items already exceed it.
+ * Snacks filled for a skipped main meal (or by Spread out) keep their amount when drinks or logged
+ * meals count first; the main meals absorb the difference (D4). Declined freed share: each meal
+ * keeps its own size and the day ends lower. Meals in `movedSlots` (skipped today with a Yes, D10)
+ * take no share; their calories go to the open meals.
+ *
+ * Without daySize or a decline, cooked targets + fixed + drinks add up to the daily target exactly
+ * (whole kcal and grams) unless fixed items already exceed it.
  */
 export function splitMealTargets(input: {
   daily: DailyTargets;
@@ -139,16 +255,45 @@ export function splitMealTargets(input: {
   /** Older saves; use `sizes` instead. */
   timing?: MealTimingPreference | null;
   sizes?: MealSizes;
+  /** D4: freed share was declined. */
+  declineFreed?: boolean;
+  /** D9: Spread out for this main meal. */
+  spread?: MealSourceSlot | null;
+  /** D10: meals skipped today whose calories the user chose to move to the open meals. */
+  movedSlots?: MealSlotId[];
 }): Partial<Record<MealSlotId, DailyTargets>> {
   const cooked = input.slots.filter((s) => s.kind === "cooked");
   const out: Partial<Record<MealSlotId, DailyTargets>> = {};
   if (cooked.length === 0) return out;
   const sizes = { ...sizesFromTiming(input.timing), ...(input.sizes ?? {}) };
-  const shares = slotShares(
-    input.slots.map((s) => s.slot),
-    { sizes, dailyKcal: whole(input.daily, "calories") },
-  );
+  const present = input.slots.map((s) => s.slot);
+  const moved = (input.movedSlots ?? []).filter((m) => !present.includes(m));
+  const decline = input.declineFreed === true;
+  const shares = slotShares([...present, ...moved], {
+    sizes,
+    dailyKcal: whole(input.daily, "calories"),
+    declineFreed: decline,
+    spread: input.spread,
+  });
   const weights = cooked.map((s) => shares[s.slot] ?? 0);
+  const hasCookedMain = cooked.some((c) => isMain(c.slot));
+  const pinned = cooked.map(
+    (c) =>
+      decline ||
+      (hasCookedMain && isSnack(c.slot) && (shares[c.slot] ?? 0) > (BASE_SHARES[c.slot] ?? 0.1) + 1e-9),
+  );
+  // Declined: the share of a meal skipped today with a Yes still goes to the open meals (mains first).
+  const pinnedShare = [...weights];
+  const movedShare = moved.reduce((a, m) => a + (shares[m] ?? 0), 0);
+  if (decline && movedShare > 0) {
+    const mainIdx = cooked.map((_, i) => i).filter((i) => isMain(cooked[i]!.slot));
+    const recv = mainIdx.length > 0 ? mainIdx : cooked.map((_, i) => i);
+    const w = recv.reduce((a, i) => a + weights[i]!, 0);
+    for (const i of recv) pinnedShare[i] = pinnedShare[i]! + (w > 0 ? (movedShare * weights[i]!) / w : movedShare / recv.length);
+  }
+  const pinnedIdx = cooked.map((_, i) => i).filter((i) => pinned[i]);
+  const absorbIdx = cooked.map((_, i) => i).filter((i) => !pinned[i]);
+
   const parts: Record<MacroKey, number[]> = {} as Record<MacroKey, number[]>;
   for (const key of KEYS) {
     const fixed = input.slots.reduce(
@@ -156,7 +301,20 @@ export function splitMealTargets(input: {
       0,
     );
     const remaining = Math.max(0, whole(input.daily, key) - fixed - whole(input.drinks, key));
-    parts[key] = splitInteger(remaining, weights);
+    if (pinnedIdx.length === 0) {
+      parts[key] = splitInteger(remaining, weights);
+      continue;
+    }
+    const want = pinnedIdx.map((i) => pinnedShare[i]! * whole(input.daily, key));
+    let pinnedTotal = Math.min(remaining, Math.round(want.reduce((a, b) => a + b, 0)));
+    // Nothing else open to absorb the rest: the pinned meals share it (unless declined).
+    if (absorbIdx.length === 0 && !decline) pinnedTotal = remaining;
+    const pinnedParts = splitInteger(pinnedTotal, want);
+    const absorbParts = splitInteger(remaining - pinnedTotal, absorbIdx.map((i) => weights[i]!));
+    const arr = new Array<number>(cooked.length).fill(0);
+    pinnedIdx.forEach((i, j) => (arr[i] = pinnedParts[j]!));
+    absorbIdx.forEach((i, j) => (arr[i] = absorbParts[j]!));
+    parts[key] = arr;
   }
 
   // "Size today": move the removed part to open (unsized) cooked meals, or drop it.
@@ -246,4 +404,46 @@ export function mealShareNote(slots: MealSlotId[], sizes: MealSizes): string | n
   if (gainers.length === 0) return null;
   const cause = joinWords(causes);
   return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}: more of today goes to your ${joinWords(gainers)}.`;
+}
+
+const SLOT_NAME: Record<MealSlotId, string> = {
+  breakfast: "breakfast",
+  lunch: "lunch",
+  dinner: "dinner",
+  snack: "snack",
+  snack_2: "second snack",
+  snack_3: "third snack",
+};
+
+/** "breakfast", "second snack"… for notes. */
+export function slotName(slot: MealSlotId): string {
+  return SLOT_NAME[slot] ?? slot;
+}
+
+/**
+ * D4: the Today note for freed calories, naming where they went (or, when declined, that the day
+ * ends lower). Null when nothing was freed (e.g. only a Large meal; mealShareNote covers that).
+ */
+export function freedShareNote(
+  slots: MealSlotId[],
+  sizes: MealSizes,
+  dailyKcal: number,
+  declined: boolean,
+): string | null {
+  const { moves, total } = freedShareMoves(slots, sizes, dailyKcal);
+  if (total <= 0) return null;
+  const causes: string[] = [];
+  for (const m of MAIN_MEALS) {
+    if (!slots.includes(m)) causes.push(`no ${m}`);
+    else if (sizes[m] === "light") causes.push(`light ${m}`);
+  }
+  if (causes.length === 0) return null;
+  const cause = joinWords(causes);
+  const lead = `${cause.charAt(0).toUpperCase()}${cause.slice(1)}`;
+  const kcal = (n: number) => Math.round(n / 10) * 10;
+  if (declined) {
+    return `${lead}: those ${kcal(total).toLocaleString()} kcal aren't planned, so today ends about ${kcal(total).toLocaleString()} kcal lower.`;
+  }
+  const where = joinWords(moves.map((m) => `${slotName(m.slot)} (+${kcal(m.kcal).toLocaleString()})`));
+  return `${lead}: about ${kcal(total).toLocaleString()} kcal moved to your ${where}.`;
 }
