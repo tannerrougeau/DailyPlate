@@ -103,21 +103,22 @@ export function RecipesScreen() {
 
   return (
     <div className="mx-auto max-w-lg px-4 pb-32 pt-4 lg:max-w-6xl lg:pb-12">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recipes</h1>
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-slate-900">Recipes</h1>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#2563EB] px-3 py-2 text-sm font-semibold text-white shadow-sm"
+            aria-label="Add recipe"
+            className="flex min-h-[40px] items-center gap-1 rounded-full bg-[#2563EB] px-2.5 py-2 text-sm font-semibold text-white shadow-sm sm:gap-1.5 sm:px-3"
           >
             <Plus className="h-4 w-4" aria-hidden />
-            Add recipe
+            Add<span className="hidden sm:inline">&nbsp;recipe</span>
           </button>
           <button
             type="button"
             onClick={() => setPrefsOpen(true)}
-            className="flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300"
+            className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 sm:gap-2 sm:px-3"
           >
           <Heart className="h-4 w-4 text-red-500" aria-hidden />
           Favorites
