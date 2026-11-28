@@ -1,0 +1,204 @@
+/**
+ * One test group per scenario in docs/planning-rules.md → "Scenario log". Each group is named by
+ * the scenario ID and the rules it covers, so a failing test points straight at the rule.
+ */
+import { describe, expect, it } from "vitest";
+import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
+import type { UserProfile } from "@/types/profile";
+import { allRecipes } from "@/recipes/recipePool";
+import { recipeLibrary } from "@/recipes/recipeLibrary";
+import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
+import { fitsTarget } from "@/utils/goalPortions";
+import { recipeFitForTarget } from "@/utils/macroRedistribution";
+import {
+  applyGoalPortions,
+  fitNotice,
+  mealFoodNutrition,
+  mealPortionLines,
+  sideSuggestionFor,
+  sizeMealToTarget,
+} from "@/utils/mealPortions";
+import { splitMealTargets } from "@/utils/mealTargets";
+import { macrosForMeal } from "@/utils/mealTracking";
+import { pickNextStep, type DayLog } from "@/utils/nextBestStep";
+import { analyzePersonalizationSignals } from "@/utils/personalizationEngine";
+import { withPlanningDefaults } from "@/utils/planningPrefs";
+import { createPlannedMeal } from "@/utils/recipeDisplay";
+
+const library = allRecipes([]);
+const byId = (id: string): Recipe => {
+  const r = library.find((x) => x.id === id);
+  if (!r) throw new Error(`missing recipe ${id}`);
+  return r;
+};
+const byName = (name: string): Recipe => {
+  const r = recipeLibrary.find((x) => x.name === name);
+  if (!r) throw new Error(`missing recipe ${name}`);
+  return r;
+};
+const meal = (slot: MealSlotId, r: Recipe, extra: Partial<PlannedMeal> = {}): PlannedMeal => ({
+  ...createPlannedMeal(slot, r, { scale: 1 }),
+  ...extra,
+});
+
+describe("S-001 (D3, D4, F5): light breakfast, no lunch, one snack at about 2,263 kcal", () => {
+  const daily: DailyTargets = { calories: 2263, protein: 170, carbs: 220, fat: 78, fiber: 32 };
+  const breakfast = library.find((r) => r.mealSlots.includes("breakfast") && !r.tags.includes("packaged"))!;
+  const planned = [
+    meal("breakfast", breakfast),
+    meal("dinner", byName("Turkey & Black Bean Chili")),
+    meal("snack", byId("snack-pkg-string-cheese")),
+  ];
+  const sized = applyGoalPortions(planned, daily, { sizes: { breakfast: "light" } });
+  const at = (slot: MealSlotId) => sized.find((m) => m.slot === slot)!;
+
+  it("breakfast is about 490 kcal (about 22%), not 650 kcal and 50 g protein", () => {
+    const b = at("breakfast").portion!.target;
+    expect(b.calories).toBeGreaterThanOrEqual(460);
+    expect(b.calories).toBeLessThanOrEqual(520);
+    expect(b.calories / daily.calories).toBeGreaterThan(0.2);
+    expect(b.calories / daily.calories).toBeLessThan(0.24);
+    expect(b.protein).toBeLessThan(50);
+  });
+
+  it("the snack aims for 400 kcal: at most 2 string cheese, paired to reach at least 75%", () => {
+    const snack = at("snack");
+    expect(snack.portion!.target.calories).toBe(400);
+    const cheese = mealPortionLines(snack).find((l) => /string cheese/i.test(l.ingredient.name))!;
+    expect(cheese.ingredient.quantity).toBeLessThanOrEqual(2);
+    expect(snack.sides?.length ?? 0).toBeGreaterThan(0);
+    expect(mealFoodNutrition(snack).calories).toBeGreaterThanOrEqual(400 * 0.75);
+    expect(mealFoodNutrition(snack).calories).toBeLessThanOrEqual(400);
+  });
+
+  it("dinner gets the rest of the day (about 1,370 kcal or more)", () => {
+    const b = at("breakfast").portion!.target.calories;
+    const snackKcal = Math.round(mealFoodNutrition(at("snack")).calories);
+    const d = at("dinner").portion!.target.calories;
+    expect(d).toBeGreaterThanOrEqual(1350);
+    expect(Math.abs(b + snackKcal + d - daily.calories)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("S-002 (Q4): a 4-day meal-prep batch", () => {
+  const chili = byName("Turkey & Black Bean Chili");
+  const today = "2026-11-23";
+  const day = (offset: number) => {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return d.toISOString().slice(0, 10);
+  };
+  const batchDay = (index: number): PlannedMeal => ({
+    ...createPlannedMeal("dinner", chili),
+    mealPrep: { batchId: "batch-1", portionsCooked: 4, portionIndex: index, source: "weekly_prep" },
+  });
+
+  it("counts as one cook event, so the repeat limit never cuts the batch short", () => {
+    const dailyPlans = Object.fromEntries([0, 1, 2, 3].map((i) => [day(i), [batchDay(i + 1)]]));
+    const signals = analyzePersonalizationSignals({ mealTracking: {}, dailyPlans, plannedMeals: [], todayDateKey: today });
+    expect(signals.recentCounts.get(chili.id)).toBe(1);
+    const options = { favoriteIds: [], personalization: { signals } } as unknown as GenerateOptions;
+    expect(signals.recentCounts.get(chili.id)!).toBeLessThan(repeatLimitFor(chili.id, options));
+  });
+});
+
+describe("S-003 (Q6): breakfast skipped most days", () => {
+  const NOW = new Date("2026-11-23T12:00:00Z");
+  const profile = withPlanningDefaults({
+    age: 35, sex: "male", heightCm: 178, weightKg: 80, activityLevel: "moderate", goal: "maintain",
+    mealTiming: null, eatenMeals: ["breakfast", "lunch", "dinner"], snacksPerDay: 1,
+    dislikedFoodChips: [], favoriteFoodChips: [],
+  } as unknown as UserProfile);
+  const lunch = meal("lunch", byId("chicken-burrito-bowl-11"));
+  const eaten: MealTrackingEntry = { status: "all", loggedAt: NOW.toISOString() };
+  const skipped: MealTrackingEntry = { status: "skipped", loggedAt: NOW.toISOString() };
+  const dayKey = (i: number) => new Date(Date.UTC(2026, 10, 22 - i)).toISOString().slice(0, 10);
+  const days: DayLog[] = Array.from({ length: 7 }, (_, i) => ({
+    dateKey: dayKey(i),
+    meals: [meal("breakfast", byId("omelette-ham-tomato-56")), lunch],
+    tracking: { breakfast: skipped, lunch: eaten },
+  }));
+  const targets = { calories: macrosForMeal(lunch).calories, protein: macrosForMeal(lunch).protein };
+
+  it("offers quicker, no-cook breakfasts first, not dropping breakfast", () => {
+    const step = pickNextStep({ todayKey: "2026-11-23", targets, profile, days })!;
+    expect(step.kind).toBe("easierMeal");
+    expect(step.text).toBe("You've skipped breakfast most days. Want quicker, no-cook breakfasts?");
+  });
+});
+
+describe("S-004 (F1): 60 kg woman losing weight, about 1,558 kcal, one snack", () => {
+  const daily: DailyTargets = { calories: 1558, protein: 110, carbs: 160, fat: 50, fiber: 22 };
+  const slots = (["breakfast", "lunch", "dinner", "snack"] as const).map((slot) => ({ slot, kind: "cooked" as const }));
+  const snackTarget = splitMealTargets({ daily, slots }).snack!;
+
+  it("the snack target is about 156 kcal", () => {
+    expect(snackTarget.calories).toBeGreaterThanOrEqual(150);
+    expect(snackTarget.calories).toBeLessThanOrEqual(160);
+  });
+
+  it("a snack fits within 50 kcal (10% would allow only about 16)", () => {
+    expect(fitsTarget({ calories: snackTarget.calories - 50, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories + 50, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories - 51, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(false);
+  });
+
+  it("most snack recipes now fit, far more than under a 10% margin", () => {
+    const snacks = library.filter((r) => r.mealSlots.includes("snack"));
+    let fit = 0;
+    let within10 = 0;
+    for (const r of snacks) {
+      const s = sizeMealToTarget(meal("snack", r), snackTarget);
+      if (s.portion!.fits) fit += 1;
+      if (Math.abs(mealFoodNutrition(s).calories - snackTarget.calories) <= snackTarget.calories * 0.1) within10 += 1;
+    }
+    expect(fit).toBeGreaterThanOrEqual(Math.ceil(snacks.length * 0.75));
+    expect(fit).toBeGreaterThan(within10);
+  });
+});
+
+describe("S-005 (F2, F3): Frittata as a 600–800 kcal breakfast or lunch", () => {
+  const frittata = byName("Frittata");
+  const target = (kcal: number): DailyTargets => ({
+    calories: kcal, protein: Math.round(kcal * 0.075), carbs: Math.round(kcal * 0.1), fat: Math.round(kcal * 0.035), fiber: 8,
+  });
+
+  for (const kcal of [600, 700, 800]) {
+    for (const slot of ["breakfast", "lunch"] as const) {
+      it(`${slot} at ${kcal} kcal: falls short at 1.75×, so a whole-food side is offered`, () => {
+        const plain = sizeMealToTarget(meal(slot, frittata), target(kcal));
+        expect(plain.portion!.fits).toBe(false);
+        expect(plain.portion!.kcalGap).toBeLessThan(0);
+        expect(fitNotice(plain)).toMatch(/kcal under your target/);
+        expect(sideSuggestionFor(plain)?.sides.length).toBeGreaterThan(0);
+      });
+    }
+    it(`a generated breakfast at ${kcal} kcal gets the side automatically and fits`, () => {
+      const auto = sizeMealToTarget(meal("breakfast", frittata, { generated: true }), target(kcal), { autoSide: true });
+      expect(auto.sides?.length).toBeGreaterThan(0);
+      expect(auto.portion!.fits).toBe(true);
+    });
+  }
+});
+
+describe("S-006 (F2, F3): Seared chicken thighs at a small calorie target", () => {
+  const thighs = byId("seared-chicken-thighs-roasted-veg-22");
+  const small: DailyTargets = { calories: 300, protein: 30, carbs: 25, fat: 12, fiber: 6 };
+
+  it("stays over target even at the 0.5× limit; offers Swap or Keep, never a side", () => {
+    const sized = sizeMealToTarget(meal("dinner", thighs), small);
+    expect(sized.portion!.fits).toBe(false);
+    expect(sized.portion!.kcalGap).toBeGreaterThan(0);
+    expect(fitNotice(sized)).toMatch(/kcal over your target/);
+    expect(sideSuggestionFor(sized)).toBeNull();
+  });
+
+  it("Keep ends the notice for that meal", () => {
+    const sized = sizeMealToTarget(meal("dinner", thighs), small);
+    expect(fitNotice({ ...sized, kept: true })).toBeNull();
+  });
+
+  it("generation sees it can't fit, so other meals are preferred", () => {
+    expect(recipeFitForTarget(thighs, small).fits).toBe(false);
+  });
+});
