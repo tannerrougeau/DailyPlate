@@ -33,6 +33,7 @@ import { DevPanel } from "@/components/DevPanel";
 import { BUILD_INFO } from "@/utils/buildInfo";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { MealSizesSection } from "@/components/MealTimingPreferenceSection";
+import { DayBalanceSettings } from "@/components/DayBalanceNotes";
 import { effectiveMealSizes } from "@/utils/mealTargets";
 import { CuisinePreferenceSection } from "@/components/CuisinePreferenceSection";
 import {
@@ -340,6 +341,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
           <MealSizesSection value={mealSizes} onChange={setMealSizes} eatenMeals={eatenMeals} />
+          <DayBalanceSettings />
         </section>
 
         <section className="space-y-4 border-b border-slate-100 pb-5">

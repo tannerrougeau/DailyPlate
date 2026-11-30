@@ -1,4 +1,5 @@
 import type { DailyTargets, KitchenEquipmentId, PlannedMeal, Recipe, MealSlotId } from "@/types";
+import { addDays, fromDateKey, toDateKey } from "@/utils/date";
 import type {
   IngredientVariety,
   MealTimingPreference,
@@ -203,6 +204,8 @@ export interface GenerateOptions {
   cookingLimits?: CookingLimit[];
   /** Tight and Moderate rank by estimated cost per serving (cheapest variation). */
   budget?: BudgetPreference;
+  /** The day being planned; repeat limits check every 7-day window that contains it (Q4). */
+  dateKey?: string;
 }
 
 /** Goal portions are applied when the day is saved (see applyGoalPortions), so picks start at scale 1. */
@@ -259,8 +262,9 @@ function rememberIngredients(options: GenerateOptions, recipe: Recipe) {
 }
 
 /**
- * Recent-repeat limit: a recipe planned on this many days (7 back to 7 ahead) is left out when
- * other options exist. Favorites get one more; a "meals felt repetitive" check-in lowers it to 1.
+ * Q4 repeat limit: a recipe may be on at most this many days in any 7 days (one batch counts as one
+ * cook event). Favorites get one more; a "meals felt repetitive" check-in lowers it to 1. The limit
+ * is loosened only when no other recipe fits the slot.
  */
 export function repeatLimitFor(recipeId: string, options: GenerateOptions): number {
   const base = options.personalization?.signals.wantsMoreVariety ? 1 : 2;
@@ -281,8 +285,28 @@ function preppedBreakfast(recipe: Recipe, slot: MealSlotId, options: GenerateOpt
   );
 }
 
+/** Most cook events in any 7-day window containing `target` (events on `target` itself left out). */
+export function maxEventsInAnyWindow(dates: string[], target: string, days = 7): number {
+  const others = dates.filter((d) => d !== target);
+  const t = fromDateKey(target);
+  let best = 0;
+  for (let start = -(days - 1); start <= 0; start++) {
+    const from = toDateKey(addDays(t, start));
+    const to = toDateKey(addDays(t, start + days - 1));
+    best = Math.max(best, others.filter((d) => d >= from && d <= to).length);
+  }
+  return best;
+}
+
+function repeatCount(recipe: Recipe, options: GenerateOptions): number {
+  const signals = options.personalization?.signals;
+  const dates = signals?.cookDates?.get(recipe.id);
+  if (options.dateKey && signals?.cookDates) return dates ? maxEventsInAnyWindow(dates, options.dateKey) : 0;
+  return signals?.recentCounts?.get(recipe.id) ?? 0;
+}
+
 function underRepeatLimit(recipe: Recipe, options: GenerateOptions, slot?: MealSlotId): boolean {
-  const count = options.personalization?.signals.recentCounts?.get(recipe.id) ?? 0;
+  const count = repeatCount(recipe, options);
   const extra = slot && preppedBreakfast(recipe, slot, options) ? 3 : 0;
   return count < repeatLimitFor(recipe.id, options) + extra;
 }

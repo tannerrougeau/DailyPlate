@@ -1,5 +1,5 @@
 import type { DailyTargets, MealSlotId, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
-import type { MealSizes, MealTimingPreference } from "@/types/profile";
+import type { MealSizes, MealSourceSlot, MealTimingPreference } from "@/types/profile";
 import { resolveBeverage } from "@/utils/beverages";
 import {
   cookedGramsOfLine,
@@ -220,6 +220,17 @@ function toTargets(n: NutrientVector): DailyTargets {
   };
 }
 
+function addTargets(a: DailyTargets, b: Partial<DailyTargets> | null | undefined): DailyTargets {
+  if (!b) return a;
+  return {
+    calories: a.calories + (b.calories ?? 0),
+    protein: a.protein + (b.protein ?? 0),
+    carbs: a.carbs + (b.carbs ?? 0),
+    fat: a.fat + (b.fat ?? 0),
+    fiber: (a.fiber ?? 0) + (b.fiber ?? 0),
+  };
+}
+
 function drinkTotals(meals: PlannedMeal[]): DailyTargets {
   return meals.reduce<DailyTargets>(
     (acc, m) => {
@@ -253,9 +264,31 @@ export function applyGoalPortions(
     fixedSlots?: Set<MealSlotId>;
     /** Fixed add-ons per meal from a "next best step" Yes, sized in like sides. */
     addOns?: Partial<Record<MealSlotId, RecipeIngredient[]>>;
+    /** D4: freed share declined (the day ends lower). */
+    declineFreed?: boolean;
+    /** D9: Spread out for this main meal. */
+    spread?: MealSourceSlot | null;
+    /** D10: meals skipped today with a Yes to moving their calories; left as they are, take no share. */
+    movedSlots?: Set<MealSlotId>;
+    /** D7: food added today with a Yes to re-balancing (e.g. logged snacks); counts first. */
+    extraFixed?: Partial<DailyTargets> | null;
+    /** Internal: movedSlots after those meals were set aside. */
+    movedList?: MealSlotId[];
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
+  const moved = opts.movedSlots;
+  if (moved && moved.size > 0 && meals.some((m) => moved.has(m.slot))) {
+    const open = meals.filter((m) => !moved.has(m.slot));
+    const sized = applyGoalPortions(open, daily, {
+      ...opts,
+      movedSlots: undefined,
+      movedList: meals.filter((m) => moved.has(m.slot)).map((m) => m.slot),
+    });
+    const bySlot = new Map(sized.map((m) => [m.slot, m] as const));
+    return meals.map((m) => bySlot.get(m.slot) ?? m);
+  }
+  const movedList = opts.movedList;
   if (opts.addOns !== undefined || meals.some((m) => m.sides?.some((s) => ADD_ON_NAMES.has(s.name)))) {
     meals = meals.map((m) => {
       if (opts.lockedSlots?.has(m.slot) || opts.fixedSlots?.has(m.slot)) return m;
@@ -267,8 +300,16 @@ export function applyGoalPortions(
     opts.lockedSlots?.has(m.slot) ||
     opts.fixedSlots?.has(m.slot) ||
     (m.kept === true && m.portion != null);
-  const drinks = drinkTotals(meals);
-  const split = { daily, drinks, timing: opts.timing, sizes: opts.sizes };
+  const drinks = addTargets(drinkTotals(meals), opts.extraFixed);
+  const split = {
+    daily,
+    drinks,
+    timing: opts.timing,
+    sizes: opts.sizes,
+    declineFreed: opts.declineFreed,
+    spread: opts.spread,
+    movedSlots: movedList,
+  };
   const slotFor = (m: PlannedMeal, packaged?: Map<MealSlotId, PlannedMeal>): MealTargetSlot => {
     const pkg = packaged?.get(m.slot);
     if (isFixed(m) || pkg) {

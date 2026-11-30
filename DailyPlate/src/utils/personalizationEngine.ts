@@ -28,6 +28,11 @@ export type PersonalizationSignals = {
    * leftovers, Low Complexity) counts once, however many days it's eaten.
    */
   recentCounts: Map<string, number>;
+  /**
+   * Q4: the date of each cook event per recipe, across every planned day (a batch is one event,
+   * dated on its first day). Used to check any 7-day window around the day being planned.
+   */
+  cookDates?: Map<string, string[]>;
   /** Latest check-in said meals felt repetitive (variety 1–2 of 5). */
   wantsMoreVariety: boolean;
   skippedLongPrepCount: number;
@@ -123,6 +128,19 @@ export function analyzePersonalizationSignals(input: {
   }
   const recentCounts = new Map([...cookEvents].map(([id, events]) => [id, events.size] as const));
 
+  // Q4: every planned day, so any 7-day window around the day being planned can be checked.
+  const firstDate = new Map<string, Map<string, string>>();
+  const planKeys = new Set([...Object.keys(input.dailyPlans), input.todayDateKey]);
+  for (const key of [...planKeys].sort()) {
+    for (const meal of mealsForDateKey(key, input.dailyPlans, input.plannedMeals, input.todayDateKey)) {
+      const event = meal.mealPrep?.batchId ? `batch:${meal.mealPrep.batchId}` : `day:${key}`;
+      const events = firstDate.get(meal.recipe.id) ?? new Map<string, string>();
+      if (!events.has(event)) events.set(event, key);
+      firstDate.set(meal.recipe.id, events);
+    }
+  }
+  const cookDates = new Map<string, string[]>([...firstDate].map(([id, events]) => [id, [...events.values()]]));
+
   const wantsMoreVariety =
     input.latestCheckIn != null && checkInScale(input.latestCheckIn, "mealVarietySatisfaction") <= 2;
 
@@ -132,6 +150,7 @@ export function analyzePersonalizationSignals(input: {
     recentRecipeIds,
     swappedRecipeIds,
     recentCounts,
+    cookDates,
     wantsMoreVariety,
     skippedLongPrepCount,
     enjoyedBatchCount,
@@ -207,7 +226,7 @@ function macroSplitLabel(pref: UserProfile["macroSplitPreference"]): string {
     case "higher_carb":
       return "60/40 carbs-to-fat";
     case "lower_carb":
-      return "40/60 fat-to-carbs";
+      return "40/60 carbs-to-fat";
     default:
       return "balanced carbs and fat";
   }
