@@ -1114,7 +1114,7 @@ add({
   query: "Mustard, prepared, yellow",
   per100g: { calories: 60, protein: 3.74, carbs: 5.83, fat: 3.34, fiber: 3.3 },
   grams: g(249, 15, 5, OZ, null),
-  aliases: ["Mustard (optional)"],
+  aliases: ["Mustard (optional)", "Mustard"],
 });
 add({
   id: "salsa",
@@ -1304,7 +1304,7 @@ add({
   query: "Sauce, ready-to-serve, pepper, TABASCO",
   per100g: { calories: 12, protein: 0.5, carbs: 0.8, fat: 0.6, fiber: 0.4 },
   grams: g(240, 15, 5, null, null),
-  aliases: ["Hot sauce (optional)"],
+  aliases: ["Hot sauce (optional)", "Hot sauce (Tabasco)"],
 });
 add({
   id: "croutons",

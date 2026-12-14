@@ -3813,7 +3813,8 @@
       "g": 1
     },
     "aliases": [
-      "Mustard (optional)"
+      "Mustard (optional)",
+      "Mustard"
     ],
     "role": "flavor",
     "cost": "low",
@@ -4470,7 +4471,8 @@
       "g": 1
     },
     "aliases": [
-      "Hot sauce (optional)"
+      "Hot sauce (optional)",
+      "Hot sauce (Tabasco)"
     ],
     "role": "flavor",
     "cost": "low",

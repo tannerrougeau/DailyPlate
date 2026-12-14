@@ -25,7 +25,7 @@ function dinner(additions?: RecipeIngredient[]): PlannedMeal {
 
 describe("S9: free additions", () => {
   it("free vs not free", () => {
-    for (const id of ["pepper", "broccoli", "berries", "salsa", "lime", "soy", "apple"]) expect(isFreeAddition(item(id).name)).toBe(true);
+    for (const id of ["pepper", "broccoli", "berries", "salsa", "lime", "soy", "apple", "spinach", "tomatoes", "parsley", "oregano", "hot-sauce", "mustard"]) expect(isFreeAddition(item(id).name)).toBe(true);
     for (const id of ["olive-oil", "butter", "teriyaki", "honey"]) expect(isFreeAddition(item(id).name)).toBe(false);
     for (const n of ["Ranch dressing", "Creamy Caesar dressing", "BBQ sauce", "Ketchup"]) expect(isFreeAddition(n)).toBe(false);
   });
