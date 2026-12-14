@@ -117,7 +117,7 @@ describe("T6 through the question queue", () => {
       const dailyPlans: Record<string, PlannedMeal[]> = {};
       const mealTracking: Record<string, NonNullable<DayLog["tracking"]>> = {};
       for (const { dateKey } of rows) {
-        dailyPlans[dateKey] = slots.map((slot) => createPlannedMeal(slot, recipeLibrary.find((r) => r.mealSlots.includes(slot))!));
+        dailyPlans[dateKey] = slots.map((slot) => createPlannedMeal(slot, recipeLibrary.find((r) => r.mealSlots.includes(slot as "breakfast"))!));
         mealTracking[dateKey] = Object.fromEntries(
           slots.map((slot) => [slot, { status: "all", loggedAt: `${dateKey}T20:00:00Z`, calories: (target.calories * 0.7) / 3, protein: target.protein / 3 }]),
         );
