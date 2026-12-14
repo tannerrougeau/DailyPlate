@@ -258,4 +258,10 @@ export interface GroceryItem {
   quantity: number;
   unit: string;
   category: IngredientCategory;
+  /** G7: amount needed before the pantry amount was subtracted (set only when some is at home). */
+  needed?: number;
+  /** G7: the pantry amount, in this item's unit, that was subtracted. */
+  have?: number;
+  /** G7: a pantry amount is set but its unit can't be compared with this item's unit. */
+  pantryUnitMismatch?: boolean;
 }

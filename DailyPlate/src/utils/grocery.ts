@@ -1,4 +1,5 @@
-import type { DayMealTracking, GroceryItem, PlannedMeal, RecipeIngredient } from "@/types";
+import type { DayMealTracking, GroceryItem, PantryAmount, PlannedMeal, RecipeIngredient } from "@/types";
+import { gramsForIngredient } from "@/utils/ingredientNutrition";
 import { groceryItemForBeverage, resolveBeverage } from "@/utils/beverages";
 import { batchServings, mealPortionLines } from "@/utils/mealPortions";
 import type { PortionLine } from "@/utils/goalPortions";
@@ -137,6 +138,49 @@ function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
     });
 }
 
+/**
+ * G7: subtract what's at home. Pantry amounts are keyed by grocery name; the amount is converted to
+ * each row's unit (directly for the same unit, otherwise through grams from ingredients.json) and
+ * used up across rows, so a name listed in two units is subtracted once. A row with nothing left to
+ * buy keeps quantity 0 and `have`, and shows as in the pantry (G6: never hidden).
+ */
+export function applyPantryAmounts(items: GroceryItem[], amounts: Record<string, PantryAmount>): GroceryItem[] {
+  const left = new Map<string, { grams: number | null; quantity: number; unit: string }>();
+  for (const [name, a] of Object.entries(amounts)) {
+    if (!(a.quantity > 0)) continue;
+    left.set(pantryKey(name), {
+      grams: gramsForIngredient({ name, quantity: a.quantity, unit: a.unit }),
+      quantity: a.quantity,
+      unit: a.unit.toLowerCase(),
+    });
+  }
+  if (left.size === 0) return items;
+  return items.map((item) => {
+    const stock = left.get(pantryKey(item.name));
+    if (!stock) return item;
+    let haveInUnit: number | null = null;
+    if (stock.unit === item.unit.toLowerCase()) {
+      haveInUnit = stock.quantity;
+    } else {
+      const perUnit = gramsForIngredient({ name: item.name, quantity: 1, unit: item.unit });
+      const stockGrams = stock.grams ?? gramsForIngredient({ name: item.name, quantity: stock.quantity, unit: stock.unit });
+      if (perUnit && perUnit > 0 && stockGrams != null) haveInUnit = stockGrams / perUnit;
+    }
+    if (haveInUnit == null) return { ...item, pantryUnitMismatch: true };
+    const used = Math.min(item.quantity, haveInUnit);
+    // What's left at home after this row, in the pantry's own unit.
+    const remainingShare = haveInUnit > 0 ? (haveInUnit - used) / haveInUnit : 0;
+    stock.quantity *= remainingShare;
+    if (stock.grams != null) stock.grams *= remainingShare;
+    return { ...item, needed: item.quantity, have: used, quantity: Math.max(0, item.quantity - used) };
+  });
+}
+
+/** The key a pantry amount is stored under (same as the grocery name match). */
+export function pantryKey(name: string): string {
+  return normalizeGroceryName(name);
+}
+
 function normalizeGroceryName(name: string): string {
   return name
     .toLowerCase()
@@ -204,7 +248,13 @@ export function formatQty(v: number): string {
 export function groceryVolumeLabel(item: GroceryItem): string {
   const unit = item.unit.trim();
   if (unit.toLowerCase() === "to taste") return "to taste";
-  return `~${formatQty(item.quantity)} ${unit}`.trim();
+  const base = `~${formatQty(item.quantity)} ${unit}`.trim();
+  // G7: what's at home was subtracted.
+  if (item.have != null && item.have > 0 && item.quantity > 0) {
+    return `Buy ${base} (you have about ${`${formatQty(item.have)} ${unit}`.trim()})`;
+  }
+  if (item.pantryUnitMismatch) return `${base} · your pantry amount is in a different unit`;
+  return base;
 }
 
 export function ingredientList(recipeIngredients: RecipeIngredient[], scale = 1): string[] {

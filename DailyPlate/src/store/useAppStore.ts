@@ -119,6 +119,7 @@ import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { assumedSlots } from "@/utils/assumedMeals";
+import { pantryKey } from "@/utils/grocery";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -2051,7 +2052,7 @@ export const useAppStore = create<AppState>()(
 
       setPantryAmount: (name, amount) =>
         set((s) => {
-          const key = name.trim().toLowerCase();
+          const key = pantryKey(name);
           const next = { ...s.pantryAmounts };
           if (amount && amount.quantity > 0) next[key] = amount;
           else delete next[key];
