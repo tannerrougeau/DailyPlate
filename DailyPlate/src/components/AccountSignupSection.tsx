@@ -13,7 +13,7 @@ import {
 type Mode = "signup" | "signin" | "forgot";
 
 export const PRIVACY_NOTE =
-  "Creating an account saves a copy of your DailyPlate data (profile, plans, logs, recipes, foods and settings) to our database so it can follow you to other devices. Only you can read it. Scan photos stay on this device. We don't sell your data or use it for anything else. You can export or delete it any time in Settings → Account.";
+  "Creating an account saves a copy of your DailyPlate data (profile, plans, logs, recipes, foods and settings) to our database so it can follow you to other devices. Your data is stored in your private account. Other users can't see it. DailyPlate's developer can access stored data only to run and fix the service, and it's never sold or shared. Scan photos stay on this device. We don't sell your data or use it for anything else. You can export or delete it any time in Settings → Account.";
 
 const inputClass =
   "min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white px-4 text-base text-slate-900 outline-none focus:border-[#2563EB]";

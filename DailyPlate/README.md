@@ -39,7 +39,8 @@ Setup:
 2. Authentication → Providers → Email: on, Confirm email on, minimum password length 8.
 3. Authentication → URL Configuration: Site URL = the live site. Redirect URLs:
    `https://<site>.netlify.app/**`, `https://deploy-preview-*--<site>.netlify.app/**`,
-   `https://*--<site>.netlify.app/**`, `http://localhost:5173/**` (plus a custom domain if any).
+   `https://*--<site>.netlify.app/**`, `http://localhost:5173/**`,
+   `http://localhost:8888/**` (netlify dev) (plus a custom domain if any).
 4. SQL Editor: run `supabase/migrations/0001_user_data.sql`.
 
 What syncs: profile and targets, plans and locks, meal and snack logs, check-ins, favorites,
