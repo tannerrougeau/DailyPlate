@@ -106,6 +106,8 @@ export type NextStepProfileFields = Partial<
     | "customShares"
     | "customCaloriesKcal"
     | "customCaloriesBelowFloorOk"
+    | "assumeMeals"
+    | "assumeTimes"
   >
 >;
 

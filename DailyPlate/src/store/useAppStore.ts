@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { BeverageId, DailyTargets, DayMealTracking, DaySize, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe, RecipeIngredient, RecipeMealSlotId } from "@/types";
+import type { BeverageId, DailyTargets, DayMealTracking, DaySize, MealSlotId, MealTrackingEntry, PantryAmount, PlannedMeal, Recipe, RecipeIngredient, RecipeMealSlotId } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import { allRecipes, findRecipe } from "@/recipes/recipePool";
 import {
@@ -118,6 +118,7 @@ import {
 import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
+import { assumedSlots } from "@/utils/assumedMeals";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -627,6 +628,12 @@ export interface AppState {
   pendingBarcodes: string[];
   /** Dev panel: a question to show on Today right away (not persisted). */
   devForcedQuestionId: string | null;
+  /** D11: meals the user unmarked from "Assumed", by day. */
+  unassumedMeals: Record<string, MealSlotId[]>;
+  /** S10: "Made the whole recipe?" answered No, as "date:slot". */
+  leftoverOfferDeclined: string[];
+  /** G7: how much of an ingredient is at home, keyed by lowercase name. */
+  pantryAmounts: Record<string, PantryAmount>;
   dismissedUsageNotes: Record<UsageNoteKey, boolean>;
   favoriteIds: string[];
   dislikedIds: string[];
@@ -765,6 +772,10 @@ export interface AppState {
   setWeighedBatch: (dateKey: string, slot: MealSlotId, grams: number | null) => void;
   /** Add whole-food sides to a meal (from the "Add side" suggestion). */
   addMealSides: (dateKey: string, slot: MealSlotId, sides: RecipeIngredient[]) => void;
+  /** D11: tap "Assumed" to unmark a meal for that day. */
+  unassumeMeal: (dateKey: string, slot: MealSlotId) => void;
+  /** G7: set (or clear with null) how much of an ingredient is at home. */
+  setPantryAmount: (name: string, amount: PantryAmount | null) => void;
   /** Remove one side from a meal. */
   removeMealSide: (dateKey: string, slot: MealSlotId, index: number) => void;
   /** S9: "Add to this meal". */
@@ -864,6 +875,9 @@ export const useAppStore = create<AppState>()(
       scanCorrections: false,
       pendingBarcodes: [],
       devForcedQuestionId: null,
+      unassumedMeals: {},
+      leftoverOfferDeclined: [],
+      pantryAmounts: {},
       dismissedUsageNotes: {
         today: false,
         plan: false,
@@ -2027,6 +2041,23 @@ export const useAppStore = create<AppState>()(
         }
       },
 
+      unassumeMeal: (dateKey, slot) =>
+        set((s) => {
+          const day = s.unassumedMeals[dateKey] ?? [];
+          if (day.includes(slot)) return {};
+          // Only today matters; older days are dropped.
+          return { unassumedMeals: { [dateKey]: [...day, slot] } };
+        }),
+
+      setPantryAmount: (name, amount) =>
+        set((s) => {
+          const key = name.trim().toLowerCase();
+          const next = { ...s.pantryAmounts };
+          if (amount && amount.quantity > 0) next[key] = amount;
+          else delete next[key];
+          return { pantryAmounts: next };
+        }),
+
       addMealSides: (dateKey, slot, sides) => {
         const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
         if (!meal || sides.length === 0) return;
@@ -2441,6 +2472,9 @@ export const useAppStore = create<AppState>()(
         groceryCheckedKeys: s.groceryCheckedKeys,
         groceryOwnedKeys: s.groceryOwnedKeys,
         pantryCheckedKeys: s.pantryCheckedKeys,
+        pantryAmounts: s.pantryAmounts,
+        unassumedMeals: s.unassumedMeals,
+        leftoverOfferDeclined: s.leftoverOfferDeclined,
         userRecipes: s.userRecipes,
         todayHouseholdOverride: s.todayHouseholdOverride,
         lastBeverageBySlot: s.lastBeverageBySlot,
@@ -2539,16 +2573,28 @@ function portionedPlans(
     const lockedSlots = new Set(
       meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
     );
-    // Meals already logged as eaten keep the amounts they were eaten at.
+    // Meals already logged as eaten keep the amounts they were eaten at; so do meals assumed
+    // eaten by time of day (D11), which a re-balance must not shrink.
     const day = s.mealTracking[dateKey] ?? {};
-    const fixedSlots = new Set(
-      meals
+    const assumed = assumedSlots({
+      dateKey,
+      todayKey: s.todayDateKey,
+      meals,
+      tracking: day,
+      now: new Date(),
+      settings: s.userProfile,
+      unassumed: s.unassumedMeals[dateKey],
+    });
+    const fixedSlots = new Set([
+      ...meals
         .filter((m) => {
           const entry = day[m.slot];
           return entry != null && entry.status !== "skipped";
         })
         .map((m) => m.slot),
-    );
+      // A meal not sized yet (e.g. a plan made this afternoon) is sized first, then held.
+      ...assumed.filter((slot) => meals.find((m) => m.slot === slot)?.portion != null),
+    ]);
     // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
     const movedSlots = new Set(
       meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
@@ -2610,6 +2656,7 @@ useAppStore.subscribe((s, prev) => {
     s.lockedMeals === prev.lockedMeals &&
     s.mealTracking === prev.mealTracking &&
     s.snackLogs === prev.snackLogs &&
+    s.unassumedMeals === prev.unassumedMeals &&
     s.todayDateKey === prev.todayDateKey
   ) {
     return;

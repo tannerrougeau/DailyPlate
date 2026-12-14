@@ -246,6 +246,9 @@ export interface MealTrackingEntry {
   rebalance?: boolean;
 }
 
+/** G7: an amount of an ingredient at home. */
+export type PantryAmount = { quantity: number; unit: string };
+
 /** Per-day meal logs keyed by slot. */
 export type DayMealTracking = Partial<Record<MealSlotId, MealTrackingEntry>>;
 

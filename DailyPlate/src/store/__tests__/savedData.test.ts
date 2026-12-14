@@ -38,6 +38,8 @@ const legacyMeal = (slot: PlannedMeal["slot"], name: string, scale = 1.1) => ({
 });
 
 const legacyProfile = {
+  // D11 (assumed meals) depends on the clock; these tests are about other rules.
+  assumeMeals: false,
   age: 38,
   sex: "male",
   heightCm: 178,

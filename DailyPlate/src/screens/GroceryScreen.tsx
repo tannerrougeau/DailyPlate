@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { withAssumed } from "@/utils/assumedMeals";
 import {
   Check,
   ChevronDown,
@@ -60,6 +62,8 @@ export function GroceryScreen() {
   const plannedMeals = useAppStore((s) => s.plannedMeals);
   const todayDateKey = useAppStore((s) => s.todayDateKey);
   const mealTracking = useAppStore((s) => s.mealTracking);
+  const unassumedMeals = useAppStore((s) => s.unassumedMeals);
+  const now = useMinuteClock();
   const userProfile = useAppStore((s) => s.userProfile);
   const slotSourceOverrides = useAppStore((s) => s.slotSourceOverrides);
   const purchasedKeys = useAppStore((s) => s.groceryCheckedKeys);
@@ -122,8 +126,19 @@ export function GroceryScreen() {
     const lists = groceryDateKeys.map((key) => {
       // Bought meals (usual setting or "Buy today") add nothing to the list.
       // No past days; today only counts meals not yet marked eaten.
+      const dayMeals = mealsForDateKey(key, dailyPlans, plannedMeals, todayDateKey);
+      // D11: a meal assumed eaten today needs nothing bought.
+      const dayTracking = withAssumed({
+        dateKey: key,
+        todayKey: todayDateKey,
+        meals: dayMeals,
+        tracking: mealTracking[key],
+        now,
+        settings: userProfile,
+        unassumed: unassumedMeals[key],
+      });
       const meals = cookedMeals(
-        groceryMealsForDay(key, todayDateKey, mealsForDateKey(key, dailyPlans, plannedMeals, todayDateKey), mealTracking[key]),
+        groceryMealsForDay(key, todayDateKey, dayMeals, dayTracking),
         userProfile,
         slotSourceOverrides,
         key,
@@ -164,6 +179,8 @@ export function GroceryScreen() {
     todayDateKey,
     groceryDateKeys,
     mealTracking,
+    unassumedMeals,
+    now,
     profileMult,
     todayMult,
     userProfile?.prioritizeMinProtein,

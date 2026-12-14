@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import type { UserProfile } from "@/types/profile";
+import { ASSUMED_SLOTS, DEFAULT_ASSUME_TIMES, assumeOn } from "@/utils/assumedMeals";
 import {
   AUTO_SIDES_HINT,
   BUDGET_OPTIONS,
@@ -35,6 +36,7 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
   const profile = useAppStore((s) => s.userProfile);
   const setFitAnswers = useAppStore((s) => s.setFitAnswers);
   const setPlanSetting = useAppStore((s) => s.setPlanSetting);
+  const setProfileFields = useAppStore((s) => s.setProfileFields);
   if (!profile) return null;
   const apply = (answers: FitAnswers) => {
     const next = setFitAnswers(answers);
@@ -76,6 +78,50 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
           </button>
         ))}
       </Row>
+      <Row label="Count unmarked meals as eaten">
+        {([true, false] as const).map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            aria-pressed={assumeOn(profile) === on}
+            className={choiceChip(assumeOn(profile) === on)}
+            onClick={() => {
+              setProfileFields({ assumeMeals: on }, on ? "Unmarked meals counted as eaten" : "Unmarked meals not counted");
+              const next = useAppStore.getState().userProfile;
+              if (next) onApplied?.(next);
+            }}
+          >
+            {on ? "On" : "Off"}
+          </button>
+        ))}
+      </Row>
+      {assumeOn(profile) && (
+        <div className="-mt-2 space-y-2">
+          <p className="text-xs text-slate-500">
+            Breakfast and lunch you haven&apos;t marked count as eaten as planned after these times, so Today shows
+            what&apos;s really left. Tap &quot;Assumed&quot; on a meal to unmark it.
+          </p>
+          <div className="flex gap-3">
+            {ASSUMED_SLOTS.map((slot) => (
+              <label key={slot} className="flex items-center gap-2 text-sm text-slate-700">
+                {capitalize(slot)} after
+                <input
+                  type="time"
+                  value={profile.assumeTimes?.[slot] ?? DEFAULT_ASSUME_TIMES[slot]}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    setProfileFields(
+                      { assumeTimes: { ...(profile.assumeTimes ?? {}), [slot]: e.target.value } },
+                      `${capitalize(slot)} counted as eaten after ${e.target.value}`,
+                    );
+                  }}
+                  className="rounded-lg border border-slate-200 px-2 py-1 text-sm"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <Row label="Add sides automatically">
         {([true, false] as const).map((on) => (
           <button

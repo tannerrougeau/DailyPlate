@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { withAssumed } from "@/utils/assumedMeals";
 import { Plus, X } from "lucide-react";
 import { AddSnackSheet } from "@/components/AddSnackSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
@@ -149,7 +151,19 @@ export function TodayScreen() {
     plannedMeals,
     todayDateKey,
   );
-  const dayTracking = mealTracking[todayDateKey];
+  const rawDayTracking = mealTracking[todayDateKey];
+  // D11: breakfast and lunch not marked by their time count as eaten as planned (shown "Assumed").
+  const now = useMinuteClock();
+  const unassumedMeals = useAppStore((s) => s.unassumedMeals);
+  const dayTracking = withAssumed({
+    dateKey: todayDateKey,
+    todayKey: todayDateKey,
+    meals: mealsForViewDate,
+    tracking: rawDayTracking,
+    now,
+    settings: userProfile,
+    unassumed: unassumedMeals[todayDateKey],
+  });
   const todaySnacks = snackLogs[todayDateKey] ?? [];
   const { eaten, loggedCount } = sumTrackedMacros(
     mealsForViewDate,
@@ -248,7 +262,7 @@ export function TodayScreen() {
   }
 
   function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
-    const previous = dayTracking?.[slot] ?? null;
+    const previous = rawDayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
     if (entry === null) {
       setUndo(null);

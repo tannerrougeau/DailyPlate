@@ -30,6 +30,8 @@ type Store = typeof import("@/store/useAppStore").useAppStore;
 let useAppStore: Store;
 
 const profile = {
+  // D11 (assumed meals) depends on the clock; these tests are about other rules.
+  assumeMeals: false,
   age: 35,
   sex: "male",
   heightCm: 178,
