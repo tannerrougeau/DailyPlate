@@ -10,6 +10,7 @@ import type {
 import {
   addNutrients,
   cookedPerMeasured,
+  edibleFractionOf,
   gramsForIngredient,
   gramsPerUnit,
   ingredientRole,
@@ -393,6 +394,12 @@ function cookedGramsForLine(line: PortionLine, cookedTogether: boolean): number 
   if (line.state === "cooked") return line.nutritionGrams;
   if (line.role === "vegetable" && !cookedTogether) return line.nutritionGrams;
   if (line.state === "raw" || line.state === "dry") {
+    // S7: plated weight includes the bone for bone-in cuts. The edible part cooks down; the bone
+    // keeps its weight. Nutrition still counts only the edible part (nutritionForGrams).
+    const edible = edibleFractionOf(name);
+    if (edible < 1) {
+      return line.nutritionGrams * edible * cookedPerMeasured(name) + line.nutritionGrams * (1 - edible);
+    }
     return line.nutritionGrams * cookedPerMeasured(name);
   }
   return line.nutritionGrams;

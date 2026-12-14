@@ -1,4 +1,5 @@
 import type { DailyTargets, MealSlotId, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
+import { isBoneIn } from "@/utils/ingredientNutrition";
 import type { MealSizes, MealSourceSlot, MealTimingPreference } from "@/types/profile";
 import { resolveBeverage } from "@/utils/beverages";
 import {
@@ -409,7 +410,9 @@ function componentPart(line: PortionLine, cookedTogether: boolean): string {
   const cooked = cookedGramsOfLine(line, cookedTogether);
   const g = Math.round(cooked / 5) * 5;
   const cookedLabel = line.state === "raw" || line.state === "dry" || line.state === "cooked" ? " cooked" : "";
-  return `${label} ${g} g${cookedLabel}`;
+  // S7: say so when the weight includes bone.
+  const bone = isBoneIn(line.ingredient.name) ? ", with bone" : "";
+  return `${label} ${g} g${cookedLabel}${bone}`;
 }
 
 const PART_ORDER: PortionLine["role"][] = ["protein", "carb", "vegetable"];

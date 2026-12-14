@@ -176,6 +176,17 @@ function edibleFraction(food: IngredientRecord): number {
   return f != null && f > 0 && f <= 1 ? f : 1;
 }
 
+/** Share of the as-bought weight that is eaten (below 1 only for bone-in cuts). */
+export function edibleFractionOf(name: string): number {
+  const food = matchIngredient(name);
+  return food ? edibleFraction(food) : 1;
+}
+
+/** S7: a bone-in cut (part of its weight is bone). */
+export function isBoneIn(name: string): boolean {
+  return edibleFractionOf(name) < 1;
+}
+
 /** Nutrients for a gram amount (as bought) of a matched food; bone-in cuts count only the edible part. */
 export function nutritionForGrams(name: string, grams: number): NutrientVector | null {
   const food = matchIngredient(name);
