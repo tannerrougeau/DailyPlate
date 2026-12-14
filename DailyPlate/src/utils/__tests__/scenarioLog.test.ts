@@ -137,10 +137,10 @@ describe("S-004 (F1): 60 kg woman losing weight, about 1,558 kcal, one snack", (
     expect(snackTarget.calories).toBeLessThanOrEqual(160);
   });
 
-  it("a snack fits within 50 kcal (10% would allow only about 16)", () => {
-    expect(fitsTarget({ calories: snackTarget.calories - 50, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
-    expect(fitsTarget({ calories: snackTarget.calories + 50, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
-    expect(fitsTarget({ calories: snackTarget.calories - 51, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(false);
+  it("a snack fits within 100 kcal (F1; 10% would allow only about 16)", () => {
+    expect(fitsTarget({ calories: snackTarget.calories - 100, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories + 100, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories - 101, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(false);
   });
 
   it("most snack recipes now fit, far more than under a 10% margin", () => {
