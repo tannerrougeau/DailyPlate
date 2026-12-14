@@ -222,6 +222,8 @@ export type FoodLogSource = "recipe" | "manual" | "scan";
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
   status: MealTrackingStatus;
+  /** D11: filled in by time of day, not by the user. Doesn't count as logged for follow-ups (T6, Q6). */
+  assumed?: boolean;
   note?: string;
   loggedAt: string;
   date?: string;

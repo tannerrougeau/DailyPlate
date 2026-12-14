@@ -276,6 +276,8 @@ export function applyGoalPortions(
     movedList?: MealSlotId[];
     /** F3: main meals get sides automatically only when the user allowed it; otherwise they're offered. */
     autoAddSides?: boolean;
+    /** D2: the user's own split. */
+    customShares?: import("@/utils/mealTargets").CustomShares | null;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -311,6 +313,7 @@ export function applyGoalPortions(
     declineFreed: opts.declineFreed,
     spread: opts.spread,
     movedSlots: movedList,
+    custom: opts.customShares,
   };
   const slotFor = (m: PlannedMeal, packaged?: Map<MealSlotId, PlannedMeal>): MealTargetSlot => {
     const pkg = packaged?.get(m.slot);

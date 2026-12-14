@@ -117,6 +117,7 @@ import {
 } from "@/utils/questionQueue";
 import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
+import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -533,6 +534,7 @@ function buildGenerateOptions(
         sizes: prefs.sizes,
         declineFreed: prefs.declineFreed,
         spread: prefs.spread,
+        custom: prefs.custom,
       });
     })(),
   };
@@ -1587,6 +1589,27 @@ export const useAppStore = create<AppState>()(
             }
           }
         }
+        // T6 (targets missed most days) and D2 (a meal eaten bigger or smaller than planned).
+        const logDays: DayLog[] = Object.keys(s.mealTracking).map((dateKey) => ({
+          dateKey,
+          meals: mealsForDate(s, dateKey),
+          tracking: s.mealTracking[dateKey],
+          snacks: s.snackLogs[dateKey] ?? [],
+        }));
+        const followUp = targetFollowUp({ days: logDays, todayKey: s.todayDateKey, targets: s.targets, profile: s.userProfile, now });
+        const queuedCheckIn = [...s.questionQueue, ...candidates].some(
+          (q) => q.source === "next-step" && q.change.kind === "openCheckIn",
+        );
+        // Q6 may already be suggesting a check-in for the same thing.
+        if (followUp && !(followUp.change.kind === "openCheckIn" && queuedCheckIn)) candidates.push(followUp);
+        const split = splitFollowUp({
+          days: logDays,
+          todayKey: s.todayDateKey,
+          profile: s.userProfile,
+          slots: slotsForMealsPerDay(s.userProfile),
+          now,
+        });
+        if (split) candidates.push(split);
         let queue = s.questionQueue;
         for (const q of candidates) queue = enqueue(queue, s.questionLog, q, now);
         if (queue !== s.questionQueue || lastNextStepAt !== s.lastNextStepAt) {
@@ -2519,6 +2542,7 @@ function portionedPlans(
       sizes: prefs.sizes,
       declineFreed: prefs.declineFreed,
       spread: prefs.spread,
+      customShares: prefs.custom,
       lockedSlots,
       fixedSlots,
       movedSlots,
