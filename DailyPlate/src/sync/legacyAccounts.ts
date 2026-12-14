@@ -1,75 +1,46 @@
+/**
+ * Accounts before item 48 lived only on the device: localStorage "dailyplate-accounts" held an
+ * email, an unsalted password hash and a copy of the data. On startup the password hashes are
+ * removed; the copy is used once, if this device is empty when that email signs in, and then deleted.
+ */
 import type { AppState } from "@/store/useAppStore";
-import type { SavedAccountState } from "./types";
+import type { SavedAccountState } from "@/auth/types";
 
-export function snapshotAppState(
-  s: Pick<
-    AppState,
-    | "onboardingComplete"
-    | "userProfile"
-    | "targets"
-    | "todayDateKey"
-    | "plannedMeals"
-    | "dailyPlans"
-    | "lockedDays"
-    | "lockedMeals"
-    | "selectedPlanDateKey"
-    | "grocerySelectedDateKeys"
-    | "groceryCheckedKeys"
-    | "groceryOwnedKeys"
-    | "pantryCheckedKeys"
-    | "userRecipes"
-    | "todayHouseholdOverride"
-    | "lastBeverageBySlot"
-    | "snackLogs"
-    | "savedSnacks"
-    | "swapLog"
-    | "slotSourceOverrides"
-    | "displayPrefs"
-    | "checkpoints"
-    | "myFoods"
-    | "dismissedUsageNotes"
-    | "favoriteIds"
-    | "dislikedIds"
-    | "profileAnchoredAt"
-    | "tdeeFeedbackHistory"
-    | "lastFeedbackSubmittedAt"
-    | "lastFeedbackPromptDismissedAt"
-    | "adaptiveTdeeEstimate"
-  >,
-): SavedAccountState {
-  return {
-    onboardingComplete: s.onboardingComplete,
-    userProfile: s.userProfile,
-    targets: s.targets,
-    todayDateKey: s.todayDateKey,
-    plannedMeals: s.plannedMeals,
-    dailyPlans: s.dailyPlans,
-    lockedDays: s.lockedDays,
-    lockedMeals: s.lockedMeals,
-    selectedPlanDateKey: s.selectedPlanDateKey,
-    grocerySelectedDateKeys: s.grocerySelectedDateKeys,
-    groceryCheckedKeys: s.groceryCheckedKeys,
-    groceryOwnedKeys: s.groceryOwnedKeys,
-    pantryCheckedKeys: s.pantryCheckedKeys,
-    userRecipes: s.userRecipes,
-    todayHouseholdOverride: s.todayHouseholdOverride,
-    lastBeverageBySlot: s.lastBeverageBySlot,
-    snackLogs: s.snackLogs,
-    savedSnacks: s.savedSnacks,
-    swapLog: s.swapLog,
-    slotSourceOverrides: s.slotSourceOverrides,
-    displayPrefs: s.displayPrefs,
-    checkpoints: s.checkpoints,
-    myFoods: s.myFoods,
-    dismissedUsageNotes: s.dismissedUsageNotes,
-    favoriteIds: s.favoriteIds,
-    dislikedIds: s.dislikedIds,
-    profileAnchoredAt: s.profileAnchoredAt,
-    tdeeFeedbackHistory: s.tdeeFeedbackHistory,
-    lastFeedbackSubmittedAt: s.lastFeedbackSubmittedAt,
-    lastFeedbackPromptDismissedAt: s.lastFeedbackPromptDismissedAt,
-    adaptiveTdeeEstimate: s.adaptiveTdeeEstimate,
-  };
+export const LEGACY_ACCOUNTS_KEY = "dailyplate-accounts";
+
+type LegacyRecord = { email: string; savedAt?: string; state: SavedAccountState; passwordHash?: string };
+type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+function readAll(storage: KeyValueStorage): Record<string, LegacyRecord> {
+  try {
+    const raw = storage.getItem(LEGACY_ACCOUNTS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, LegacyRecord>) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remove the stored password hashes (they were never safe to keep). */
+export function stripLegacyPasswords(storage: KeyValueStorage): void {
+  const all = readAll(storage);
+  const keys = Object.keys(all);
+  if (keys.length === 0) return;
+  if (!keys.some((k) => all[k].passwordHash != null)) return;
+  for (const k of keys) delete all[k].passwordHash;
+  storage.setItem(LEGACY_ACCOUNTS_KEY, JSON.stringify(all));
+}
+
+/** The old on-device copy for this email, as a store patch; it is deleted once read. */
+export function takeLegacyState(email: string, storage: KeyValueStorage): Partial<AppState> | null {
+  const all = readAll(storage);
+  const key = email.trim().toLowerCase();
+  const record = all[key];
+  if (!record?.state) return null;
+  delete all[key];
+  if (Object.keys(all).length === 0) storage.removeItem(LEGACY_ACCOUNTS_KEY);
+  else storage.setItem(LEGACY_ACCOUNTS_KEY, JSON.stringify(all));
+  return savedStateToPatch(record.state);
 }
 
 export function savedStateToPatch(state: SavedAccountState): Partial<AppState> {
@@ -77,12 +48,10 @@ export function savedStateToPatch(state: SavedAccountState): Partial<AppState> {
     onboardingComplete: state.onboardingComplete,
     userProfile: state.userProfile,
     targets: state.targets,
-    todayDateKey: state.todayDateKey,
     plannedMeals: state.plannedMeals,
     dailyPlans: state.dailyPlans,
     lockedDays: state.lockedDays,
     lockedMeals: state.lockedMeals,
-    selectedPlanDateKey: state.selectedPlanDateKey,
     grocerySelectedDateKeys: state.grocerySelectedDateKeys,
     groceryCheckedKeys: state.groceryCheckedKeys,
     groceryOwnedKeys: state.groceryOwnedKeys ?? [],
@@ -105,18 +74,5 @@ export function savedStateToPatch(state: SavedAccountState): Partial<AppState> {
     lastFeedbackSubmittedAt: state.lastFeedbackSubmittedAt,
     lastFeedbackPromptDismissedAt: state.lastFeedbackPromptDismissedAt,
     adaptiveTdeeEstimate: state.adaptiveTdeeEstimate,
-    nav: "today",
   };
-}
-
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-}
-
-export function validateAccountCredentials(
-  email: string,
-  password: string,
-): "ok" | "invalid" {
-  if (!isValidEmail(email) || password.length < 6) return "invalid";
-  return "ok";
 }
