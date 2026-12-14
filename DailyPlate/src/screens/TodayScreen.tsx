@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AddMealSheet } from "@/components/AddMealSheet";
 import { extraPortionsText, leftoverOffer } from "@/utils/leftovers";
 import { isBoughtMeal } from "@/utils/boughtMeals";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
@@ -85,6 +86,7 @@ export function TodayScreen() {
     null,
   );
   const [snackOpen, setSnackOpen] = useState(false);
+  const [addMealOpen, setAddMealOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState<PersonalizeTopic | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const display = useDisplayPrefs();
@@ -548,14 +550,25 @@ export function TodayScreen() {
         )}
 
         {/* Under the meals so both are visible on a phone without scrolling past the day. */}
-        <button
-          type="button"
-          onClick={() => setSnackOpen(true)}
-          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
-        >
-          <Plus className="h-4 w-4" aria-hidden />
-          Add snack
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setSnackOpen(true)}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add snack
+          </button>
+          {/* L9: a meal cooked on your own. */}
+          <button
+            type="button"
+            onClick={() => setAddMealOpen(true)}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add meal
+          </button>
+        </div>
         {!confirmRegenerate && (
           <div className="flex justify-center">
             <button
@@ -644,6 +657,15 @@ export function TodayScreen() {
           variationId={mealPrep.variationId}
           defaultStartDateKey={todayDateKey}
           onClose={() => setMealPrep(null)}
+        />
+      )}
+      {addMealOpen && (
+        <AddMealSheet
+          dateKey={todayDateKey}
+          openSlots={sortedMeals.filter((m) => !rawDayTracking?.[m.slot]).map((m) => m.slot)}
+          onLogSlot={(slot, entry) => handleLog(slot, entry, false)}
+          onLogExtra={handleSnackLogged}
+          onClose={() => setAddMealOpen(false)}
         />
       )}
       {snackOpen && (
