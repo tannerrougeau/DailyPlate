@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { X } from "lucide-react";
-import { AccountSignupSection } from "@/components/AccountSignupSection";
+import { AccountSection } from "@/components/AccountSection";
 import { FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
 import { CheckInSheet } from "@/components/CheckInSheet";
 import { HouseholdPicker } from "@/components/HouseholdPicker";
@@ -68,9 +68,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const setUserProfile = useAppStore((s) => s.setUserProfile);
   const setTargets = useAppStore((s) => s.setTargets);
   const targets = useAppStore((s) => s.targets);
-  const authSession = useAppStore((s) => s.authSession);
-  const logout = useAppStore((s) => s.logout);
-  const syncAccountSnapshot = useAppStore((s) => s.syncAccountSnapshot);
 
   const [adults, setAdults] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
@@ -209,7 +206,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     setUserProfile(withMealSourcePlan(next));
     // Keep current targets (e.g. an applied recommendation) unless a target input changed.
     setTargets(targetsAfterProfileChange(userProfile, useAppStore.getState().userProfile ?? next, targets));
-    void syncAccountSnapshot();
     onClose();
   };
 
@@ -241,27 +237,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {authSession ? (
-          <section className="space-y-2 border-b border-slate-100 pb-5">
-            <h3 className="text-base font-semibold text-slate-900">Account</h3>
-            <p className="text-sm text-slate-600">Signed in as {authSession.email}</p>
-            <button
-              type="button"
-              onClick={() => {
-                void syncAccountSnapshot();
-                logout();
-                onClose();
-              }}
-              className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700"
-            >
-              Log out
-            </button>
-          </section>
-        ) : (
-          <div className="border-b border-slate-100 pb-5">
-            <AccountSignupSection />
-          </div>
-        )}
+        <div className="border-b border-slate-100 pb-5">
+          <AccountSection />
+        </div>
 
         <MinimumProteinSettings
           derivedGrams={goalLinkedProteinGrams({

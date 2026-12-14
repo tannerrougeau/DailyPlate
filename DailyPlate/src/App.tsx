@@ -12,6 +12,8 @@ import { RecipesScreen } from "@/screens/RecipesScreen";
 import { LoginScreen } from "@/screens/LoginScreen";
 import { TodayScreen } from "@/screens/TodayScreen";
 import { useAppStore } from "@/store/useAppStore";
+import { AccountSheets } from "@/components/AccountSheets";
+import { accountsAvailable } from "@/sync/supabase";
 
 export default function App() {
   const nav = useAppStore((s) => s.nav);
@@ -37,6 +39,7 @@ export default function App() {
           onBack={() => setShowLogin(false)}
           onCreateAccount={() => setShowLogin(false)}
         />
+        <AccountSheets />
       </div>
     );
   }
@@ -45,7 +48,8 @@ export default function App() {
     return (
       <div className="min-h-dvh bg-cream">
         <AddToHomeScreenBanner />
-        <OnboardingFlow onLogin={() => setShowLogin(true)} />
+        <OnboardingFlow onLogin={accountsAvailable() ? () => setShowLogin(true) : undefined} />
+        <AccountSheets />
       </div>
     );
   }
@@ -70,6 +74,7 @@ export default function App() {
         {nav === "guide" && <GuideScreen />}
       </main>
       <BottomNav />
+      <AccountSheets />
     </div>
   );
 }
