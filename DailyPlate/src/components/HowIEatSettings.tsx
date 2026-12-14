@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import type { UserProfile } from "@/types/profile";
 import {
+  AUTO_SIDES_HINT,
   BUDGET_OPTIONS,
   COOKING_AMOUNT_OPTIONS,
   COOKING_LIMIT_OPTIONS,
@@ -33,6 +34,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfile) => void }) {
   const profile = useAppStore((s) => s.userProfile);
   const setFitAnswers = useAppStore((s) => s.setFitAnswers);
+  const setPlanSetting = useAppStore((s) => s.setPlanSetting);
   if (!profile) return null;
   const apply = (answers: FitAnswers) => {
     const next = setFitAnswers(answers);
@@ -74,6 +76,24 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
           </button>
         ))}
       </Row>
+      <Row label="Add sides automatically">
+        {([true, false] as const).map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            aria-pressed={(profile.autoAddSides === true) === on}
+            className={choiceChip((profile.autoAddSides === true) === on)}
+            onClick={() => {
+              setPlanSetting("autoAddSides", on, on ? "Sides added automatically" : "Sides suggested, not added");
+              const next = useAppStore.getState().userProfile;
+              if (next) onApplied?.(next);
+            }}
+          >
+            {on ? "On" : "Off"}
+          </button>
+        ))}
+      </Row>
+      <p className="-mt-2 text-xs text-slate-500">{AUTO_SIDES_HINT}</p>
       <Row label="Food budget?">
         {BUDGET_OPTIONS.map((o) => (
           <button

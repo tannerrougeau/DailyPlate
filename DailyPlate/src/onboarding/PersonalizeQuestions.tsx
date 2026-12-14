@@ -11,6 +11,8 @@ import { MinimumProteinSettings } from "@/components/MinimumProteinSettings";
 import type { PlanningPrefsValue } from "@/components/PlanningPrefsSection";
 import {
   BUDGET_OPTIONS,
+  AUTO_SIDES_HINT,
+  AUTO_SIDES_QUESTION,
   COOKING_AMOUNT_OPTIONS,
   COOKING_LIMIT_OPTIONS,
   MEAL_SOURCE_OPTIONS,
@@ -166,18 +168,37 @@ export function TopicBody({
     }
     case "cookingAmount":
       return (
-        <div className="flex flex-wrap gap-2">
-          {COOKING_AMOUNT_OPTIONS.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              aria-pressed={fit.cookingAmount === o.id}
-              className={choiceChip(fit.cookingAmount === o.id)}
-              onClick={() => patchFit({ cookingAmount: fit.cookingAmount === o.id ? undefined : o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2">
+            {COOKING_AMOUNT_OPTIONS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={fit.cookingAmount === o.id}
+                className={choiceChip(fit.cookingAmount === o.id)}
+                onClick={() => patchFit({ cookingAmount: fit.cookingAmount === o.id ? undefined : o.id })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-slate-800">{AUTO_SIDES_QUESTION}</p>
+            <p className="text-sm text-slate-500">{AUTO_SIDES_HINT}</p>
+            <div className="flex flex-wrap gap-2">
+              {([true, false] as const).map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  aria-pressed={(fit.autoAddSides === true) === on}
+                  className={choiceChip((fit.autoAddSides === true) === on)}
+                  onClick={() => patchFit({ autoAddSides: on })}
+                >
+                  {on ? "Yes" : "No, suggest them"}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       );
     case "cookingLimits": {

@@ -144,6 +144,14 @@ export interface UserProfile {
   minimumProteinGrams?: number | null;
   /** True when the user typed a protein minimum; otherwise it follows goal, weight and preference. */
   minimumProteinCustom?: boolean;
+  /** T8: daily calories the user typed (hand-set, T5); null/undefined = automatic from the profile. */
+  customCaloriesKcal?: number | null;
+  /** T8: the user confirmed a typed target below the calorie floor. */
+  customCaloriesBelowFloorOk?: boolean;
+  /** F3: add sides to generated main meals automatically. Off (missing) = sides are offered. */
+  autoAddSides?: boolean;
+  /** D2: the user's own share of the day per meal, in whole percents adding to 100. Counts as kept for D9. */
+  customShares?: Partial<Record<import("@/types").MealSlotId, number>> | null;
   /** ISO timestamp of most recent check-in submission. */
   lastCheckInAt?: string | null;
   /** Latest free-text experience note from check-in. */

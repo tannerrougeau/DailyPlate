@@ -110,6 +110,10 @@ const FIT_KEYS: Partial<Record<TopicId, keyof FitAnswers>> = {
 
 /** The profile with one topic's answer applied; nothing else changes. */
 export function applyTopic(profile: UserProfile, topic: TopicId, draft: PersonalizeDraft): UserProfile {
+  // F3: the cooking topic also asks whether sides may be added automatically.
+  if (topic === "cookingAmount") {
+    return applyFitAnswers(profile, { cookingAmount: draft.fit.cookingAmount, autoAddSides: draft.fit.autoAddSides === true });
+  }
   const fitKey = FIT_KEYS[topic];
   if (fitKey) return applyFitAnswers(profile, { [fitKey]: draft.fit[fitKey] } as FitAnswers);
   if (topic === "sizes") return { ...profile, mealSizes: draft.mealSizes, mealTiming: null };

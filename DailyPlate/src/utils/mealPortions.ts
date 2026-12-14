@@ -274,6 +274,8 @@ export function applyGoalPortions(
     extraFixed?: Partial<DailyTargets> | null;
     /** Internal: movedSlots after those meals were set aside. */
     movedList?: MealSlotId[];
+    /** F3: main meals get sides automatically only when the user allowed it; otherwise they're offered. */
+    autoAddSides?: boolean;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -334,7 +336,9 @@ export function applyGoalPortions(
     const pkg = packaged.get(m.slot);
     if (pkg) return pkg;
     const t = targets[m.slot];
-    return t ? sizeMealToTarget(m, t, { autoSide: m.generated === true }) : m;
+    // F3: sides on main meals only with the setting on; F5 snack pairings stay automatic.
+    const autoSide = m.generated === true && (isSnackPlanSlot(m.slot) || opts.autoAddSides === true);
+    return t ? sizeMealToTarget(m, t, { autoSide }) : m;
   });
 }
 

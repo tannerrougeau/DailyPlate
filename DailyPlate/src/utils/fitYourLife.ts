@@ -9,7 +9,11 @@ import type {
 import { deriveCookingFlags } from "@/utils/planningPrefs";
 
 /** The four optional "fit your life" answers. Unset = today's behavior. */
-export type FitAnswers = Pick<UserProfile, "mealSources" | "cookingAmount" | "budget" | "cookingLimits">;
+export type FitAnswers = Pick<UserProfile, "mealSources" | "cookingAmount" | "budget" | "cookingLimits" | "autoAddSides">;
+
+/** F3: the questionnaire's wording for the auto-sides choice. */
+export const AUTO_SIDES_QUESTION = "When a meal comes up short, add a side automatically?";
+export const AUTO_SIDES_HINT = "Sides add groceries and prep time. With No, we suggest a side and you choose.";
 
 export const MEAL_SOURCE_OPTIONS: { id: MealSource; label: string }[] = [
   { id: "cook", label: "Cook" },

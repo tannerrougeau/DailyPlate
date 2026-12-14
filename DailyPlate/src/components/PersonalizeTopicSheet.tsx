@@ -23,6 +23,7 @@ export function PersonalizeTopicSheet({ topic, onClose }: { topic: PersonalizeTo
             cookingAmount: profile.cookingAmount,
             budget: profile.budget,
             cookingLimits: profile.cookingLimits,
+            autoAddSides: profile.autoAddSides,
           },
           mealSizes: effectiveMealSizes(profile),
           household: householdCardValueFromProfile(profile),

@@ -90,6 +90,8 @@ import {
   type CheckpointState,
   type DisplayElement,
   type DisplayPrefs,
+  type NextStepProfileFields,
+  type PlanSettings,
 } from "@/utils/displayPrefs";
 import {
   applyChange,
@@ -375,6 +377,8 @@ function commitCheckpoint(
   for (const [k, v] of Object.entries(after.profile ?? {})) nextStepFields[k] = v ?? undefined;
   if (s.userProfile && Object.keys(profileFields).length + Object.keys(nextStepFields).length > 0) {
     patch.userProfile = { ...s.userProfile, ...profileFields, ...nextStepFields };
+    // Target inputs (T8 calories, a protein minimum) recompute the targets, also on Restore.
+    patch.targets = targetsAfterProfileChange(s.userProfile, patch.userProfile, s.targets);
   }
   set(patch);
   return cp;
@@ -715,6 +719,10 @@ export interface AppState {
   /** "Buy today" / "Cook this instead" for one date; null clears it. */
   setSlotSourceOverride: (dateKey: string, slot: MealSourceSlot, source: "buy" | "cook" | null) => void;
   setDisplayPref: (element: DisplayElement, on: boolean) => void;
+  /** A plan setting changed in Settings (F3 auto sides…), saved as a checkpoint so it can be undone. */
+  setPlanSetting: <K extends keyof PlanSettings>(key: K, value: PlanSettings[K], what: string) => Checkpoint | null;
+  /** Profile fields changed in Settings (D2 meal split, T7 protein choice, T8 calories), as one checkpoint. */
+  setProfileFields: (fields: NextStepProfileFields, what: string) => Checkpoint | null;
   applySimplestView: () => Checkpoint;
   /** Restore how things were before a checkpoint (saved as a new checkpoint). */
   restoreCheckpoint: (id: string) => Checkpoint | null;
@@ -1648,6 +1656,31 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ slotSourceOverrides: withSlotSourceOverride(s.slotSourceOverrides, dateKey, slot, source, s.todayDateKey) }));
       },
 
+      setPlanSetting: (key, value, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const was = (p as unknown as Record<string, unknown>)[key];
+        if ((was ?? false) === (value ?? false)) return null;
+        return commitCheckpoint(
+          set,
+          get,
+          what,
+          "Changed in Settings",
+          { planSettings: { [key]: was ?? false } as PlanSettings },
+          { planSettings: { [key]: value } as PlanSettings },
+        );
+      },
+
+      setProfileFields: (fields, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const before: Record<string, unknown> = {};
+        for (const key of Object.keys(fields)) before[key] = (p as unknown as Record<string, unknown>)[key] ?? null;
+        return commitCheckpoint(set, get, what, "Changed in Settings", { profile: before as NextStepProfileFields }, {
+          profile: { ...fields },
+        });
+      },
+
       setDisplayPref: (element, on) => {
         const before = resolveDisplayPrefs(get().displayPrefs);
         if (before[element] === on) return;
@@ -2462,6 +2495,7 @@ function portionedPlans(
       movedSlots,
       extraFixed,
       addOns: s.userProfile?.slotAddOns,
+      autoAddSides: s.userProfile?.autoAddSides === true,
     });
   };
   let dailyChanged = false;

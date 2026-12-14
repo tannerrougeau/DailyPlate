@@ -101,12 +101,17 @@ export type NextStepProfileFields = Partial<
     | "mealSources"
     | "weeklyMealPrepEnabled"
     | "weeklyMealPrepSlot"
+    | "minimumProteinGrams"
+    | "minimumProteinCustom"
+    | "customShares"
   >
 >;
 
 /** Plan settings a check-in question can turn on (and a checkpoint can restore). */
 export type PlanSettings = {
   prioritizeMinProtein?: boolean;
+  /** F3: add sides automatically (off by default). */
+  autoAddSides?: boolean;
   weeklyMealPrepEnabled?: boolean;
   weeklyMealPrepSlot?: import("@/types").MealSlotId | null;
   weeklyMealPrepRepeatCount?: WeeklyMealPrepRepeatCount;

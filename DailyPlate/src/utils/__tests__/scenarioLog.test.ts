@@ -173,7 +173,7 @@ describe("S-005 (F2, F3): Frittata as a 600–800 kcal breakfast or lunch", () =
         expect(sideSuggestionFor(plain)?.sides.length).toBeGreaterThan(0);
       });
     }
-    it(`a generated breakfast at ${kcal} kcal gets the side automatically and fits`, () => {
+    it(`with "Add sides automatically" on (F3), a generated breakfast at ${kcal} kcal gets the side and fits`, () => {
       const auto = sizeMealToTarget(meal("breakfast", frittata, { generated: true }), target(kcal), { autoSide: true });
       expect(auto.sides?.length).toBeGreaterThan(0);
       expect(auto.portion!.fits).toBe(true);
