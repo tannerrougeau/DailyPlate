@@ -104,6 +104,8 @@ export type NextStepProfileFields = Partial<
     | "minimumProteinGrams"
     | "minimumProteinCustom"
     | "customShares"
+    | "customCaloriesKcal"
+    | "customCaloriesBelowFloorOk"
   >
 >;
 
@@ -127,4 +129,8 @@ export type Checkpoint = {
   why: string;
   before: CheckpointState;
   after: CheckpointState;
+  /** Where the change came from (a question's source). */
+  source?: "usage" | "check-in" | "taste" | "next-step" | "onboarding" | "follow-up" | "feedback";
+  /** Q3: a conclusion about tastes, listed at the next check-in with Undo and Adjust. */
+  conclusion?: true;
 };

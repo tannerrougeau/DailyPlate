@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { X } from "lucide-react";
 import { AccountSection } from "@/components/AccountSection";
+import { CustomCaloriesField } from "@/components/CustomCaloriesField";
 import { FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
 import { CheckInSheet } from "@/components/CheckInSheet";
 import { HouseholdPicker } from "@/components/HouseholdPicker";
@@ -240,6 +241,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <div className="border-b border-slate-100 pb-5">
           <AccountSection />
         </div>
+
+        <CustomCaloriesField onProteinReset={() => setMinProteinGrams("")} />
 
         <MinimumProteinSettings
           derivedGrams={goalLinkedProteinGrams({

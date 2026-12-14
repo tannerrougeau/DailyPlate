@@ -103,6 +103,7 @@ import {
   tasteQuestions,
   usageQuestions,
   type Question,
+  type QuestionChange,
   type QuestionAnswer,
   type QuestionLog,
   type UsageEvent,
@@ -358,9 +359,12 @@ function commitCheckpoint(
   why: string,
   before: CheckpointState,
   after: CheckpointState,
+  meta: Pick<Checkpoint, "source" | "conclusion"> = {},
 ): Checkpoint {
   const s = get();
   const cp: Checkpoint = { id: crypto.randomUUID(), at: new Date().toISOString(), what, why, before, after };
+  if (meta.source) cp.source = meta.source;
+  if (meta.conclusion) cp.conclusion = true;
   const patch: Partial<AppState> = { checkpoints: [cp, ...s.checkpoints].slice(0, 100) };
   if (after.displayPrefs) patch.displayPrefs = after.displayPrefs;
   const profileFields = {
@@ -383,6 +387,9 @@ function commitCheckpoint(
   set(patch);
   return cp;
 }
+
+/** Q3: changes that are conclusions about tastes (from a pattern and a Yes), reviewed at the next check-in. */
+const CONCLUSION_KINDS = new Set<QuestionChange["kind"]>(["avoid", "preferCuisine", "favoriteFood", "unavoid"]);
 
 export type DayPlanBuildResult = {
   meals: PlannedMeal[];
@@ -709,6 +716,8 @@ export interface AppState {
   markQuestionsAsked: () => void;
   /** Yes applies the change and returns its checkpoint; Not now / No change nothing. */
   answerQuestion: (id: string, answer: QuestionAnswer) => Checkpoint | null;
+  /** Apply a question's change now (a Yes, or a choice on a trade-off sheet), as a checkpoint. */
+  applyQuestionChange: (change: QuestionChange, why: string, source?: Question["source"]) => Checkpoint | null;
   setBasicMode: (on: boolean) => void;
   /** Save "fit your life" answers (from onboarding or Settings → How I eat); returns the new profile. */
   setFitAnswers: (answers: FitAnswers) => UserProfile | null;
@@ -788,7 +797,11 @@ export interface AppState {
   ) => CheckInResult;
   /** @deprecated Use submitCheckIn */
   submitTdeeFeedback: (entry: CheckInEntryInput) => CalorieRecommendation;
-  applyCalorieRecommendation: (calories: number) => void;
+  /**
+   * Check-in Apply. With `protein`, T7's "Use the recommended" choice also replaces a typed protein
+   * minimum. A typed calorie target (T8) follows the applied value, since the user chose it.
+   */
+  applyCalorieRecommendation: (calories: number, protein?: { recommendedG: number }) => void;
   assignMealPrepBatch: (params: {
     recipe: Recipe;
     slot: MealSlotId;
@@ -1597,7 +1610,14 @@ export const useAppStore = create<AppState>()(
         if (answer !== "yes" || !question || !s.userProfile) return null;
         // "Open a check-in" changes nothing; the screen opens the check-in.
         if (question.change.kind === "openCheckIn" || question.change.kind === "askTopic") return null;
-        const change = applyChange(
+        return get().applyQuestionChange(question.change, question.why, question.source);
+      },
+
+      applyQuestionChange: (change, why, source) => {
+        const s = get();
+        if (!s.userProfile) return null;
+        if (change.kind === "openCheckIn" || change.kind === "askTopic") return null;
+        const result = applyChange(
           {
             displayPrefs: resolveDisplayPrefs(s.displayPrefs),
             dislikedFoodCustom: s.userProfile.dislikedFoodCustom ?? "",
@@ -1616,9 +1636,12 @@ export const useAppStore = create<AppState>()(
               prioritizeMinimalPrep: s.userProfile.prioritizeMinimalPrep,
             },
           },
-          question.change,
+          change,
         );
-        return commitCheckpoint(set, get, change.what, question.why, change.before, change.after);
+        return commitCheckpoint(set, get, result.what, why, result.before, result.after, {
+          source,
+          conclusion: CONCLUSION_KINDS.has(change.kind) || undefined,
+        });
       },
 
       setFitAnswers: (answers) => {
@@ -2305,11 +2328,17 @@ export const useAppStore = create<AppState>()(
         return result.calorie;
       },
 
-      applyCalorieRecommendation: (calories) => {
+      applyCalorieRecommendation: (calories, protein) => {
         const state = get();
         if (!state.userProfile) return;
-        const nextTargets = targetsWithCalories(state.userProfile, calories);
-        set({ targets: nextTargets });
+        const fields: NextStepProfileFields = {};
+        if (protein) Object.assign(fields, { minimumProteinGrams: protein.recommendedG, minimumProteinCustom: false });
+        if (state.userProfile.customCaloriesKcal != null) {
+          Object.assign(fields, { customCaloriesKcal: Math.round(calories), customCaloriesBelowFloorOk: false });
+        }
+        if (Object.keys(fields).length > 0) get().setProfileFields(fields, protein ? "Protein minimum set to the recommended amount" : "Calorie target updated");
+        const profile = get().userProfile!;
+        set({ targets: targetsWithCalories(profile, calories) });
       },
 
       assignMealPrepBatch: ({

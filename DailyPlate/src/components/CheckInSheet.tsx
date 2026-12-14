@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { TradeOffSheet } from "@/components/TradeOffSheet";
+import { proteinClash, proteinClashText, type ProteinClash } from "@/utils/conflicts";
 import { QuestionCard } from "@/components/QuestionCard";
 import { resolveDisplayPrefs, type Checkpoint } from "@/utils/displayPrefs";
 import {
@@ -56,6 +58,7 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("form");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [applied, setApplied] = useState<Checkpoint[]>([]);
+  const [proteinTradeOff, setProteinTradeOff] = useState<ProteinClash | null>(null);
   const refreshQuestions = useAppStore((s) => s.refreshQuestions);
   const answerQuestion = useAppStore((s) => s.answerQuestion);
   const restoreCheckpoint = useAppStore((s) => s.restoreCheckpoint);
@@ -543,9 +546,41 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
               currentCalories={targets.calories}
               onStay={onClose}
               onAdjustCalories={() => {
-                applyCalorieRecommendation(result.calorie.suggestedCalories);
+                const kcal = result.calorie.suggestedCalories;
+                const profile = useAppStore.getState().userProfile;
+                // T7: a typed protein minimum that would take most of the new target is a trade-off.
+                const clash = profile ? proteinClash(profile, kcal) : null;
+                if (clash) {
+                  setProteinTradeOff(clash);
+                  return;
+                }
+                applyCalorieRecommendation(kcal);
                 onClose();
               }}
+            />
+          )}
+          {proteinTradeOff && (
+            <TradeOffSheet
+              title="Protein would take most of the day"
+              text={proteinClashText(proteinTradeOff)}
+              choices={[
+                {
+                  label: `Keep ${proteinTradeOff.proteinG} g`,
+                  primary: true,
+                  onChoose: () => {
+                    applyCalorieRecommendation(proteinTradeOff.calories);
+                    onClose();
+                  },
+                },
+                {
+                  label: `Use the recommended ${proteinTradeOff.recommendedG} g`,
+                  onChoose: () => {
+                    applyCalorieRecommendation(proteinTradeOff.calories, { recommendedG: proteinTradeOff.recommendedG });
+                    onClose();
+                  },
+                },
+                { label: "Cancel", onChoose: () => setProteinTradeOff(null) },
+              ]}
             />
           )}
         </div>

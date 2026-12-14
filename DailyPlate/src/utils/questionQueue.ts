@@ -39,7 +39,7 @@ export type Question = {
   text: string;
   /** Saved with the checkpoint when answered Yes. */
   why: string;
-  source: "usage" | "check-in" | "taste" | "next-step" | "onboarding";
+  source: "usage" | "check-in" | "taste" | "next-step" | "onboarding" | "follow-up" | "feedback";
   change: QuestionChange;
   addedAt: string;
 };
@@ -395,6 +395,8 @@ export function tasteQuestions(
 
 function pluralize(word: string): string {
   if (/(fish|feta|tofu|rice|cheese|beef|pork|salmon|tuna|shrimp|yogurt|spinach|broccoli|chicken|turkey|ham)$/.test(word)) return word;
+  // Already plural ("olives", "mushrooms"), but not words that only end in -ss ("watercress").
+  if (/[^s]s$/.test(word)) return word;
   if (/o$/.test(word)) return `${word}es`;
   if (/y$/.test(word)) return `${word.slice(0, -1)}ies`;
   return `${word}s`;
