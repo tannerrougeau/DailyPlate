@@ -12,6 +12,8 @@ import {
   ThumbsDown,
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
+import { AddToMealSheet } from "@/components/AddToMealSheet";
+import { additionLabel } from "@/utils/freeAdditions";
 import { daySizeText } from "@/components/DaySizeRow";
 import { UndoToast } from "@/components/TodayMealRow";
 import { ReplaceMealSheet } from "@/components/ReplaceMealSheet";
@@ -98,6 +100,7 @@ export function MealCard({
 }) {
   const { recipe, slot } = meal;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sizeUndo, setSizeUndo] = useState<{ message: string; undo: () => void } | null>(null);
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
@@ -220,6 +223,7 @@ export function MealCard({
         sidesLine={
           [
             meal.sides?.length ? `With ${meal.sides.map(sideLabel).join(" + ")}` : null,
+            meal.additions?.length ? `Added ${meal.additions.map(additionLabel).join(" + ")}` : null,
             meal.daySize ? `${daySizeText(meal.daySize)} size this day` : null,
           ]
             .filter(Boolean)
@@ -424,6 +428,8 @@ export function MealCard({
         )}
       </article>
 
+      {addOpen &&
+        createPortal(<AddToMealSheet dateKey={effectiveDateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
       {menuOpen &&
         createPortal(
           <MealActionsMenu
@@ -451,6 +457,7 @@ export function MealCard({
             onDetails={
               inlineDetailsDropdown ? undefined : () => setDetailsOpen(true)
             }
+            onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
             onDaySize={
               // Eaten, kept or locked meals (and past or locked days) keep their amounts.
               actionsDisabled || mealLocked || trackingEntry || meal.kept

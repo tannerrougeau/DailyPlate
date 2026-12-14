@@ -5,6 +5,7 @@ import {
   Heart,
   Lock,
   MessageSquarePlus,
+  Plus,
   Shuffle,
   Trash2,
   Utensils,
@@ -31,6 +32,8 @@ type MealActionsMenuProps = {
   onToggleLock: () => void;
   onMealPrep?: () => void;
   onDetails?: () => void;
+  /** S9: "Add to this meal"; omitted for past or locked meals. */
+  onAddToMeal?: () => void;
   /** "Size today" for this day only; omitted when the meal is eaten, kept or locked. */
   onDaySize?: (size: DaySize | null) => void;
 };
@@ -50,6 +53,7 @@ export function MealActionsMenu({
   onToggleLock,
   onMealPrep,
   onDetails,
+  onAddToMeal,
   onDaySize,
 }: MealActionsMenuProps) {
   useOverlayBack(true, onClose);
@@ -144,6 +148,14 @@ export function MealActionsMenu({
               hint="Batch cook this recipe"
               disabled={actionsDisabled}
               onClick={() => run(onMealPrep)}
+            />
+          )}
+          {onAddToMeal && (
+            <MenuAction
+              icon={<Plus className="h-5 w-5" />}
+              label="Add to this meal"
+              hint="Extra vegetables, fruit, sauce"
+              onClick={() => run(onAddToMeal)}
             />
           )}
           {onDetails && (

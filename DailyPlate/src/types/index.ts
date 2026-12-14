@@ -169,6 +169,8 @@ export interface PlannedMeal {
   weighedBatchGrams?: number;
   /** Whole-food sides added to reach the meal target (user's serving only). */
   sides?: RecipeIngredient[];
+  /** S9: what the user added to this meal ("Add to this meal"); always counted, re-sizes only past the free allowance. */
+  additions?: RecipeIngredient[];
   /** Set by plan generation until goal portions (and any automatic side) are applied. */
   generated?: boolean;
   /** "Size today" for this day only (1/2 or 3/4 of its normal target). Omitted = normal. */

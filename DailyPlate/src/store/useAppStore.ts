@@ -767,6 +767,9 @@ export interface AppState {
   addMealSides: (dateKey: string, slot: MealSlotId, sides: RecipeIngredient[]) => void;
   /** Remove one side from a meal. */
   removeMealSide: (dateKey: string, slot: MealSlotId, index: number) => void;
+  /** S9: "Add to this meal". */
+  addMealAddition: (dateKey: string, slot: MealSlotId, item: RecipeIngredient) => void;
+  removeMealAddition: (dateKey: string, slot: MealSlotId, index: number) => void;
   setMealFatVariation: (
     dateKey: string,
     slot: PlannedMeal["slot"],
@@ -2035,6 +2038,19 @@ export const useAppStore = create<AppState>()(
         if (!meal?.sides) return;
         const next = meal.sides.filter((_, i) => i !== index);
         patchMealInDay(set, get, dateKey, slot, { sides: next.length > 0 ? next : undefined });
+      },
+
+      addMealAddition: (dateKey, slot, item) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal) return;
+        patchMealInDay(set, get, dateKey, slot, { additions: [...(meal.additions ?? []), item] });
+      },
+
+      removeMealAddition: (dateKey, slot, index) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal?.additions) return;
+        const next = meal.additions.filter((_, i) => i !== index);
+        patchMealInDay(set, get, dateKey, slot, { additions: next.length > 0 ? next : undefined });
       },
 
       swapMealSlots: (dateKey, slotA, slotB) => {

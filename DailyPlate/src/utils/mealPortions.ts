@@ -1,4 +1,5 @@
 import type { DailyTargets, MealSlotId, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
+import { additionsNutrition, additionsSizingExtra } from "@/utils/freeAdditions";
 import { isBoneIn } from "@/utils/ingredientNutrition";
 import type { MealSizes, MealSourceSlot, MealTimingPreference } from "@/types/profile";
 import { resolveBeverage } from "@/utils/beverages";
@@ -77,6 +78,7 @@ export function mealFoodNutrition(meal: PlannedMeal): NutrientVector {
     effectiveFatVariationId(meal),
     m.protein, m.carb, m.fat, m.vegetable,
     JSON.stringify(meal.sides ?? []),
+    JSON.stringify(meal.additions ?? []),
   ].join("|");
   let byRecipe = nutritionCache.get(meal.recipe);
   if (!byRecipe) {
@@ -91,7 +93,8 @@ export function mealFoodNutrition(meal: PlannedMeal): NutrientVector {
   const food = matched
     ? (nutritionOfLines(portionLines(ingredients, m)) ?? storedNutrition(meal))
     : scaleNutrients(storedNutrition(meal), (m.protein + m.carb + m.fat) / 3);
-  const value = addNutrients(food, sidesNutrition(meal.sides));
+  // S9: additions always count in the meal's totals.
+  const value = addNutrients(addNutrients(food, sidesNutrition(meal.sides)), additionsNutrition(meal.additions));
   byRecipe.set(key, value);
   return value;
 }
@@ -140,8 +143,10 @@ export function sizeMealToTarget(
   const ingredients = mealIngredients(meal);
   const stored = storedNutrition(meal);
   const caloriesOnly = isSnackPlanSlot(meal.slot);
+  // S9: free additions up to ~100 kcal don't re-size the meal; the rest counts like a side.
+  const fixedExtra = addNutrients(sidesNutrition(meal.sides), additionsSizingExtra(meal.additions));
   const r = sizePortion(ingredients, target, stored, {
-    extra: sidesNutrition(meal.sides),
+    extra: fixedExtra,
     caloriesOnly,
   });
   const sized: PlannedMeal = {
@@ -154,7 +159,10 @@ export function sizeMealToTarget(
     // A snack that can't reach its target on its own gets a simple pairing (e.g. + apple).
     const pair = snackPairing(r.nutrition, target);
     if (!pair) return sized;
-    const withPair = sizePortion(ingredients, target, stored, { extra: pair.nutrition, caloriesOnly });
+    const withPair = sizePortion(ingredients, target, stored, {
+      extra: addNutrients(pair.nutrition, additionsSizingExtra(meal.additions)),
+      caloriesOnly,
+    });
     if (Math.abs(withPair.kcalGap) >= Math.abs(r.kcalGap)) return sized;
     return {
       ...sized,
@@ -164,7 +172,10 @@ export function sizeMealToTarget(
   }
   const side = suggestSides(r.nutrition, target, meal.slot);
   if (!side?.fits) return sized;
-  const withSide = sizePortion(ingredients, target, stored, { extra: side.nutrition, caloriesOnly });
+  const withSide = sizePortion(ingredients, target, stored, {
+    extra: addNutrients(side.nutrition, additionsSizingExtra(meal.additions)),
+    caloriesOnly,
+  });
   if (!withSide.fits) return sized;
   return {
     ...sized,
