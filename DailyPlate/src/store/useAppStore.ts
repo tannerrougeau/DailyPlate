@@ -120,6 +120,7 @@ import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { assumedSlots } from "@/utils/assumedMeals";
 import { pantryKey } from "@/utils/grocery";
+import { isLeftoverMeal, placeLeftovers, type PlanView } from "@/utils/leftovers";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -332,6 +333,17 @@ function patchMealInDay(
       : s.dailyPlans,
     plannedMeals: dateKey === s.todayDateKey ? update(s.plannedMeals) : s.plannedMeals,
   }));
+}
+
+/** S10: what leftover placement needs to know about the plan. */
+function leftoverView(s: AppState, dailyPlans: Record<string, PlannedMeal[]>): PlanView {
+  return {
+    dailyPlans,
+    mealTracking: s.mealTracking,
+    lockedDays: s.lockedDays,
+    lockedMeals: s.lockedMeals,
+    isBought: (dateKey, slot) => isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, slot),
+  };
 }
 
 /** Remove a recipe's own name from a comma-separated list (older likes/dislikes added it). */
@@ -773,6 +785,16 @@ export interface AppState {
   setWeighedBatch: (dateKey: string, slot: MealSlotId, grams: number | null) => void;
   /** Add whole-food sides to a meal (from the "Add side" suggestion). */
   addMealSides: (dateKey: string, slot: MealSlotId, sides: RecipeIngredient[]) => void;
+  /**
+   * S10 (a): a batch's cook day was logged; put its leftover portions on the next open days.
+   * Returns what changed and the plans before, for Undo.
+   */
+  placeBatchLeftovers: (dateKey: string, slot: MealSlotId) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  /** S10 (b): "Made the whole recipe?" Yes turns the meal into a batch cooked today and places it. */
+  acceptLeftoverOffer: (dateKey: string, slot: MealSlotId, portionsCooked: number) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  declineLeftoverOffer: (dateKey: string, slot: MealSlotId) => void;
+  /** Put plans back (Undo after placing leftovers). */
+  restoreDailyPlans: (plans: Record<string, PlannedMeal[]>) => void;
   /** D11: tap "Assumed" to unmark a meal for that day. */
   unassumeMeal: (dateKey: string, slot: MealSlotId) => void;
   /** G7: set (or clear with null) how much of an ingredient is at home. */
@@ -2041,6 +2063,53 @@ export const useAppStore = create<AppState>()(
           }));
         }
       },
+
+      placeBatchLeftovers: (dateKey, slot) => {
+        const s = get();
+        const cook = mealsForDate(s, dateKey).find((m) => m.slot === slot);
+        if (!cook?.mealPrep || isLeftoverMeal(cook)) return null;
+        const before = s.dailyPlans;
+        const plans = { ...s.dailyPlans, [dateKey]: mealsForDate(s, dateKey) };
+        const result = placeLeftovers(leftoverView(s, plans), dateKey, slot);
+        if (result.placed.length > 0) {
+          set({ dailyPlans: result.dailyPlans, plannedMeals: result.dailyPlans[s.todayDateKey] ?? s.plannedMeals });
+        }
+        return { placed: result.placed, extra: result.extra, before };
+      },
+
+      acceptLeftoverOffer: (dateKey, slot, portionsCooked) => {
+        const s = get();
+        const meal = mealsForDate(s, dateKey).find((m) => m.slot === slot);
+        if (!meal || meal.mealPrep) return null;
+        const before = s.dailyPlans;
+        const batch = {
+          batchId: crypto.randomUUID(),
+          portionsCooked,
+          portionIndex: 1,
+          source: "manual" as const,
+          cookDateKey: dateKey,
+        };
+        const plans = {
+          ...s.dailyPlans,
+          [dateKey]: mealsForDate(s, dateKey).map((m) => (m.slot === slot ? { ...m, mealPrep: batch } : m)),
+        };
+        const result = placeLeftovers(leftoverView(s, plans), dateKey, slot);
+        const next = result.placed.length > 0 ? result.dailyPlans : plans;
+        set({ dailyPlans: next, plannedMeals: next[s.todayDateKey] ?? s.plannedMeals });
+        return { placed: result.placed, extra: result.extra, before };
+      },
+
+      declineLeftoverOffer: (dateKey, slot) =>
+        set((s) => ({
+          // Only today's answers matter; older ones are dropped.
+          leftoverOfferDeclined: [
+            ...s.leftoverOfferDeclined.filter((k) => k.startsWith(`${s.todayDateKey}:`)),
+            `${dateKey}:${slot}`,
+          ],
+        })),
+
+      restoreDailyPlans: (plans) =>
+        set((s) => ({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals })),
 
       unassumeMeal: (dateKey, slot) =>
         set((s) => {

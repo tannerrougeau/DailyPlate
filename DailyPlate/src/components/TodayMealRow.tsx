@@ -8,6 +8,7 @@ import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
+import { isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
@@ -242,6 +243,11 @@ export function TodayMealRow({
                   Assumed ✕
                 </span>
               )}
+              {isLeftoverMeal(meal) && (
+                <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
+                  {LEFTOVER_LABEL}
+                </span>
+              )}
               {upNext && !trackingEntry && !assumed && (
                 <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#2563EB]">
                   Up next
@@ -408,7 +414,7 @@ export function TodayMealRow({
               Dislike
             </button>
           </div>
-          {onMealPrep && variationIsMealPrep(recipe, variationId) && (
+          {onMealPrep && !meal.mealPrep && variationIsMealPrep(recipe, variationId) && (
             <button
               type="button"
               onClick={() => onMealPrep(recipe, variationId)}

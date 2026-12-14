@@ -48,6 +48,7 @@ import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { trackingBadgeClass, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
+import { isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { keepInPlace } from "@/utils/scrollAnchor";
@@ -450,7 +451,7 @@ export function MealCard({
             onToggleFavorite={() => toggleFavorite(recipe.id)}
             onToggleLock={() => toggleMealLock(effectiveDateKey, slot)}
             onMealPrep={
-              onMealPrep && variationIsMealPrep(recipe, variationId)
+              onMealPrep && !isLeftoverMeal(meal) && variationIsMealPrep(recipe, variationId)
                 ? () => onMealPrep(recipe, variationId)
                 : undefined
             }
@@ -557,9 +558,9 @@ function MealCardMainContent({
             Locked
           </span>
         )}
-        {isLowComplexityLeftover(meal) && (
+        {(isLowComplexityLeftover(meal) || (isLeftoverMeal(meal) && meal.mealPrep?.source !== "low_complexity")) && (
           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
-            Leftover
+            {LEFTOVER_LABEL}
           </span>
         )}
         {isMealPrepBatchBadge(meal) && meal.mealPrep && (
