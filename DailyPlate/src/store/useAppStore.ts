@@ -90,6 +90,8 @@ import {
   type CheckpointState,
   type DisplayElement,
   type DisplayPrefs,
+  type NextStepProfileFields,
+  type PlanSettings,
 } from "@/utils/displayPrefs";
 import {
   applyChange,
@@ -101,6 +103,7 @@ import {
   tasteQuestions,
   usageQuestions,
   type Question,
+  type QuestionChange,
   type QuestionAnswer,
   type QuestionLog,
   type UsageEvent,
@@ -114,6 +117,7 @@ import {
 } from "@/utils/questionQueue";
 import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
+import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -356,9 +360,12 @@ function commitCheckpoint(
   why: string,
   before: CheckpointState,
   after: CheckpointState,
+  meta: Pick<Checkpoint, "source" | "conclusion"> = {},
 ): Checkpoint {
   const s = get();
   const cp: Checkpoint = { id: crypto.randomUUID(), at: new Date().toISOString(), what, why, before, after };
+  if (meta.source) cp.source = meta.source;
+  if (meta.conclusion) cp.conclusion = true;
   const patch: Partial<AppState> = { checkpoints: [cp, ...s.checkpoints].slice(0, 100) };
   if (after.displayPrefs) patch.displayPrefs = after.displayPrefs;
   const profileFields = {
@@ -375,10 +382,15 @@ function commitCheckpoint(
   for (const [k, v] of Object.entries(after.profile ?? {})) nextStepFields[k] = v ?? undefined;
   if (s.userProfile && Object.keys(profileFields).length + Object.keys(nextStepFields).length > 0) {
     patch.userProfile = { ...s.userProfile, ...profileFields, ...nextStepFields };
+    // Target inputs (T8 calories, a protein minimum) recompute the targets, also on Restore.
+    patch.targets = targetsAfterProfileChange(s.userProfile, patch.userProfile, s.targets);
   }
   set(patch);
   return cp;
 }
+
+/** Q3: changes that are conclusions about tastes (from a pattern and a Yes), reviewed at the next check-in. */
+const CONCLUSION_KINDS = new Set<QuestionChange["kind"]>(["avoid", "preferCuisine", "favoriteFood", "unavoid"]);
 
 export type DayPlanBuildResult = {
   meals: PlannedMeal[];
@@ -522,6 +534,7 @@ function buildGenerateOptions(
         sizes: prefs.sizes,
         declineFreed: prefs.declineFreed,
         spread: prefs.spread,
+        custom: prefs.custom,
       });
     })(),
   };
@@ -705,6 +718,8 @@ export interface AppState {
   markQuestionsAsked: () => void;
   /** Yes applies the change and returns its checkpoint; Not now / No change nothing. */
   answerQuestion: (id: string, answer: QuestionAnswer) => Checkpoint | null;
+  /** Apply a question's change now (a Yes, or a choice on a trade-off sheet), as a checkpoint. */
+  applyQuestionChange: (change: QuestionChange, why: string, source?: Question["source"]) => Checkpoint | null;
   setBasicMode: (on: boolean) => void;
   /** Save "fit your life" answers (from onboarding or Settings → How I eat); returns the new profile. */
   setFitAnswers: (answers: FitAnswers) => UserProfile | null;
@@ -715,6 +730,10 @@ export interface AppState {
   /** "Buy today" / "Cook this instead" for one date; null clears it. */
   setSlotSourceOverride: (dateKey: string, slot: MealSourceSlot, source: "buy" | "cook" | null) => void;
   setDisplayPref: (element: DisplayElement, on: boolean) => void;
+  /** A plan setting changed in Settings (F3 auto sides…), saved as a checkpoint so it can be undone. */
+  setPlanSetting: <K extends keyof PlanSettings>(key: K, value: PlanSettings[K], what: string) => Checkpoint | null;
+  /** Profile fields changed in Settings (D2 meal split, T7 protein choice, T8 calories), as one checkpoint. */
+  setProfileFields: (fields: NextStepProfileFields, what: string) => Checkpoint | null;
   applySimplestView: () => Checkpoint;
   /** Restore how things were before a checkpoint (saved as a new checkpoint). */
   restoreCheckpoint: (id: string) => Checkpoint | null;
@@ -748,6 +767,9 @@ export interface AppState {
   addMealSides: (dateKey: string, slot: MealSlotId, sides: RecipeIngredient[]) => void;
   /** Remove one side from a meal. */
   removeMealSide: (dateKey: string, slot: MealSlotId, index: number) => void;
+  /** S9: "Add to this meal". */
+  addMealAddition: (dateKey: string, slot: MealSlotId, item: RecipeIngredient) => void;
+  removeMealAddition: (dateKey: string, slot: MealSlotId, index: number) => void;
   setMealFatVariation: (
     dateKey: string,
     slot: PlannedMeal["slot"],
@@ -780,7 +802,11 @@ export interface AppState {
   ) => CheckInResult;
   /** @deprecated Use submitCheckIn */
   submitTdeeFeedback: (entry: CheckInEntryInput) => CalorieRecommendation;
-  applyCalorieRecommendation: (calories: number) => void;
+  /**
+   * Check-in Apply. With `protein`, T7's "Use the recommended" choice also replaces a typed protein
+   * minimum. A typed calorie target (T8) follows the applied value, since the user chose it.
+   */
+  applyCalorieRecommendation: (calories: number, protein?: { recommendedG: number }) => void;
   assignMealPrepBatch: (params: {
     recipe: Recipe;
     slot: MealSlotId;
@@ -1566,6 +1592,27 @@ export const useAppStore = create<AppState>()(
             }
           }
         }
+        // T6 (targets missed most days) and D2 (a meal eaten bigger or smaller than planned).
+        const logDays: DayLog[] = Object.keys(s.mealTracking).map((dateKey) => ({
+          dateKey,
+          meals: mealsForDate(s, dateKey),
+          tracking: s.mealTracking[dateKey],
+          snacks: s.snackLogs[dateKey] ?? [],
+        }));
+        const followUp = targetFollowUp({ days: logDays, todayKey: s.todayDateKey, targets: s.targets, profile: s.userProfile, now });
+        const queuedCheckIn = [...s.questionQueue, ...candidates].some(
+          (q) => q.source === "next-step" && q.change.kind === "openCheckIn",
+        );
+        // Q6 may already be suggesting a check-in for the same thing.
+        if (followUp && !(followUp.change.kind === "openCheckIn" && queuedCheckIn)) candidates.push(followUp);
+        const split = splitFollowUp({
+          days: logDays,
+          todayKey: s.todayDateKey,
+          profile: s.userProfile,
+          slots: slotsForMealsPerDay(s.userProfile),
+          now,
+        });
+        if (split) candidates.push(split);
         let queue = s.questionQueue;
         for (const q of candidates) queue = enqueue(queue, s.questionLog, q, now);
         if (queue !== s.questionQueue || lastNextStepAt !== s.lastNextStepAt) {
@@ -1589,7 +1636,14 @@ export const useAppStore = create<AppState>()(
         if (answer !== "yes" || !question || !s.userProfile) return null;
         // "Open a check-in" changes nothing; the screen opens the check-in.
         if (question.change.kind === "openCheckIn" || question.change.kind === "askTopic") return null;
-        const change = applyChange(
+        return get().applyQuestionChange(question.change, question.why, question.source);
+      },
+
+      applyQuestionChange: (change, why, source) => {
+        const s = get();
+        if (!s.userProfile) return null;
+        if (change.kind === "openCheckIn" || change.kind === "askTopic") return null;
+        const result = applyChange(
           {
             displayPrefs: resolveDisplayPrefs(s.displayPrefs),
             dislikedFoodCustom: s.userProfile.dislikedFoodCustom ?? "",
@@ -1608,9 +1662,12 @@ export const useAppStore = create<AppState>()(
               prioritizeMinimalPrep: s.userProfile.prioritizeMinimalPrep,
             },
           },
-          question.change,
+          change,
         );
-        return commitCheckpoint(set, get, change.what, question.why, change.before, change.after);
+        return commitCheckpoint(set, get, result.what, why, result.before, result.after, {
+          source,
+          conclusion: CONCLUSION_KINDS.has(change.kind) || undefined,
+        });
       },
 
       setFitAnswers: (answers) => {
@@ -1646,6 +1703,31 @@ export const useAppStore = create<AppState>()(
 
       setSlotSourceOverride: (dateKey, slot, source) => {
         set((s) => ({ slotSourceOverrides: withSlotSourceOverride(s.slotSourceOverrides, dateKey, slot, source, s.todayDateKey) }));
+      },
+
+      setPlanSetting: (key, value, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const was = (p as unknown as Record<string, unknown>)[key];
+        if ((was ?? false) === (value ?? false)) return null;
+        return commitCheckpoint(
+          set,
+          get,
+          what,
+          "Changed in Settings",
+          { planSettings: { [key]: was ?? false } as PlanSettings },
+          { planSettings: { [key]: value } as PlanSettings },
+        );
+      },
+
+      setProfileFields: (fields, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const before: Record<string, unknown> = {};
+        for (const key of Object.keys(fields)) before[key] = (p as unknown as Record<string, unknown>)[key] ?? null;
+        return commitCheckpoint(set, get, what, "Changed in Settings", { profile: before as NextStepProfileFields }, {
+          profile: { ...fields },
+        });
       },
 
       setDisplayPref: (element, on) => {
@@ -1956,6 +2038,19 @@ export const useAppStore = create<AppState>()(
         if (!meal?.sides) return;
         const next = meal.sides.filter((_, i) => i !== index);
         patchMealInDay(set, get, dateKey, slot, { sides: next.length > 0 ? next : undefined });
+      },
+
+      addMealAddition: (dateKey, slot, item) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal) return;
+        patchMealInDay(set, get, dateKey, slot, { additions: [...(meal.additions ?? []), item] });
+      },
+
+      removeMealAddition: (dateKey, slot, index) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal?.additions) return;
+        const next = meal.additions.filter((_, i) => i !== index);
+        patchMealInDay(set, get, dateKey, slot, { additions: next.length > 0 ? next : undefined });
       },
 
       swapMealSlots: (dateKey, slotA, slotB) => {
@@ -2272,11 +2367,17 @@ export const useAppStore = create<AppState>()(
         return result.calorie;
       },
 
-      applyCalorieRecommendation: (calories) => {
+      applyCalorieRecommendation: (calories, protein) => {
         const state = get();
         if (!state.userProfile) return;
-        const nextTargets = targetsWithCalories(state.userProfile, calories);
-        set({ targets: nextTargets });
+        const fields: NextStepProfileFields = {};
+        if (protein) Object.assign(fields, { minimumProteinGrams: protein.recommendedG, minimumProteinCustom: false });
+        if (state.userProfile.customCaloriesKcal != null) {
+          Object.assign(fields, { customCaloriesKcal: Math.round(calories), customCaloriesBelowFloorOk: false });
+        }
+        if (Object.keys(fields).length > 0) get().setProfileFields(fields, protein ? "Protein minimum set to the recommended amount" : "Calorie target updated");
+        const profile = get().userProfile!;
+        set({ targets: targetsWithCalories(profile, calories) });
       },
 
       assignMealPrepBatch: ({
@@ -2457,11 +2558,13 @@ function portionedPlans(
       sizes: prefs.sizes,
       declineFreed: prefs.declineFreed,
       spread: prefs.spread,
+      customShares: prefs.custom,
       lockedSlots,
       fixedSlots,
       movedSlots,
       extraFixed,
       addOns: s.userProfile?.slotAddOns,
+      autoAddSides: s.userProfile?.autoAddSides === true,
     });
   };
   let dailyChanged = false;

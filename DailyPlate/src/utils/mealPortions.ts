@@ -1,4 +1,6 @@
 import type { DailyTargets, MealSlotId, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
+import { additionsNutrition, additionsSizingExtra } from "@/utils/freeAdditions";
+import { isBoneIn } from "@/utils/ingredientNutrition";
 import type { MealSizes, MealSourceSlot, MealTimingPreference } from "@/types/profile";
 import { resolveBeverage } from "@/utils/beverages";
 import {
@@ -76,6 +78,7 @@ export function mealFoodNutrition(meal: PlannedMeal): NutrientVector {
     effectiveFatVariationId(meal),
     m.protein, m.carb, m.fat, m.vegetable,
     JSON.stringify(meal.sides ?? []),
+    JSON.stringify(meal.additions ?? []),
   ].join("|");
   let byRecipe = nutritionCache.get(meal.recipe);
   if (!byRecipe) {
@@ -90,7 +93,8 @@ export function mealFoodNutrition(meal: PlannedMeal): NutrientVector {
   const food = matched
     ? (nutritionOfLines(portionLines(ingredients, m)) ?? storedNutrition(meal))
     : scaleNutrients(storedNutrition(meal), (m.protein + m.carb + m.fat) / 3);
-  const value = addNutrients(food, sidesNutrition(meal.sides));
+  // S9: additions always count in the meal's totals.
+  const value = addNutrients(addNutrients(food, sidesNutrition(meal.sides)), additionsNutrition(meal.additions));
   byRecipe.set(key, value);
   return value;
 }
@@ -139,8 +143,10 @@ export function sizeMealToTarget(
   const ingredients = mealIngredients(meal);
   const stored = storedNutrition(meal);
   const caloriesOnly = isSnackPlanSlot(meal.slot);
+  // S9: free additions up to ~100 kcal don't re-size the meal; the rest counts like a side.
+  const fixedExtra = addNutrients(sidesNutrition(meal.sides), additionsSizingExtra(meal.additions));
   const r = sizePortion(ingredients, target, stored, {
-    extra: sidesNutrition(meal.sides),
+    extra: fixedExtra,
     caloriesOnly,
   });
   const sized: PlannedMeal = {
@@ -153,7 +159,10 @@ export function sizeMealToTarget(
     // A snack that can't reach its target on its own gets a simple pairing (e.g. + apple).
     const pair = snackPairing(r.nutrition, target);
     if (!pair) return sized;
-    const withPair = sizePortion(ingredients, target, stored, { extra: pair.nutrition, caloriesOnly });
+    const withPair = sizePortion(ingredients, target, stored, {
+      extra: addNutrients(pair.nutrition, additionsSizingExtra(meal.additions)),
+      caloriesOnly,
+    });
     if (Math.abs(withPair.kcalGap) >= Math.abs(r.kcalGap)) return sized;
     return {
       ...sized,
@@ -163,7 +172,10 @@ export function sizeMealToTarget(
   }
   const side = suggestSides(r.nutrition, target, meal.slot);
   if (!side?.fits) return sized;
-  const withSide = sizePortion(ingredients, target, stored, { extra: side.nutrition, caloriesOnly });
+  const withSide = sizePortion(ingredients, target, stored, {
+    extra: addNutrients(side.nutrition, additionsSizingExtra(meal.additions)),
+    caloriesOnly,
+  });
   if (!withSide.fits) return sized;
   return {
     ...sized,
@@ -274,6 +286,10 @@ export function applyGoalPortions(
     extraFixed?: Partial<DailyTargets> | null;
     /** Internal: movedSlots after those meals were set aside. */
     movedList?: MealSlotId[];
+    /** F3: main meals get sides automatically only when the user allowed it; otherwise they're offered. */
+    autoAddSides?: boolean;
+    /** D2: the user's own split. */
+    customShares?: import("@/utils/mealTargets").CustomShares | null;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -309,6 +325,7 @@ export function applyGoalPortions(
     declineFreed: opts.declineFreed,
     spread: opts.spread,
     movedSlots: movedList,
+    custom: opts.customShares,
   };
   const slotFor = (m: PlannedMeal, packaged?: Map<MealSlotId, PlannedMeal>): MealTargetSlot => {
     const pkg = packaged?.get(m.slot);
@@ -334,7 +351,9 @@ export function applyGoalPortions(
     const pkg = packaged.get(m.slot);
     if (pkg) return pkg;
     const t = targets[m.slot];
-    return t ? sizeMealToTarget(m, t, { autoSide: m.generated === true }) : m;
+    // F3: sides on main meals only with the setting on; F5 snack pairings stay automatic.
+    const autoSide = m.generated === true && (isSnackPlanSlot(m.slot) || opts.autoAddSides === true);
+    return t ? sizeMealToTarget(m, t, { autoSide }) : m;
   });
 }
 
@@ -402,7 +421,9 @@ function componentPart(line: PortionLine, cookedTogether: boolean): string {
   const cooked = cookedGramsOfLine(line, cookedTogether);
   const g = Math.round(cooked / 5) * 5;
   const cookedLabel = line.state === "raw" || line.state === "dry" || line.state === "cooked" ? " cooked" : "";
-  return `${label} ${g} g${cookedLabel}`;
+  // S7: say so when the weight includes bone.
+  const bone = isBoneIn(line.ingredient.name) ? ", with bone" : "";
+  return `${label} ${g} g${cookedLabel}${bone}`;
 }
 
 const PART_ORDER: PortionLine["role"][] = ["protein", "carb", "vegetable"];

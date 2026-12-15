@@ -169,6 +169,8 @@ export interface PlannedMeal {
   weighedBatchGrams?: number;
   /** Whole-food sides added to reach the meal target (user's serving only). */
   sides?: RecipeIngredient[];
+  /** S9: what the user added to this meal ("Add to this meal"); always counted, re-sizes only past the free allowance. */
+  additions?: RecipeIngredient[];
   /** Set by plan generation until goal portions (and any automatic side) are applied. */
   generated?: boolean;
   /** "Size today" for this day only (1/2 or 3/4 of its normal target). Omitted = normal. */
@@ -222,6 +224,8 @@ export type FoodLogSource = "recipe" | "manual" | "scan";
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
   status: MealTrackingStatus;
+  /** D11: filled in by time of day, not by the user. Doesn't count as logged for follow-ups (T6, Q6). */
+  assumed?: boolean;
   note?: string;
   loggedAt: string;
   date?: string;

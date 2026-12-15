@@ -69,7 +69,8 @@ export function groceriesFromMeals(
     }
 
     // Sides belong to each day's serving, so they are counted before batch de-duplication.
-    const sides = sideLines(meal.sides).map((line) => line.ingredient);
+    // S9: the user's additions are bought for that day too.
+    const sides = [...sideLines(meal.sides), ...sideLines(meal.additions)].map((line) => line.ingredient);
 
     let ingredients: RecipeIngredient[] = sides;
     if (!meal.mealPrep || !countedBatches.has(meal.mealPrep.batchId)) {

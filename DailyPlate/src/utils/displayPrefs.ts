@@ -101,12 +101,19 @@ export type NextStepProfileFields = Partial<
     | "mealSources"
     | "weeklyMealPrepEnabled"
     | "weeklyMealPrepSlot"
+    | "minimumProteinGrams"
+    | "minimumProteinCustom"
+    | "customShares"
+    | "customCaloriesKcal"
+    | "customCaloriesBelowFloorOk"
   >
 >;
 
 /** Plan settings a check-in question can turn on (and a checkpoint can restore). */
 export type PlanSettings = {
   prioritizeMinProtein?: boolean;
+  /** F3: add sides automatically (off by default). */
+  autoAddSides?: boolean;
   weeklyMealPrepEnabled?: boolean;
   weeklyMealPrepSlot?: import("@/types").MealSlotId | null;
   weeklyMealPrepRepeatCount?: WeeklyMealPrepRepeatCount;
@@ -122,4 +129,8 @@ export type Checkpoint = {
   why: string;
   before: CheckpointState;
   after: CheckpointState;
+  /** Where the change came from (a question's source). */
+  source?: "usage" | "check-in" | "taste" | "next-step" | "onboarding" | "follow-up" | "feedback";
+  /** Q3: a conclusion about tastes, listed at the next check-in with Undo and Adjust. */
+  conclusion?: true;
 };

@@ -154,7 +154,7 @@ function candidatesFor(slot: MealSlotId): Candidate[] {
 
 /**
  * One or two sides that best close a calorie gap (and the protein gap when protein is short).
- * Only for meals under their calorie target by more than the fit tolerance (10% or 50 kcal). Returns null for snacks or when no side helps.
+ * Only for meals under their calorie target by more than the fit tolerance (100 kcal, F1). Returns null for snacks or when no side helps.
  */
 export function suggestSides(
   current: Pick<NutrientVector, "calories" | "protein">,

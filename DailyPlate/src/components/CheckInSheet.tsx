@@ -1,4 +1,9 @@
 import { useState } from "react";
+import { PersonalizeTopicSheet } from "@/components/PersonalizeTopicSheet";
+import { adjustTopicFor, conclusionsSince } from "@/utils/checkInConclusions";
+import type { TopicId } from "@/utils/personalizeTopics";
+import { TradeOffSheet } from "@/components/TradeOffSheet";
+import { proteinClash, proteinClashText, type ProteinClash } from "@/utils/conflicts";
 import { QuestionCard } from "@/components/QuestionCard";
 import { resolveDisplayPrefs, type Checkpoint } from "@/utils/displayPrefs";
 import {
@@ -56,6 +61,11 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("form");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [applied, setApplied] = useState<Checkpoint[]>([]);
+  // Q3: conclusions applied since the last check-in, with Undo and Adjust.
+  const [conclusions, setConclusions] = useState<Checkpoint[]>([]);
+  const [undone, setUndone] = useState<Set<string>>(new Set());
+  const [adjustTopic, setAdjustTopic] = useState<TopicId | null>(null);
+  const [proteinTradeOff, setProteinTradeOff] = useState<ProteinClash | null>(null);
   const refreshQuestions = useAppStore((s) => s.refreshQuestions);
   const answerQuestion = useAppStore((s) => s.answerQuestion);
   const restoreCheckpoint = useAppStore((s) => s.restoreCheckpoint);
@@ -126,6 +136,8 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
 
   function handleSubmit() {
     if (!weightOk) return;
+    const before = useAppStore.getState();
+    setConclusions(conclusionsSince(before.checkpoints, before.tdeeFeedbackHistory.at(-1)?.submittedAt));
     const checkInResult = submitCheckIn(
       {
         calorieTargetAtSubmit: targets.calories,
@@ -188,6 +200,9 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
   }
 
   const progress = screen / 4;
+
+  // Q3 Adjust: the matching Personalize question, in place of the check-in.
+  if (adjustTopic) return <PersonalizeTopicSheet topic={adjustTopic} onClose={() => setAdjustTopic(null)} />;
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center">
@@ -537,15 +552,84 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           )}
+          {phase === "results" && result && conclusions.length > 0 && (
+            <section className="mb-5 space-y-2" aria-labelledby="since-last-title">
+              <h3 id="since-last-title" className="text-sm font-bold text-slate-900">
+                Since your last check-in
+              </h3>
+              <ul className="space-y-2">
+                {conclusions.map((cp) => (
+                  <li key={cp.id} className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                    <p className="text-sm font-medium text-slate-800">{cp.what}</p>
+                    {undone.has(cp.id) ? (
+                      <p className="mt-1 text-xs text-slate-500">Undone.</p>
+                    ) : (
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            restoreCheckpoint(cp.id);
+                            setUndone((u) => new Set(u).add(cp.id));
+                          }}
+                          className="min-h-[40px] flex-1 rounded-xl border-2 border-slate-200 text-sm font-semibold text-slate-700"
+                        >
+                          Undo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAdjustTopic(adjustTopicFor(cp))}
+                          className="min-h-[40px] flex-1 rounded-xl border-2 border-slate-200 text-sm font-semibold text-slate-700"
+                        >
+                          Adjust
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {phase === "results" && result && (
             <ResultsView
               result={result}
               currentCalories={targets.calories}
               onStay={onClose}
               onAdjustCalories={() => {
-                applyCalorieRecommendation(result.calorie.suggestedCalories);
+                const kcal = result.calorie.suggestedCalories;
+                const profile = useAppStore.getState().userProfile;
+                // T7: a typed protein minimum that would take most of the new target is a trade-off.
+                const clash = profile ? proteinClash(profile, kcal) : null;
+                if (clash) {
+                  setProteinTradeOff(clash);
+                  return;
+                }
+                applyCalorieRecommendation(kcal);
                 onClose();
               }}
+            />
+          )}
+          {proteinTradeOff && (
+            <TradeOffSheet
+              title="Protein would take most of the day"
+              text={proteinClashText(proteinTradeOff)}
+              choices={[
+                {
+                  label: `Keep ${proteinTradeOff.proteinG} g`,
+                  primary: true,
+                  onChoose: () => {
+                    applyCalorieRecommendation(proteinTradeOff.calories);
+                    onClose();
+                  },
+                },
+                {
+                  label: `Use the recommended ${proteinTradeOff.recommendedG} g`,
+                  onChoose: () => {
+                    applyCalorieRecommendation(proteinTradeOff.calories, { recommendedG: proteinTradeOff.recommendedG });
+                    onClose();
+                  },
+                },
+                { label: "Cancel", onChoose: () => setProteinTradeOff(null) },
+              ]}
             />
           )}
         </div>

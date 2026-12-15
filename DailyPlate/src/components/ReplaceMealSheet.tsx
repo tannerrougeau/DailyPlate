@@ -11,6 +11,9 @@ import { isBeverageRecipe, recipeFitsSlot } from "@/utils/generateDayPlan";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { closestFitRecipes, type RecipeFit } from "@/utils/macroRedistribution";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
+import { TradeOffSheet } from "@/components/TradeOffSheet";
+import { tasteClash, type TasteClash } from "@/utils/conflicts";
+import type { Recipe } from "@/types";
 
 const slotLabel = SLOT_LABELS;
 
@@ -33,6 +36,20 @@ export function ReplaceMealSheet({
   useOverlayBack(true, onClose);
   const [query, setQuery] = useState("");
   const userRecipes = useAppStore((s) => s.userRecipes);
+  const userProfile = useAppStore((s) => s.userProfile);
+  const dislikedIds = useAppStore((s) => s.dislikedIds);
+  const applyQuestionChange = useAppStore((s) => s.applyQuestionChange);
+  const [clash, setClash] = useState<{ recipe: Recipe; clash: TasteClash } | null>(null);
+  const choose = (recipeId: string) => {
+    onSelect(recipeId);
+    onClose();
+  };
+  // T7: a pick that clashes with the avoid list or a "not for me" shows the trade-off first.
+  const pick = (recipe: Recipe) => {
+    const c = tasteClash(recipe, userProfile, dislikedIds);
+    if (c) setClash({ recipe, clash: c });
+    else choose(recipe.id);
+  };
 
   const candidates = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,10 +149,7 @@ export function ReplaceMealSheet({
                 <li key={recipe.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onSelect(recipe.id);
-                      onClose();
-                    }}
+                    onClick={() => pick(recipe)}
                     className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-slate-50"
                   >
                     <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl">
@@ -164,6 +178,23 @@ export function ReplaceMealSheet({
           )}
         </ul>
       </section>
+      {clash && (
+        <TradeOffSheet
+          title="Use this meal anyway?"
+          text={clash.clash.text}
+          choices={[
+            { label: "Use it this time", primary: true, onChoose: () => choose(clash.recipe.id) },
+            ...clash.clash.unavoid.map((c) => ({
+              label: `Take ${c.label} off my avoid list`,
+              onChoose: () => {
+                applyQuestionChange(c, `You picked ${clash.recipe.name}.`, "taste");
+                choose(clash.recipe.id);
+              },
+            })),
+            { label: "Pick another", onChoose: () => setClash(null) },
+          ]}
+        />
+      )}
     </div>
   );
 }

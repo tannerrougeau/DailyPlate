@@ -33,7 +33,7 @@ const SLOTS: MealSourceSlot[] = ["breakfast", "lunch", "dinner"];
 const PLURAL: Record<MealSourceSlot, string> = { breakfast: "breakfasts", lunch: "lunches", dinner: "dinners" };
 const round = (n: number, step: number) => Math.round(n / step) * step;
 
-function eatenAtSlot(meal: PlannedMeal, entry: MealTrackingEntry): { calories: number; protein: number } {
+export function eatenAtSlot(meal: PlannedMeal, entry: MealTrackingEntry): { calories: number; protein: number } {
   if (entry.calories != null) return { calories: entry.calories, protein: entry.protein ?? 0 };
   const m = macrosForMeal(meal);
   const mult = trackingMultiplier(entry.status);
@@ -42,7 +42,8 @@ function eatenAtSlot(meal: PlannedMeal, entry: MealTrackingEntry): { calories: n
 
 /** A day with at least one meal marked eaten or food logged. */
 export function isLoggedDay(day: DayLog): boolean {
-  const meals = Object.values(day.tracking ?? {}).some((e) => e && e.status !== "skipped");
+  // D11: assumed meals don't count as logged.
+  const meals = Object.values(day.tracking ?? {}).some((e) => e && !e.assumed && e.status !== "skipped");
   return meals || (day.snacks?.length ?? 0) > 0;
 }
 

@@ -10,6 +10,7 @@ import type {
 import {
   addNutrients,
   cookedPerMeasured,
+  edibleFractionOf,
   gramsForIngredient,
   gramsPerUnit,
   ingredientRole,
@@ -31,10 +32,9 @@ export const ROLE_LIMITS: Record<keyof RoleMultipliers, { min: number; max: numb
   vegetable: { min: 0.85, max: 1.15 },
 };
 
-/** Fit: calories within 10% or 50 kcal of target (whichever is larger), protein at target (2 g allowance). */
-export const FIT_KCAL_TOLERANCE = 0.1;
-export const FIT_KCAL_MIN_TOLERANCE = 50;
-export const FIT_PROTEIN_ALLOWANCE_G = 2;
+/** F1. Fit: calories within 100 kcal of target, protein at target (4 g allowance). */
+export const FIT_KCAL_TOLERANCE = 100;
+export const FIT_PROTEIN_ALLOWANCE_G = 4;
 
 export const UNIFORM_MULTIPLIERS: RoleMultipliers = { protein: 1, carb: 1, fat: 1, vegetable: 1 };
 
@@ -312,9 +312,9 @@ export function nutritionOfLines(lines: PortionLine[], servings = 1): NutrientVe
   };
 }
 
-/** Allowed calorie miss for a target: 10% or 50 kcal, whichever is larger. */
-export function fitKcalTolerance(target: Pick<DailyTargets, "calories">): number {
-  return Math.max(target.calories * FIT_KCAL_TOLERANCE, FIT_KCAL_MIN_TOLERANCE);
+/** Allowed calorie miss for a target (F1): 100 kcal, for every meal and snack. */
+export function fitKcalTolerance(_target?: Pick<DailyTargets, "calories">): number {
+  return FIT_KCAL_TOLERANCE;
 }
 
 /** Snacks are checked on calories only (`caloriesOnly`). */
@@ -394,6 +394,12 @@ function cookedGramsForLine(line: PortionLine, cookedTogether: boolean): number 
   if (line.state === "cooked") return line.nutritionGrams;
   if (line.role === "vegetable" && !cookedTogether) return line.nutritionGrams;
   if (line.state === "raw" || line.state === "dry") {
+    // S7: plated weight includes the bone for bone-in cuts. The edible part cooks down; the bone
+    // keeps its weight. Nutrition still counts only the edible part (nutritionForGrams).
+    const edible = edibleFractionOf(name);
+    if (edible < 1) {
+      return line.nutritionGrams * edible * cookedPerMeasured(name) + line.nutritionGrams * (1 - edible);
+    }
     return line.nutritionGrams * cookedPerMeasured(name);
   }
   return line.nutritionGrams;

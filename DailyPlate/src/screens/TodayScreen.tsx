@@ -120,10 +120,11 @@ export function TodayScreen() {
   const profileSlots = userProfile ? slotsForMealsPerDay(userProfile) : [];
   const prefs = userProfile ? splitPrefs(userProfile, profileSlots) : null;
   // D4: where freed calories went, with Decline; a Large-only setup keeps the plain note.
-  const freedNote = prefs
+  // D2: with the user's own split, these notes about Light/Large and skipped meals don't apply.
+  const freedNote = prefs && !prefs.custom
     ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed)
     : null;
-  const shareNote = prefs && !freedNote ? mealShareNote(profileSlots, prefs.sizes) : null;
+  const shareNote = prefs && !prefs.custom && !freedNote ? mealShareNote(profileSlots, prefs.sizes) : null;
   // D9: one meal above 60% of the day.
   const overCeiling = prefs ? mealAboveCeiling(profileSlots, prefs, targets.calories) : null;
   const askCeiling =

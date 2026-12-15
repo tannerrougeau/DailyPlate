@@ -7,6 +7,8 @@ import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
+import { AddToMealSheet } from "@/components/AddToMealSheet";
+import { additionLabel } from "@/utils/freeAdditions";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
 import { ReplaceMealSheet } from "@/components/ReplaceMealSheet";
@@ -72,6 +74,7 @@ export function TodayMealRow({
   const { recipe, slot } = meal;
   const [menuOpen, setMenuOpen] = useState(false);
   const [elseOpen, setElseOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -296,6 +299,11 @@ export function TodayMealRow({
               With {meal.sides.map(sideLabel).join(" + ")}
             </p>
           ) : null}
+{meal.additions?.length ? (
+            <p className="mt-0.5 text-[11px] font-medium leading-snug text-slate-600">
+              Added {meal.additions.map(additionLabel).join(" + ")}
+            </p>
+          ) : null}
           {meal.daySize && (
             <p className="mt-0.5 text-[11px] font-semibold text-[#2563EB]">{daySizeText(meal.daySize)} size today</p>
           )}
@@ -450,6 +458,7 @@ export function TodayMealRow({
             onBuyToday={isSourceSlot(slot) ? () => setSourceToday("buy") : undefined}
             daySize={meal.daySize}
             onDaySize={canSizeToday ? chooseDaySize : undefined}
+            onAddToMeal={canSizeToday ? () => setAddOpen(true) : undefined}
           />,
           document.body,
         )}
@@ -463,6 +472,7 @@ export function TodayMealRow({
           onClose={() => setAdjustOpen(false)}
         />
       )}
+      {addOpen && createPortal(<AddToMealSheet dateKey={dateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
       {elseOpen && (
         <LogSomethingElseSheet
           dateKey={dateKey}
@@ -496,10 +506,13 @@ function TodayLogMenu({
   onAdjust,
   onSomethingElse,
   onBuyToday,
+  onAddToMeal,
   daySize,
   onDaySize,
 }: {
   mealName: string;
+  /** S9: omitted once the meal is logged, kept or locked. */
+  onAddToMeal?: () => void;
   daySize?: DaySize;
   /** Omitted when the meal is eaten, kept or locked. */
   onDaySize?: (size: DaySize | null) => void;
@@ -560,6 +573,9 @@ function TodayLogMenu({
               hint="Show a target to buy for, just for today"
               onClick={() => run(onBuyToday)}
             />
+          )}
+          {onAddToMeal && (
+            <LogAction label="Add to this meal" hint="Extra vegetables, fruit, sauce" onClick={() => run(onAddToMeal)} />
           )}
           {onDaySize && <DaySizeRow value={daySize} onChoose={(size) => run(() => onDaySize(size))} />}
         </div>

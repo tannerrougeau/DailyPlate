@@ -7,10 +7,10 @@ import { TopicBody } from "@/onboarding/PersonalizeQuestions";
 import { effectiveMealSizes } from "@/utils/mealTargets";
 import { migrateProteinPreference, goalLinkedProteinGrams } from "@/utils/proteinMinimum";
 import { resolveEatenMeals } from "@/utils/planningPrefs";
-import { TOPIC_TITLE, type PersonalizeDraft, type PersonalizeTopic } from "@/utils/personalizeTopics";
+import { TOPIC_TITLE, type PersonalizeDraft, type TopicId } from "@/utils/personalizeTopics";
 
 /** One onboarding question asked later (a queued question answered Yes on Today). */
-export function PersonalizeTopicSheet({ topic, onClose }: { topic: PersonalizeTopic; onClose: () => void }) {
+export function PersonalizeTopicSheet({ topic, onClose }: { topic: TopicId; onClose: () => void }) {
   useOverlayBack(true, onClose);
   const profile = useAppStore((s) => s.userProfile);
   const applyTopicAnswer = useAppStore((s) => s.applyTopicAnswer);
@@ -23,6 +23,7 @@ export function PersonalizeTopicSheet({ topic, onClose }: { topic: PersonalizeTo
             cookingAmount: profile.cookingAmount,
             budget: profile.budget,
             cookingLimits: profile.cookingLimits,
+            autoAddSides: profile.autoAddSides,
           },
           mealSizes: effectiveMealSizes(profile),
           household: householdCardValueFromProfile(profile),

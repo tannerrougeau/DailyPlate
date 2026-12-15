@@ -54,10 +54,35 @@ export function goalCaloriesBeforeFloor(profile: UserProfile): number {
   return Math.round(maintenanceTdee + goalCalorieDelta(profile.goal));
 }
 
+/** T8: the calories the user typed, when they did (T5: never recalculated automatically). */
+export function customCalories(profile: Pick<UserProfile, "customCaloriesKcal">): number | null {
+  const n = profile.customCaloriesKcal;
+  return n != null && Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+}
+
+/** T8: a typed target under the floor, not yet confirmed. */
+export function belowFloor(calories: number, sex: BiologicalSex | null | undefined): boolean {
+  return calories < calorieFloor(sex);
+}
+
+/**
+ * Daily calories: the typed value if any, otherwise goal calories. The floor applies unless the
+ * user confirmed a lower typed value (T8).
+ */
+export function plannedCalories(profile: UserProfile): number {
+  const typed = customCalories(profile);
+  const floor = calorieFloor(profile.sex);
+  if (typed != null) return typed < floor && !profile.customCaloriesBelowFloorOk ? floor : typed;
+  return Math.max(floor, goalCaloriesBeforeFloor(profile));
+}
+
 /** True when the floor raised these calories (so the app says so, once). */
 export function calorieFloorApplies(profile: UserProfile, calories: number): boolean {
   const floor = calorieFloor(profile.sex);
-  return calories <= floor && goalCaloriesBeforeFloor(profile) < floor;
+  // A lower target the user confirmed (T8) isn't the floor applying.
+  if (customCalories(profile) != null && profile.customCaloriesBelowFloorOk) return false;
+  const wanted = customCalories(profile) ?? goalCaloriesBeforeFloor(profile);
+  return calories <= floor && wanted < floor;
 }
 
 export interface ComputedTargets {
@@ -79,7 +104,7 @@ export function computeFormulaTdee(profile: UserProfile): number {
  * Uses Mifflin–St Jeor × activity (defaults to moderate if activity unknown).
  */
 export function computeDailyTargets(profile: UserProfile): ComputedTargets {
-  const calories = Math.max(calorieFloor(profile.sex), goalCaloriesBeforeFloor(profile));
+  const calories = plannedCalories(profile);
 
   const proteinG = proteinGramsForProfile(profile);
   const proteinKcal = proteinG * 4;
@@ -113,6 +138,8 @@ const TARGET_INPUTS = [
   "proteinPreference",
   "minimumProteinGrams",
   "macroSplitPreference",
+  "customCaloriesKcal",
+  "customCaloriesBelowFloorOk",
 ] as const satisfies readonly (keyof UserProfile)[];
 
 export function targetInputsChanged(prev: UserProfile | null | undefined, next: UserProfile): boolean {
