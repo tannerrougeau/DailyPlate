@@ -75,7 +75,7 @@ A meal's target is reached by scaling ingredients by role, within limits, then r
 - **S7. Serving weight** is the plated weight. For bone-in recipes (e.g., drumsticks) it includes the bones; nutrition counts only the edible part. Weight is estimated from yield factors, and "Weigh your batch" replaces the estimate for every day of that batch. *Live (bones for bone-in recipes: Proposed)*
 - **S8. Separately cooked parts** get their own amounts, never one combined weight. *Live*
 - **S9. Free additions:** extra vegetables, fruit, herbs, spices and low-calorie sauces the user adds, up to about 100 kcal per meal, don't trigger re-sizing or a fit note; they're still counted in totals. Oils, butter, creamy dressings and sugary sauces aren't free. *Proposed*
-- **S10. Batches are cooked once.** Cooking a batch fills its leftover days on the plan; those days show "Leftovers, no cooking," add nothing to groceries and never ask to cook again. Leftovers take the same meal on the days right after cooking, up to 4 days after (a 3-serving Monday lunch also covers Tuesday and Wednesday lunch), and the user can move them. If the cook day is skipped, the meals the leftovers replaced go back on the plan and the grocery list, with an undo. When the user picks later days themselves (manual meal prep), those portions are allowed and show "Freeze this portion; thaw it in the fridge the night before." *Live in part (placing leftovers on future days: Proposed)*
+- **S10. Batches are cooked once.** Cooking a batch fills its leftover days on the plan; those days show "Leftovers, no cooking," add nothing to groceries and never ask to cook again. Leftovers take the same meal on the days right after cooking, up to 4 days after (a 3-serving Monday lunch also covers Tuesday and Wednesday lunch), and the user can move them. If the cook day is skipped, the meals the leftovers replaced go back on the plan and the grocery list, with an undo. When the user picks later days themselves (manual meal prep), those portions are allowed and show "Freeze this portion; thaw it in the fridge the night before." Batch suggestions stop at 5 portions per person eating the meal (the cook day plus 4 days); more people eating it raise the limit. *Live in part (placing leftovers on future days: Proposed)*
 
 ## Your version of a recipe
 
@@ -146,6 +146,7 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-005 | Nov 23 | Frittata as a 600–800 kcal breakfast or lunch | Couldn't scale past 1.75×, so it fell short | Offer a whole-food side (e.g., berries + oats) | F2, F3 | Live |
 | S-006 | Nov 23 | Seared chicken thighs at a small calorie target | Over target even at 0.5× (fatty cut) | Leave it to Swap or Keep; generation picks other meals | F2, F3 | Live |
 | S-007 | Dec 15 | Lunch prep, 3 servings, cooked Monday | Weekly prep spread the portions across the week (e.g., Mon, Thu, Sun) | Monday lunch, then Tuesday and Wednesday lunch; the user can move them | S10 | Proposed |
+| S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Proposed |
 
 ## Open questions
 
