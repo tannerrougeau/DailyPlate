@@ -10,10 +10,12 @@
  */
 import type { DayMealTracking, MealSlotId, PlannedMeal } from "@/types";
 import { mealFoodNutrition, dayHouseholdServings, isPackagedRecipe } from "@/utils/mealPortions";
-import { isMealPrepFriendly } from "@/utils/mealPrep";
+import { FRIDGE_DAYS, isMealPrepFriendly } from "@/utils/mealPrep";
 
 /** Days after cooking that leftovers are placed on (the fridge limit in the meal-prep notes). */
-export const FRIDGE_DAYS = 4;
+export { FRIDGE_DAYS };
+/** A portion the user put more than FRIDGE_DAYS after cooking (manual meal prep). */
+export const FREEZE_NOTE = "Freeze this portion; thaw it in the fridge the night before.";
 export const LEFTOVER_LABEL = "Leftovers, no cooking";
 
 /** A day of a batch other than its cook day. */
@@ -142,6 +144,20 @@ export function restoreSkippedBatch(
     restored.push(dateKey);
   }
   return { dailyPlans: restored.length > 0 ? plans : dailyPlans, restored };
+}
+
+/**
+ * S10: a leftover more than FRIDGE_DAYS after its cook day (only manual meal prep puts one there)
+ * shows FREEZE_NOTE. The cook day comes from the batch, or from the plan when it wasn't recorded.
+ */
+export function isFreezerPortion(
+  meal: Pick<PlannedMeal, "mealPrep">,
+  dateKey: string,
+  dailyPlans?: Record<string, PlannedMeal[]>,
+): boolean {
+  if (!meal.mealPrep || !isLeftoverMeal(meal)) return false;
+  const cook = meal.mealPrep.cookDateKey ?? (dailyPlans ? cookDayOf(dailyPlans, meal.mealPrep.batchId) : null);
+  return cook != null && dateKey > addDays(cook, FRIDGE_DAYS);
 }
 
 /** The day a batch is cooked: its first portion (or, failing that, its earliest day). */

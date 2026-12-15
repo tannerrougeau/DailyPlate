@@ -275,3 +275,34 @@ describe("S10: a weekly-prep repeat count past 5 days is capped at 5", () => {
     expect(weeklyPrepCapNote({ ...profile(7), weeklyMealPrepEnabled: false })).toBeNull();
   });
 });
+
+describe("S10: manual meal prep past the 4-day window", () => {
+  it("suggests consecutive open days within 4 days after cooking", async () => {
+    const { suggestMealPrepDateKeys } = await import("@/utils/mealPrep");
+    const start = new Date(`${day(0)}T12:00:00`);
+    expect(suggestMealPrepDateKeys(start, 7, [])).toEqual([day(0), day(1), day(2), day(3), day(4)]);
+    expect(suggestMealPrepDateKeys(start, 3, [day(1)])).toEqual([day(0), day(2), day(3)]);
+  });
+
+  it("later days the user picks are allowed and show the freeze note; Move stays in the window", async () => {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const { FREEZE_NOTE, isFreezerPortion, leftoverMoveTargets } = await import("@/utils/leftovers");
+    const plans = weekOf(dinner(other));
+    useAppStore.setState({ todayDateKey: day(0), dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    useAppStore.getState().assignMealPrepBatch({ recipe: prepRecipe, slot: "dinner", portionsCooked: 4, dateKeys: [day(0), day(1), day(2), day(6)] });
+    const s = useAppStore.getState();
+    const at = (n: number) => s.dailyPlans[day(n)]!.find((m) => m.slot === "dinner")!;
+    expect(at(6).mealPrep).toMatchObject({ portionIndex: 4, cookDateKey: day(0) });
+    expect([0, 1, 2].map((n) => isFreezerPortion(at(n), day(n), s.dailyPlans))).toEqual([false, false, false]);
+    expect(isFreezerPortion(at(6), day(6), s.dailyPlans)).toBe(true);
+    expect(FREEZE_NOTE).toBe("Freeze this portion; thaw it in the fridge the night before.");
+    // Without a recorded cook day, the plan supplies it.
+    const { cookDateKey: _c, ...noCook } = at(6).mealPrep!;
+    expect(isFreezerPortion({ mealPrep: noCook }, day(6), s.dailyPlans)).toBe(true);
+    // Move only offers days within 4 days after cooking.
+    const v = view(s.dailyPlans);
+    expect(leftoverMoveTargets(v, day(6), "dinner")).toEqual([day(3), day(4)]);
+    expect(leftoverMoveTargets(v, day(1), "dinner")).toEqual([day(3), day(4)]);
+  });
+});

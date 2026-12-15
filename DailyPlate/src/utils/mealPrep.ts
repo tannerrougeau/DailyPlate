@@ -63,11 +63,18 @@ export function mealPrepIngredientMultiplier(
   return portionsCooked * mealScale * householdMultiplier;
 }
 
+/** S10: days after cooking that leftovers keep in the fridge. */
+export const FRIDGE_DAYS = 4;
+
+/**
+ * Suggested days for a batch: consecutive open days from the cook day, within FRIDGE_DAYS after
+ * cooking by default (S10). The user can still pick later days; those portions get the freeze note.
+ */
 export function suggestMealPrepDateKeys(
   startDate: Date,
   count: number,
   lockedDays: string[],
-  maxDays = 14,
+  maxDays = 1 + FRIDGE_DAYS,
 ): string[] {
   const keys: string[] = [];
   let cursor = new Date(startDate);

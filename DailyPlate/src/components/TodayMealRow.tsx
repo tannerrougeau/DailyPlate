@@ -8,7 +8,7 @@ import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
-import { isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
+import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
@@ -77,6 +77,7 @@ export function TodayMealRow({
   const assumed = shownEntry?.assumed === true;
   const trackingEntry = assumed ? undefined : shownEntry;
   const unassumeMeal = useAppStore((s) => s.unassumeMeal);
+  const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
   const [menuOpen, setMenuOpen] = useState(false);
   const [elseOpen, setElseOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -266,6 +267,7 @@ export function TodayMealRow({
             >
               {mealDisplayName(meal)}
             </span>
+            {freezer && <span className="mt-0.5 block text-xs font-medium text-sky-800">{FREEZE_NOTE}</span>}
             <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
               {kcal} kcal · {protein}g protein
               {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}

@@ -2535,6 +2535,7 @@ export const useAppStore = create<AppState>()(
           : (["breakfast", "lunch", "dinner", "snack"] as MealSlotId[]);
 
         const nextDailyPlans = { ...state.dailyPlans };
+        const cookDateKey = keys.find((k) => !state.lockedDays.includes(k));
         keys.forEach((dateKey, index) => {
           if (state.lockedDays.includes(dateKey)) return;
           const day = mealsForDate(state, dateKey);
@@ -2547,6 +2548,7 @@ export const useAppStore = create<AppState>()(
               portionsCooked: portions,
               portionIndex: index + 1,
               source: "manual",
+              cookDateKey,
             },
           });
           // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.

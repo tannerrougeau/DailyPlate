@@ -48,7 +48,7 @@ import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { trackingBadgeClass, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
-import { isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
+import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { fromDateKey } from "@/utils/date";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
@@ -107,6 +107,8 @@ export function MealCard({
   const [sizeUndo, setSizeUndo] = useState<{ message: string; undo: () => void } | null>(null);
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
   const moveLeftover = useAppStore((s) => s.moveLeftover);
+  // S10: a manual meal-prep portion more than 4 days after cooking.
+  const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey ?? s.todayDateKey, s.dailyPlans));
   const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
   useEffect(() => {
     if (!sizeUndo) return;
@@ -213,6 +215,7 @@ export function MealCard({
         <RecipeImage recipe={recipe} fill priority />
       </div>
       <MealCardMainContent
+        freezer={freezer}
         meal={meal}
         recipe={recipe}
         slot={slot}
@@ -527,6 +530,7 @@ export function MealCard({
 }
 
 function MealCardMainContent({
+  freezer,
   meal,
   recipe,
   slot,
@@ -547,6 +551,7 @@ function MealCardMainContent({
   onEaten,
   onSkip,
 }: {
+  freezer?: boolean;
   meal: PlannedMeal;
   recipe: PlannedMeal["recipe"];
   slot: PlannedMeal["slot"];
@@ -604,6 +609,7 @@ function MealCardMainContent({
       >
         {mealDisplayName(meal)}
       </h3>
+      {freezer && <p className="mt-0.5 text-xs font-medium text-sky-800">{FREEZE_NOTE}</p>}
       <p className="mt-0.5 line-clamp-1 text-xs capitalize text-slate-400">
         {tagLine(recipe)}
         {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}
