@@ -88,6 +88,42 @@ export function suggestMealPrepDateKeys(
   return keys;
 }
 
+/** S10: the most portions a batch suggests: the cook day plus FRIDGE_DAYS, for each person eating. */
+export function maxSuggestedPortions(people: number): number {
+  return (1 + FRIDGE_DAYS) * Math.max(1, Math.round(people));
+}
+
+export type MealPrepPlacement = {
+  /** Days the portions need: one portion per person each day. */
+  daysNeeded: number;
+  /** Days that get the batch: the picked days, up to daysNeeded. */
+  placedDays: number;
+  /** Portions on those days (people × days, never more than the count). */
+  placedPortions: number;
+  unplaced: number;
+  /** "2 portions not placed yet. Pick days for them or lower the count." */
+  unplacedText: string | null;
+};
+
+/**
+ * S10: portions are counted for everyone eating the meal, so 10 portions for 2 people fill 5 days.
+ * Only the days placed are cooked and bought for.
+ */
+export function mealPrepPlacement(portions: number, people: number, pickedDays: number): MealPrepPlacement {
+  const p = Math.max(1, Math.round(people));
+  const daysNeeded = Math.ceil(Math.max(0, portions) / p);
+  const placedDays = Math.min(pickedDays, daysNeeded);
+  const placedPortions = Math.min(portions, placedDays * p);
+  const unplaced = Math.max(0, portions - placedPortions);
+  return {
+    daysNeeded,
+    placedDays,
+    placedPortions,
+    unplaced,
+    unplacedText: unplaced > 0 ? `${unplaced} ${unplaced === 1 ? "portion" : "portions"} not placed yet. Pick days for them or lower the count.` : null,
+  };
+}
+
 /** Extra day rows in the picker beyond portion count. */
 export function mealPrepDayPickerKeys(
   startDate: Date,
