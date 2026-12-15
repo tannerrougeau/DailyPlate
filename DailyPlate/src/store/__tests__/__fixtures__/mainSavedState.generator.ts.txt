@@ -1,0 +1,53 @@
+/** Writes what the live app (main) saves to localStorage, using main's own store code. */
+import { it, vi } from "vitest";
+import fs from "node:fs";
+
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (k) => data.get(k) ?? null,
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => void data.delete(k),
+    setItem: (k, v) => void data.set(k, String(v)),
+  };
+}
+
+it("writes the fixture", async () => {
+  const storage = memoryStorage();
+  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("window", { localStorage: storage });
+  const { useAppStore } = await import("@/store/useAppStore");
+  const { withPlanningDefaults } = await import("@/utils/planningPrefs");
+  const { computeDailyTargets } = await import("@/utils/tdee");
+  const { recipeLibrary } = await import("@/recipes/recipeLibrary");
+  const profile = withPlanningDefaults({
+    age: 38, sex: "female", heightCm: 168, weightKg: 72, activityLevel: "moderate", goal: "lose",
+    proteinPreference: "recommended", eatenMeals: ["breakfast", "lunch", "dinner"], snacksPerDay: 1,
+    dislikedFoodChips: ["mushrooms"], dislikedFoodCustom: "olives", favoriteFoodChips: ["chicken"], favoriteFoodCustom: "",
+    preferredCuisines: ["mexican"], householdAdults: 2, householdChildren: 1,
+  } as never);
+  const s = useAppStore.getState;
+  useAppStore.setState({ userProfile: profile, targets: computeDailyTargets(profile), onboardingComplete: true });
+  s().generateWeek(new Date());
+  const today = s().todayDateKey;
+  const keys = Object.keys(s().dailyPlans).sort();
+  const tomorrow = keys.find((k) => k > today)!;
+  const recipe = recipeLibrary.find((r) => r.mealSlots.includes("dinner"))!;
+  s().addUserRecipe({ ...recipe, id: "user-fixture-1", name: "Grandma's chili", isUserRecipe: true, cuisine: "Personal" });
+  s().toggleFavorite(recipe.id);
+  // Eaten, the way Today logs it on main.
+  const { foodLogForServings } = await import("@/utils/mealTracking");
+  const breakfast = s().dailyPlans[today]!.find((m) => m.slot === "breakfast")!;
+  s().setMealTracking(today, "breakfast", foodLogForServings(today, breakfast, 1));
+  s().addSnackLog(today, { status: "custom", note: "Greek yogurt", loggedAt: `${today}T15:00:00.000Z`, date: today, calories: 150, protein: 15 } as never);
+  s().saveMyFood({ id: "usda:123", name: "Greek yogurt", servingLabel: "1 container (170 g)", servingGrams: 170, calories: 150, protein: 15, carbs: 6, fat: 4 } as never);
+  s().saveSnack({ name: "Apple + PB", calories: 280, protein: 8 } as never);
+  s().toggleMealLock(tomorrow, "dinner");
+  s().toggleGroceryDateSelected(tomorrow);
+  s().toggleGroceryItemChecked("Produce::apple::medium");
+  s().togglePantryItemChecked("Pantry::olive oil::tbsp");
+  s().setDisplayPref("cardFiber" as never, true);
+  fs.writeFileSync(process.env.FIXTURE_OUT!, storage.getItem("dailyplate-storage")!);
+});
