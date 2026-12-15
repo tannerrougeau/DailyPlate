@@ -77,19 +77,7 @@ import {
 import {
   buildRecipePreferenceInsight,
 } from "@/utils/recipePreferenceSync";
-import {
-  accountExists,
-  getAccount,
-  hashPassword,
-  saveAccount,
-  verifyPassword,
-} from "@/auth/accountStorage";
-import {
-  savedStateToPatch,
-  snapshotAppState,
-  validateAccountCredentials,
-} from "@/auth/appStateSnapshot";
-import type { AuthSession, LoginResult, RegisterResult } from "@/auth/types";
+import type { AuthSession } from "@/auth/types";
 import type { HouseholdDayOverride } from "@/utils/household";
 import type { SavedSnack } from "@/utils/snackItems";
 import type { SwapLogEntry } from "@/utils/personalizationEngine";
@@ -646,10 +634,8 @@ export interface AppState {
   setTargets: (t: Partial<DailyTargets>) => void;
   setUserProfile: (p: UserProfile) => void;
   normalizeProfileDefaults: () => void;
-  login: (email: string, password: string) => Promise<LoginResult>;
-  logout: () => void;
-  registerAccount: (email: string, password: string) => Promise<RegisterResult>;
-  syncAccountSnapshot: () => Promise<void>;
+  /** Set by src/sync/account.ts from the Supabase session. Signing out never clears local data. */
+  setAuthSession: (session: AuthSession | null) => void;
   finishOnboarding: () => void;
   setTodayDateKey: (key: string) => void;
   ensureTodaySynced: () => void;
@@ -921,95 +907,7 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      login: async (email, password) => {
-        if (validateAccountCredentials(email, password) !== "ok") return "invalid";
-        const account = getAccount(email);
-        if (!account) return "not-found";
-        if (!(await verifyPassword(account, password))) return "invalid";
-        const normalized = email.trim().toLowerCase();
-        set({
-          ...savedStateToPatch(account.state),
-          authSession: { email: normalized },
-        });
-        get().normalizeProfileDefaults();
-        return "ok";
-      },
-
-      logout: () => {
-        set({
-          authSession: null,
-          onboardingComplete: false,
-          userProfile: null,
-          targets: defaultTargets,
-          plannedMeals: [],
-          dailyPlans: {},
-          lockedDays: [],
-          lockedMeals: [],
-          selectedPlanDateKey: null,
-          grocerySelectedDateKeys: [],
-          groceryCheckedKeys: [],
-          groceryOwnedKeys: [],
-          pantryCheckedKeys: [],
-          userRecipes: [],
-          todayHouseholdOverride: null,
-          lastBeverageBySlot: {},
-          mealTracking: {},
-          snackLogs: {},
-          savedSnacks: [],
-          swapLog: [],
-          displayPrefs: null,
-          usageEvents: [],
-          questionQueue: [],
-          questionLog: {},
-          lastQuestionAskedAt: null,
-          questionSkipStreak: 0,
-          lastNextStepAt: null,
-          slotSourceOverrides: {},
-          checkpoints: [],
-          myFoods: [],
-          favoriteIds: [],
-          dislikedIds: [],
-          profileAnchoredAt: null,
-          tdeeFeedbackHistory: [],
-          lastFeedbackSubmittedAt: null,
-          lastFeedbackPromptDismissedAt: null,
-          adaptiveTdeeEstimate: null,
-          personalizationInsight: null,
-          nav: "today",
-        });
-      },
-
-      registerAccount: async (email, password) => {
-        if (validateAccountCredentials(email, password) !== "ok") return "invalid";
-        const normalized = email.trim().toLowerCase();
-        if (accountExists(normalized)) return "exists";
-        const state = get();
-        const saved = snapshotAppState(state);
-        if (state.userProfile) {
-          saved.onboardingComplete = true;
-        }
-        const passwordHash = await hashPassword(password);
-        saveAccount({
-          email: normalized,
-          passwordHash,
-          savedAt: new Date().toISOString(),
-          state: saved,
-        });
-        set({ authSession: { email: normalized } });
-        return "ok";
-      },
-
-      syncAccountSnapshot: async () => {
-        const { authSession } = get();
-        if (!authSession) return;
-        const account = getAccount(authSession.email);
-        if (!account) return;
-        saveAccount({
-          ...account,
-          savedAt: new Date().toISOString(),
-          state: snapshotAppState(get()),
-        });
-      },
+      setAuthSession: (session) => set({ authSession: session }),
 
       finishOnboarding: () => {
         set((s) => ({
@@ -1017,7 +915,6 @@ export const useAppStore = create<AppState>()(
           nav: "today",
           profileAnchoredAt: s.profileAnchoredAt ?? new Date().toISOString(),
         }));
-        void get().syncAccountSnapshot();
       },
 
       setTodayDateKey: (key) =>
@@ -1133,7 +1030,6 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
         return { ok: true, dateKey: targetDateKey };
       },
 
@@ -1191,7 +1087,6 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
       },
 
       generateDays: (startDate, dayCount, overrides) => {
@@ -1253,7 +1148,6 @@ export const useAppStore = create<AppState>()(
               : s.macroRedistributionNotices,
           grocerySelectedDateKeys: mergeGroceryDates(s.grocerySelectedDateKeys, keys),
         }));
-        void get().syncAccountSnapshot();
       },
 
       clearDayMeals: (dateKey) => {
@@ -1261,7 +1155,6 @@ export const useAppStore = create<AppState>()(
         const patch = applyDayMealsClear(state, dateKey);
         if (!patch) return;
         set(patch);
-        void get().syncAccountSnapshot();
       },
 
       clearWeekMeals: (anchorDate) => {
@@ -1295,7 +1188,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals: nextPlannedMeals,
           macroRedistributionNotices: nextNotices,
         });
-        void get().syncAccountSnapshot();
       },
 
       clearRangeMeals: (dateKeys) => {
@@ -1328,7 +1220,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals: nextPlannedMeals,
           macroRedistributionNotices: nextNotices,
         });
-        void get().syncAccountSnapshot();
       },
 
       generateMonth: (anchorDate = new Date(), overrides) => {
@@ -1392,14 +1283,12 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
       },
 
       addUserRecipe: (recipe) => {
         set((s) => ({
           userRecipes: [...s.userRecipes.filter((r) => r.id !== recipe.id), recipe],
         }));
-        void get().syncAccountSnapshot();
       },
 
       toggleFavorite: (recipeId) => {
@@ -1439,7 +1328,6 @@ export const useAppStore = create<AppState>()(
           userProfile: nextProfile,
           personalizationInsight,
         });
-        void get().syncAccountSnapshot();
         // A liked recipe with an avoided food: ask, never remove it automatically.
         if (isAdding) get().refreshQuestions(avoidConflictQuestions(recipe, state.userProfile, new Date()));
       },
@@ -1481,7 +1369,6 @@ export const useAppStore = create<AppState>()(
           userProfile: nextProfile,
           personalizationInsight,
         });
-        void get().syncAccountSnapshot();
       },
 
       replaceRecipeUpcoming: (recipeId) => {
@@ -1516,14 +1403,12 @@ export const useAppStore = create<AppState>()(
           // T1: recalculated only when a target input changed; an applied target is kept otherwise.
           ...(topic === "targets" ? { targets: targetsAfterProfileChange(profile, next, state.targets) } : {}),
         });
-        void get().syncAccountSnapshot();
       },
 
       removePreference: (kind, value) => {
         const profile = get().userProfile;
         if (!profile) return;
         set({ userProfile: profileWithoutPreference(profile, kind, value) });
-        void get().syncAccountSnapshot();
       },
 
       setMealVariation: (dateKey, slot, variationId) => {
@@ -1544,7 +1429,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealCarbVariation: (dateKey, slot, carbVariationId) => {
@@ -1564,7 +1448,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealFatVariation: (dateKey, slot, fatVariationId) => {
@@ -1584,7 +1467,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealBeverage: (dateKey, slot, beverageId) => {
@@ -1606,7 +1488,6 @@ export const useAppStore = create<AppState>()(
             [canonicalBeverageSlot(slot)]: beverageId,
           },
         }));
-        void get().syncAccountSnapshot();
       },
 
       recordUsage: (kind, n) => {
@@ -1737,7 +1618,6 @@ export const useAppStore = create<AppState>()(
         if (!p) return null;
         const next = withPlanningDefaults(applyFitAnswers(p, answers));
         set({ userProfile: next });
-        void get().syncAccountSnapshot();
         return next;
       },
 
@@ -1745,21 +1625,18 @@ export const useAppStore = create<AppState>()(
         const p = get().userProfile;
         if (!p) return;
         set({ userProfile: { ...p, basicMode: on } });
-        void get().syncAccountSnapshot();
       },
 
       pauseQuestions: (choice) => {
         const p = get().userProfile;
         if (!p) return;
         set({ userProfile: { ...p, questionsPausedUntil: pauseUntil(choice, new Date()) } });
-        void get().syncAccountSnapshot();
       },
 
       resumeQuestions: () => {
         const p = get().userProfile;
         if (!p) return;
         set({ userProfile: { ...p, questionsPausedUntil: null } });
-        void get().syncAccountSnapshot();
       },
 
       questionsAllowedNow: () => {
@@ -1769,7 +1646,6 @@ export const useAppStore = create<AppState>()(
 
       setSlotSourceOverride: (dateKey, slot, source) => {
         set((s) => ({ slotSourceOverrides: withSlotSourceOverride(s.slotSourceOverrides, dateKey, slot, source, s.todayDateKey) }));
-        void get().syncAccountSnapshot();
       },
 
       setDisplayPref: (element, on) => {
@@ -1857,7 +1733,6 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           snackLogs: { ...s.snackLogs, [dateKey]: [...(s.snackLogs[dateKey] ?? []), entry] },
         }));
-        void get().syncAccountSnapshot();
       },
 
       removeSnackLog: (dateKey, loggedAt) => {
@@ -1868,19 +1743,16 @@ export const useAppStore = create<AppState>()(
           else delete snackLogs[dateKey];
           return { snackLogs };
         });
-        void get().syncAccountSnapshot();
       },
 
       saveSnack: (snack) => {
         const saved: SavedSnack = { ...snack, id: crypto.randomUUID() };
         set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => x.name !== saved.name), saved] }));
-        void get().syncAccountSnapshot();
         return saved;
       },
 
       deleteSavedSnack: (id) => {
         set((s) => ({ savedSnacks: s.savedSnacks.filter((x) => x.id !== id) }));
-        void get().syncAccountSnapshot();
       },
 
       regenerateToday: () => {
@@ -1918,7 +1790,6 @@ export const useAppStore = create<AppState>()(
             grocerySelectedDateKeys: mergeGroceryDates(s.grocerySelectedDateKeys, [dateKey]),
           };
         });
-        void get().syncAccountSnapshot();
         return {
           ok: true,
           previous: { dateKey, meals: before, tracking: state.mealTracking[dateKey] ?? null },
@@ -1932,12 +1803,10 @@ export const useAppStore = create<AppState>()(
           else delete mealTracking[dateKey];
           return { ...setDayMeals(s, dateKey, meals), mealTracking };
         });
-        void get().syncAccountSnapshot();
       },
 
       keepMeal: (dateKey, slot) => {
         patchMealInDay(set, get, dateKey, slot, { kept: true });
-        void get().syncAccountSnapshot();
       },
 
       setMealDaySize: (dateKey, slot, size) => {
@@ -1945,7 +1814,6 @@ export const useAppStore = create<AppState>()(
         if (!meal) return undefined;
         const previous = meal.daySize ?? null;
         patchMealInDay(set, get, dateKey, slot, { daySize: size ?? undefined });
-        void get().syncAccountSnapshot();
         return previous;
       },
 
@@ -1970,14 +1838,12 @@ export const useAppStore = create<AppState>()(
             },
           };
         });
-        void get().syncAccountSnapshot();
       },
 
       setDeclineFreedShare: (decline) => {
         const profile = get().userProfile;
         if (!profile) return;
         set({ userProfile: { ...profile, declineFreedShare: decline ? true : undefined } });
-        void get().syncAccountSnapshot();
       },
 
       setMealCeiling: (choice) => {
@@ -1991,7 +1857,6 @@ export const useAppStore = create<AppState>()(
         };
         if (choice === null) {
           set({ userProfile: { ...profile, mealCeiling: null } });
-          void get().syncAccountSnapshot();
           return { previous, addedSnack: null, addedDays: [] };
         }
         const kcal = state.targets.calories;
@@ -2039,7 +1904,6 @@ export const useAppStore = create<AppState>()(
             if (mealsForDate(get(), key).some((m) => m.slot === addedSnack)) addedDays.push(key);
           }
         }
-        void get().syncAccountSnapshot();
         return { previous, addedSnack, addedDays };
       },
 
@@ -2057,7 +1921,6 @@ export const useAppStore = create<AppState>()(
         if (undo.addedSnack) {
           for (const key of undo.addedDays) get().removeMealSlot(key, undo.addedSnack);
         }
-        void get().syncAccountSnapshot();
       },
 
       setWeighedBatch: (dateKey, slot, grams) => {
@@ -2080,14 +1943,12 @@ export const useAppStore = create<AppState>()(
             plannedMeals: update(s.plannedMeals),
           }));
         }
-        void get().syncAccountSnapshot();
       },
 
       addMealSides: (dateKey, slot, sides) => {
         const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
         if (!meal || sides.length === 0) return;
         patchMealInDay(set, get, dateKey, slot, { sides: [...(meal.sides ?? []), ...sides] });
-        void get().syncAccountSnapshot();
       },
 
       removeMealSide: (dateKey, slot, index) => {
@@ -2095,7 +1956,6 @@ export const useAppStore = create<AppState>()(
         if (!meal?.sides) return;
         const next = meal.sides.filter((_, i) => i !== index);
         patchMealInDay(set, get, dateKey, slot, { sides: next.length > 0 ? next : undefined });
-        void get().syncAccountSnapshot();
       },
 
       swapMealSlots: (dateKey, slotA, slotB) => {
@@ -2118,7 +1978,6 @@ export const useAppStore = create<AppState>()(
           return m;
         });
         set(setDayMeals(state, dateKey, updated));
-        void get().syncAccountSnapshot();
       },
 
       moveMealToSlot: (fromDateKey, fromSlot, toDateKey, toSlot) => {
@@ -2140,7 +1999,6 @@ export const useAppStore = create<AppState>()(
           if (target) updated.push({ ...target, slot: fromSlot });
           updated.push({ ...moving, slot: toSlot });
           set(setDayMeals(state, fromDateKey, updated));
-          void get().syncAccountSnapshot();
           return;
         }
 
@@ -2155,7 +2013,6 @@ export const useAppStore = create<AppState>()(
         const afterFrom = setDayMeals(state, fromDateKey, newFrom);
         const afterBoth = setDayMeals({ ...state, ...afterFrom }, toDateKey, newTo);
         set(afterBoth);
-        void get().syncAccountSnapshot();
       },
 
       regenerateSlot: (slot, dateKey) => {
@@ -2183,7 +2040,6 @@ export const useAppStore = create<AppState>()(
             ? [...new Set([...s.macroRedistributionNotices, targetDateKey])]
             : s.macroRedistributionNotices,
         }));
-        void get().syncAccountSnapshot();
       },
 
       replaceMealSlot: (dateKey, slot, recipeId) => {
@@ -2207,7 +2063,6 @@ export const useAppStore = create<AppState>()(
             ? [...new Set([...s.macroRedistributionNotices, dateKey])]
             : s.macroRedistributionNotices,
         }));
-        void get().syncAccountSnapshot();
       },
 
       removeMealSlot: (dateKey, slot) => {
@@ -2223,7 +2078,6 @@ export const useAppStore = create<AppState>()(
           mealTracking: clearSlotTracking(s.mealTracking, dateKey, slot),
           macroRedistributionNotices: s.macroRedistributionNotices.filter((k) => k !== dateKey),
         }));
-        void get().syncAccountSnapshot();
       },
 
       toggleDayLock: (dateKey) =>
@@ -2409,7 +2263,6 @@ export const useAppStore = create<AppState>()(
           personalizationInsight: personalizationInsight ?? state.personalizationInsight,
         });
 
-        void get().syncAccountSnapshot();
 
         return { calorie, experience, entry };
       },
@@ -2424,7 +2277,6 @@ export const useAppStore = create<AppState>()(
         if (!state.userProfile) return;
         const nextTargets = targetsWithCalories(state.userProfile, calories);
         set({ targets: nextTargets });
-        void get().syncAccountSnapshot();
       },
 
       assignMealPrepBatch: ({
@@ -2519,6 +2371,8 @@ export const useAppStore = create<AppState>()(
         personalizationInsight: s.personalizationInsight,
       }),
       onRehydrateStorage: () => (state) => {
+        // An on-device account from before item 48 ({ email } only) isn't a real sign-in.
+        if (state?.authSession && !state.authSession.userId) state.setAuthSession(null);
         state?.normalizeProfileDefaults();
         state?.ensureTodaySynced();
       },

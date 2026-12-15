@@ -4,10 +4,13 @@ import type { TdeeFeedbackEntry } from "@/types/tdeeFeedback";
 import type { UsageNoteKey } from "@/store/useAppStore";
 import type { HouseholdDayOverride } from "@/utils/household";
 
+/** The signed-in Supabase user. (Before item 48 this held only an email for an on-device account.) */
 export interface AuthSession {
+  userId: string;
   email: string;
 }
 
+/** The data copy kept by the old on-device accounts (read once by sync/legacyAccounts.ts). */
 export interface SavedAccountState {
   onboardingComplete: boolean;
   userProfile: UserProfile | null;
@@ -41,13 +44,3 @@ export interface SavedAccountState {
   lastFeedbackPromptDismissedAt: string | null;
   adaptiveTdeeEstimate: number | null;
 }
-
-export interface StoredAccount {
-  email: string;
-  passwordHash: string;
-  savedAt: string;
-  state: SavedAccountState;
-}
-
-export type LoginResult = "ok" | "not-found" | "invalid";
-export type RegisterResult = "ok" | "exists" | "invalid";
