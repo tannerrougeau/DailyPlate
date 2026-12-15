@@ -202,3 +202,143 @@ describe("S-006 (F2, F3): Seared chicken thighs at a small calorie target", () =
     expect(recipeFitForTarget(thighs, small).fits).toBe(false);
   });
 });
+
+describe("S-007 (S10): lunch prep, 3 servings, cooked Monday", () => {
+  const monday = "2026-12-14";
+  const day = (offset: number) => {
+    const d = new Date(`${monday}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const regular = recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!;
+  const week = () => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [day(i), [meal("lunch", regular)]]));
+  const options: GenerateOptions = {
+    dislikedIds: [], dislikedChips: [], dislikedCustom: "", favoriteIds: [], favoriteChips: [], favoriteCustom: "",
+    slots: ["breakfast", "lunch", "dinner"], mealTiming: null, prioritizeMinProtein: false, minimumProteinGrams: null,
+  };
+  const profile = { weeklyMealPrepEnabled: true, weeklyMealPrepSlot: "lunch", weeklyMealPrepRepeatCount: 3, mealsPerDay: 3 } as unknown as UserProfile;
+  const planned = async () => {
+    const { applyWeeklyMealPrepToPlans } = await import("@/utils/weeklyMealPrep");
+    const keys = [0, 1, 2, 3, 4, 5, 6].map(day);
+    return applyWeeklyMealPrepToPlans(keys, week(), profile, options, [], 2000);
+  };
+  const prepDays = (plans: Record<string, PlannedMeal[]>) =>
+    Object.keys(plans).filter((d) => plans[d]!.some((m) => m.slot === "lunch" && m.mealPrep)).sort();
+
+  it("Monday lunch, then Tuesday and Wednesday lunch, not spread across the week", async () => {
+    const plans = await planned();
+    expect(prepDays(plans)).toEqual([day(0), day(1), day(2)]);
+    for (const i of [3, 4, 5, 6]) expect(plans[day(i)]![0]!.recipe.id).toBe(regular.id);
+    expect(plans[day(1)]![0]!.mealPrep).toMatchObject({ portionIndex: 2, cookDateKey: day(0) });
+  });
+
+  it("still one cook event for the repeat limit (Q4)", async () => {
+    const plans = await planned();
+    const prep = plans[day(0)]![0]!.recipe.id;
+    const signals = analyzePersonalizationSignals({ mealTracking: {}, dailyPlans: plans, plannedMeals: [], todayDateKey: day(0) });
+    expect(signals.recentCounts.get(prep)).toBe(1);
+  });
+
+  it("the user can move a leftover within 4 days of cooking; the day it leaves gets its lunch back", async () => {
+    const { leftoverMoveTargets, moveLeftover } = await import("@/utils/leftovers");
+    const plans = await planned();
+    const view = { dailyPlans: plans, mealTracking: {}, lockedDays: [], lockedMeals: [], isBought: () => false };
+    expect(leftoverMoveTargets(view, day(1), "lunch")).toEqual([day(3), day(4)]);
+    const moved = moveLeftover(view, day(1), "lunch", day(3))!;
+    expect(prepDays(moved)).toEqual([day(0), day(2), day(3)]);
+    expect(moved[day(1)]![0]!.recipe.id).toBe(regular.id);
+    expect(moved[day(3)]![0]!.mealPrep).toMatchObject({ portionIndex: 3 });
+    expect(moveLeftover(view, day(1), "lunch", day(5))).toBeNull();
+  });
+});
+
+describe("S-008 (S10): manual meal prep, 7 portions, one person", () => {
+  const monday = "2026-12-14";
+  const day = (offset: number) => {
+    const d = new Date(`${monday}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  it("suggests at most 5 portions per person (cook day plus 4); more people raise the limit", async () => {
+    const { maxSuggestedPortions, mealPrepPlacement, suggestMealPrepDateKeys } = await import("@/utils/mealPrep");
+    expect(maxSuggestedPortions(1)).toBe(5);
+    expect(maxSuggestedPortions(2)).toBe(10);
+    const one = mealPrepPlacement(7, 1, 0);
+    const suggested = suggestMealPrepDateKeys(new Date(`${monday}T12:00:00`), one.daysNeeded, []);
+    expect(suggested).toEqual([0, 1, 2, 3, 4].map(day));
+    expect(mealPrepPlacement(7, 1, suggested.length).unplacedText).toBe("2 portions not placed yet. Pick days for them or lower the count.");
+    // Two people: 10 portions over the same 5 days, nothing left over.
+    const two = mealPrepPlacement(10, 2, 0);
+    expect(suggestMealPrepDateKeys(new Date(`${monday}T12:00:00`), two.daysNeeded, [])).toEqual([0, 1, 2, 3, 4].map(day));
+    expect(mealPrepPlacement(10, 2, 5)).toMatchObject({ placedPortions: 10, unplaced: 0, unplacedText: null });
+  });
+
+  it("a day picked past the window gets the freeze note; groceries and cooking follow the portions placed", async () => {
+    const { mealPrepPlacement } = await import("@/utils/mealPrep");
+    const { isFreezerPortion } = await import("@/utils/leftovers");
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const prep = recipeLibrary.find((r) => r.mealSlots.includes("dinner"))!;
+    const other = recipeLibrary.find((r) => r.mealSlots.includes("dinner") && r.id !== prep.id)!;
+    const plans = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [day(i), [meal("dinner", other)]]));
+    useAppStore.setState({ todayDateKey: day(0), dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    // 7 typed, one person; the user picks the 5 suggested days plus Sunday (6 days after cooking).
+    const picked = [0, 1, 2, 3, 4, 6].map(day);
+    const placement = mealPrepPlacement(7, 1, picked.length);
+    expect(placement).toMatchObject({ placedDays: 6, placedPortions: 6, unplaced: 1 });
+    expect(placement.unplacedText).toBe("1 portion not placed yet. Pick days for them or lower the count.");
+    useAppStore.getState().assignMealPrepBatch({ recipe: prep, slot: "dinner", portionsCooked: placement.placedDays, dateKeys: picked });
+    const s = useAppStore.getState();
+    const at = (n: number) => s.dailyPlans[day(n)]!.find((m) => m.slot === "dinner")!;
+    expect(isFreezerPortion(at(6), day(6), s.dailyPlans)).toBe(true);
+    expect(isFreezerPortion(at(4), day(4), s.dailyPlans)).toBe(false);
+    expect(at(5).recipe.id).toBe(other.id);
+    expect(at(0).mealPrep!.portionsCooked).toBe(6);
+    expect(batchServings(at(0), 1)).toBe(6);
+    const all = batchLines(picked.map((d) => ({ meal: s.dailyPlans[d]!.find((m) => m.slot === "dinner")!, householdMult: 1 })));
+    const single = batchLines([{ meal: at(0), householdMult: 1 }]);
+    const name = single.find((l) => l.ingredient.quantity > 0)!.ingredient.name;
+    const ratio = all.find((l) => l.ingredient.name === name)!.ingredient.quantity / single.find((l) => l.ingredient.name === name)!.ingredient.quantity;
+    expect(ratio).toBeGreaterThan(5);
+    expect(ratio).toBeLessThan(7);
+  });
+});
+
+describe("S-008 (S10): counts in steps of the household size; saved batches unchanged", () => {
+  it("Custom moves in steps of the household, so every count fills whole days", async () => {
+    const { mealPrepPlacement, portionPresets, snapPortions } = await import("@/utils/mealPrep");
+    expect([1, 2, 3, 7, 9, 10, 12].map((n) => snapPortions(n, 2))).toEqual([2, 2, 4, 8, 10, 10, 12]);
+    expect([1, 2, 3, 7].map((n) => snapPortions(n, 1))).toEqual([2, 2, 3, 7]);
+    expect(portionPresets(1)).toEqual([2, 4, 5]);
+    expect(portionPresets(2)).toEqual([2, 4, 6, 8, 10]);
+    expect(portionPresets(3)).toEqual([6, 15]);
+    for (const n of [2, 4, 6, 8, 10]) {
+      const p = mealPrepPlacement(n, 2, n / 2);
+      expect(p.placedDays * 2, `${n}`).toBe(n);
+      expect(p.unplaced).toBe(0);
+    }
+    // Above the limit, the extra portions are still named.
+    expect(mealPrepPlacement(12, 2, 5).unplacedText).toBe("2 portions not placed yet. Pick days for them or lower the count.");
+  });
+
+  it("a batch saved before stores days of food; its days and amounts read the same", async () => {
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const chili = byName("Turkey & Black Bean Chili");
+    // Saved earlier: 4 days of food for a 2-person household (portionsCooked = days).
+    const days = [1, 2, 3, 4].map((i) => ({
+      ...createPlannedMeal("dinner", chili),
+      mealPrep: { batchId: "old", portionsCooked: 4, portionIndex: i, source: "manual" as const },
+    }));
+    expect(batchServings(days[0]!, 2)).toBe(8);
+    const lines = batchLines(days.map((meal) => ({ meal, householdMult: 2 })));
+    const one = batchLines([{ meal: days[0]!, householdMult: 1 }]);
+    const name = one.find((l) => l.ingredient.quantity > 0)!.ingredient.name;
+    const ratio = lines.find((l) => l.ingredient.name === name)!.ingredient.quantity / one.find((l) => l.ingredient.name === name)!.ingredient.quantity;
+    expect(ratio).toBeGreaterThan(7);
+    expect(ratio).toBeLessThan(9);
+  });
+});

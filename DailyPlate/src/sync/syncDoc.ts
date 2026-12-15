@@ -34,9 +34,17 @@ const SECTIONS = {
     "lastFeedbackSubmittedAt",
     "lastFeedbackPromptDismissedAt",
   ],
-  settings: ["displayPrefs", "dismissedUsageNotes", "lastBeverageBySlot", "checkpoints", "todayHouseholdOverride"],
+  settings: [
+    "displayPrefs",
+    "dismissedUsageNotes",
+    "lastBeverageBySlot",
+    "checkpoints",
+    "todayHouseholdOverride",
+    "unassumedMeals",
+    "leftoverOfferDeclined",
+  ],
   taste: ["favoriteIds", "dislikedIds", "swapLog"],
-  grocery: ["grocerySelectedDateKeys", "groceryCheckedKeys", "groceryOwnedKeys", "pantryCheckedKeys"],
+  grocery: ["grocerySelectedDateKeys", "groceryCheckedKeys", "groceryOwnedKeys", "pantryCheckedKeys", "pantryAmounts"],
   questions: ["questionLog", "lastQuestionAskedAt", "questionSkipStreak", "lastNextStepAt"],
 } as const satisfies Record<string, readonly (keyof AppState)[]>;
 

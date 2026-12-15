@@ -48,6 +48,8 @@ import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { trackingBadgeClass, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
+import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
+import { fromDateKey } from "@/utils/date";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { keepInPlace } from "@/utils/scrollAnchor";
@@ -104,6 +106,10 @@ export function MealCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [sizeUndo, setSizeUndo] = useState<{ message: string; undo: () => void } | null>(null);
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
+  const moveLeftover = useAppStore((s) => s.moveLeftover);
+  // S10: a manual meal-prep portion more than 4 days after cooking.
+  const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey ?? s.todayDateKey, s.dailyPlans));
+  const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
   useEffect(() => {
     if (!sizeUndo) return;
     const t = window.setTimeout(() => setSizeUndo(null), 8000);
@@ -209,6 +215,7 @@ export function MealCard({
         <RecipeImage recipe={recipe} fill priority />
       </div>
       <MealCardMainContent
+        freezer={freezer}
         meal={meal}
         recipe={recipe}
         slot={slot}
@@ -450,7 +457,7 @@ export function MealCard({
             onToggleFavorite={() => toggleFavorite(recipe.id)}
             onToggleLock={() => toggleMealLock(effectiveDateKey, slot)}
             onMealPrep={
-              onMealPrep && variationIsMealPrep(recipe, variationId)
+              onMealPrep && !isLeftoverMeal(meal) && variationIsMealPrep(recipe, variationId)
                 ? () => onMealPrep(recipe, variationId)
                 : undefined
             }
@@ -458,6 +465,23 @@ export function MealCard({
               inlineDetailsDropdown ? undefined : () => setDetailsOpen(true)
             }
             onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
+            moveTargets={
+              // S10: a leftover not eaten yet can move within its fridge window.
+              !actionsDisabled && !mealLocked && !trackingEntry && isLeftoverMeal(meal)
+                ? useAppStore
+                    .getState()
+                    .leftoverMoveTargets(effectiveDateKey, slot)
+                    .map((d) => ({ dateKey: d, label: fromDateKey(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) }))
+                : undefined
+            }
+            onMoveLeftover={(to) => {
+              const before = moveLeftover(effectiveDateKey, slot, to);
+              if (!before) return;
+              setSizeUndo({
+                message: `Leftover moved to ${fromDateKey(to).toLocaleDateString(undefined, { weekday: "long" })}`,
+                undo: () => restoreDailyPlans(before),
+              });
+            }}
             onDaySize={
               // Eaten, kept or locked meals (and past or locked days) keep their amounts.
               actionsDisabled || mealLocked || trackingEntry || meal.kept
@@ -506,6 +530,7 @@ export function MealCard({
 }
 
 function MealCardMainContent({
+  freezer,
   meal,
   recipe,
   slot,
@@ -526,6 +551,7 @@ function MealCardMainContent({
   onEaten,
   onSkip,
 }: {
+  freezer?: boolean;
   meal: PlannedMeal;
   recipe: PlannedMeal["recipe"];
   slot: PlannedMeal["slot"];
@@ -557,9 +583,9 @@ function MealCardMainContent({
             Locked
           </span>
         )}
-        {isLowComplexityLeftover(meal) && (
+        {(isLowComplexityLeftover(meal) || (isLeftoverMeal(meal) && meal.mealPrep?.source !== "low_complexity")) && (
           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
-            Leftover
+            {LEFTOVER_LABEL}
           </span>
         )}
         {isMealPrepBatchBadge(meal) && meal.mealPrep && (
@@ -583,6 +609,7 @@ function MealCardMainContent({
       >
         {mealDisplayName(meal)}
       </h3>
+      {freezer && <p className="mt-0.5 text-xs font-medium text-sky-800">{FREEZE_NOTE}</p>}
       <p className="mt-0.5 line-clamp-1 text-xs capitalize text-slate-400">
         {tagLine(recipe)}
         {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}

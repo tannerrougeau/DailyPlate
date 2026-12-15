@@ -8,6 +8,7 @@ import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
+import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
@@ -54,7 +55,7 @@ export function TodayMealRow({
   dateKey,
   expanded,
   upNext,
-  trackingEntry,
+  trackingEntry: shownEntry,
   onToggleExpand,
   onLog,
   onMealPrep,
@@ -72,6 +73,11 @@ export function TodayMealRow({
   onSized?: (message: string, undo: () => void) => void;
 }) {
   const { recipe, slot } = meal;
+  // D11: an assumed meal counts in the day's progress but isn't a log; its controls stay open.
+  const assumed = shownEntry?.assumed === true;
+  const trackingEntry = assumed ? undefined : shownEntry;
+  const unassumeMeal = useAppStore((s) => s.unassumeMeal);
+  const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
   const [menuOpen, setMenuOpen] = useState(false);
   const [elseOpen, setElseOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -113,7 +119,7 @@ export function TodayMealRow({
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
   const mealLocked = useAppStore((s) => isMealLocked(s.lockedMeals, dateKey, slot));
   // Eaten, kept or locked meals keep their amounts, so there's nothing to resize.
-  const canSizeToday = !trackingEntry && !meal.kept && !mealLocked;
+  const canSizeToday = !shownEntry && !meal.kept && !mealLocked;
   function chooseDaySize(size: DaySize | null) {
     const previous = setMealDaySize(dateKey, slot, size);
     if (previous === undefined || previous === size) return;
@@ -217,7 +223,33 @@ export function TodayMealRow({
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {SLOT_LABELS[slot]}
-              {upNext && !trackingEntry && (
+              {assumed && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Assumed eaten. Tap to unmark ${SLOT_LABELS[slot]}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    unassumeMeal(dateKey, slot);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      unassumeMeal(dateKey, slot);
+                    }
+                  }}
+                  className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-emerald-700"
+                >
+                  Assumed ✕
+                </span>
+              )}
+              {isLeftoverMeal(meal) && (
+                <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
+                  {LEFTOVER_LABEL}
+                </span>
+              )}
+              {upNext && !trackingEntry && !assumed && (
                 <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#2563EB]">
                   Up next
                 </span>
@@ -235,6 +267,7 @@ export function TodayMealRow({
             >
               {mealDisplayName(meal)}
             </span>
+            {freezer && <span className="mt-0.5 block text-xs font-medium text-sky-800">{FREEZE_NOTE}</span>}
             <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
               {kcal} kcal · {protein}g protein
               {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}
@@ -383,7 +416,7 @@ export function TodayMealRow({
               Dislike
             </button>
           </div>
-          {onMealPrep && variationIsMealPrep(recipe, variationId) && (
+          {onMealPrep && !meal.mealPrep && variationIsMealPrep(recipe, variationId) && (
             <button
               type="button"
               onClick={() => onMealPrep(recipe, variationId)}

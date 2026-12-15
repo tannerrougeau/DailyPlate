@@ -1,0 +1,1788 @@
+[
+  {
+    "id": "hamburger",
+    "label": "Hamburger",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170693,
+    "usda": {
+      "description": "Fast foods, hamburger; single, regular patty; plain",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 297,
+      "protein": 16.52,
+      "carbs": 31.5,
+      "fat": 12.01,
+      "fiber": 1.7
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 78,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "cheeseburger",
+    "label": "Cheeseburger",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170690,
+    "usda": {
+      "description": "Fast foods, cheeseburger; single, regular patty; plain",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 308,
+      "protein": 16.51,
+      "carbs": 28.03,
+      "fat": 14.72,
+      "fiber": 2
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 91,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "double-cheeseburger",
+    "label": "Double cheeseburger",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 173319,
+    "usda": {
+      "description": "Fast foods, cheeseburger; double, regular patty; with condiments",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 282,
+      "protein": 16.24,
+      "carbs": 17.97,
+      "fat": 16.18,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 155,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "chicken-sandwich-fried",
+    "label": "Fried chicken sandwich",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170295,
+    "usda": {
+      "description": "Fast foods, chicken fillet sandwich, plain with pickles",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 250,
+      "protein": 16.28,
+      "carbs": 20.89,
+      "fat": 11.19,
+      "fiber": 1.4
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 187,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "chicken-sandwich-grilled",
+    "label": "Grilled chicken sandwich",
+    "kind": "main",
+    "places": [
+      "fast_food",
+      "deli"
+    ],
+    "fdcId": 170368,
+    "usda": {
+      "description": "Fast Foods, grilled chicken filet sandwich, with lettuce, tomato and spread",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 182,
+      "protein": 17.34,
+      "carbs": 16.78,
+      "fat": 4.57,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 230,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "nuggets",
+    "label": "Chicken nuggets (6)",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170718,
+    "usda": {
+      "description": "Fast foods, chicken, breaded and fried, boneless pieces, plain",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 307,
+      "protein": 15.92,
+      "carbs": 14.93,
+      "fat": 20.36,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "6 pieces",
+      "grams": 96,
+      "usda": "6 pieces"
+    }
+  },
+  {
+    "id": "fried-chicken-breast",
+    "label": "Fried chicken breast",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170756,
+    "usda": {
+      "description": "Fast Foods, Fried Chicken, Breast, meat and skin and breading",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 230,
+      "protein": 23.51,
+      "carbs": 6.03,
+      "fat": 12.44,
+      "fiber": 0.1
+    },
+    "portion": {
+      "label": "1 breast, with skin",
+      "grams": 203,
+      "usda": "1 breast, with skin"
+    }
+  },
+  {
+    "id": "fried-chicken-drumstick",
+    "label": "Fried chicken drumstick",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 170757,
+    "usda": {
+      "description": "Fast Foods, Fried Chicken, Drumstick, meat and skin with breading",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 267,
+      "protein": 21.13,
+      "carbs": 7.59,
+      "fat": 16.92,
+      "fiber": 0.5
+    },
+    "portion": {
+      "label": "1 drumstick, with skin",
+      "grams": 75,
+      "usda": "1 drumstick, with skin"
+    }
+  },
+  {
+    "id": "hot-dog",
+    "label": "Hot dog",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 2707060,
+    "usda": {
+      "description": "Hot dog sandwich, beef, on white bun",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 296,
+      "protein": 10.8,
+      "carbs": 23.7,
+      "fat": 17.4,
+      "fiber": 0.8
+    },
+    "portion": {
+      "label": "1 sandwich",
+      "grams": 102,
+      "usda": "1 sandwich"
+    }
+  },
+  {
+    "id": "breakfast-sandwich",
+    "label": "Egg, cheese and sausage muffin",
+    "kind": "main",
+    "places": [
+      "fast_food"
+    ],
+    "fdcId": 172034,
+    "usda": {
+      "description": "Fast foods, english muffin, with egg, cheese, and sausage",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 286,
+      "protein": 13.38,
+      "carbs": 17.44,
+      "fat": 18.1,
+      "fiber": 0.2
+    },
+    "portion": {
+      "label": "1 item",
+      "grams": 165,
+      "usda": "1 item"
+    }
+  },
+  {
+    "id": "burrito-beef",
+    "label": "Beef burrito",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 173278,
+    "usda": {
+      "description": "Fast foods, burrito, with beans, cheese, and beef",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 180,
+      "protein": 7.03,
+      "carbs": 23.37,
+      "fat": 6.8,
+      "fiber": 3.7
+    },
+    "portion": {
+      "label": "1 burrito",
+      "grams": 241,
+      "usda": "1 burrito"
+    }
+  },
+  {
+    "id": "burrito-bowl",
+    "label": "Chicken burrito bowl",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 2708560,
+    "usda": {
+      "description": "Burrito bowl, chicken",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 161,
+      "protein": 21,
+      "carbs": 0.27,
+      "fat": 8.11,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 item",
+      "grams": 225,
+      "usda": "1 item"
+    }
+  },
+  {
+    "id": "chicken-burrito",
+    "label": "Chicken burrito",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "parts": [
+      {
+        "id": "burrito-bowl",
+        "fdcId": 2708560,
+        "usda": {
+          "description": "Burrito bowl, chicken",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 item",
+          "grams": 225,
+          "usda": "1 item"
+        },
+        "times": 1
+      },
+      {
+        "id": "flour-tortilla-xl",
+        "fdcId": 2707824,
+        "usda": {
+          "description": "Tortilla, flour",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 extra large",
+          "grams": 104,
+          "usda": "1 extra large"
+        },
+        "times": 1
+      }
+    ],
+    "per100g": {
+      "calories": 206.836,
+      "protein": 16.954,
+      "carbs": 15.8,
+      "fat": 8.072,
+      "fiber": 1.106
+    },
+    "portion": {
+      "label": "1 burrito",
+      "grams": 329,
+      "usda": "1 item Burrito bowl, chicken + 1 extra large Tortilla, flour"
+    }
+  },
+  {
+    "id": "burrito-bean",
+    "label": "Bean and cheese burrito",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 172039,
+    "usda": {
+      "description": "Fast foods, burrito, with beans and cheese",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 205,
+      "protein": 7.35,
+      "carbs": 31.23,
+      "fat": 6.05,
+      "fiber": 4.2
+    },
+    "portion": {
+      "label": "1 each burrito",
+      "grams": 185,
+      "usda": "1 each burrito"
+    }
+  },
+  {
+    "id": "taco-beef",
+    "label": "Beef taco",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 170689,
+    "usda": {
+      "description": "Fast foods, taco with beef, cheese and lettuce, hard shell",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 226,
+      "protein": 8.86,
+      "carbs": 19.85,
+      "fat": 12.7,
+      "fiber": 3.9
+    },
+    "portion": {
+      "label": "1 each taco",
+      "grams": 69,
+      "usda": "1 each taco"
+    }
+  },
+  {
+    "id": "taco-chicken",
+    "label": "Chicken taco",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 170764,
+    "usda": {
+      "description": "Fast foods, taco with chicken, lettuce and cheese, soft",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 189,
+      "protein": 13.3,
+      "carbs": 19.69,
+      "fat": 6.35,
+      "fiber": 1.2
+    },
+    "portion": {
+      "label": "1 each taco",
+      "grams": 98,
+      "usda": "1 each taco"
+    }
+  },
+  {
+    "id": "quesadilla",
+    "label": "Chicken quesadilla",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 170765,
+    "usda": {
+      "description": "Fast foods, quesadilla, with chicken",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 294,
+      "protein": 15.05,
+      "carbs": 24.04,
+      "fat": 15.25,
+      "fiber": 1.7
+    },
+    "portion": {
+      "label": "1 each quesadilla",
+      "grams": 180,
+      "usda": "1 each quesadilla"
+    }
+  },
+  {
+    "id": "nachos",
+    "label": "Nachos with cheese",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "fdcId": 170291,
+    "usda": {
+      "description": "Fast foods, nachos, with cheese",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 343,
+      "protein": 4.32,
+      "carbs": 34.91,
+      "fat": 21.5,
+      "fiber": 3.2
+    },
+    "portion": {
+      "label": "1 serving",
+      "grams": 80,
+      "usda": "1 serving"
+    }
+  },
+  {
+    "id": "pizza-cheese",
+    "label": "Cheese pizza (1 slice)",
+    "kind": "main",
+    "places": [
+      "pizza"
+    ],
+    "fdcId": 173292,
+    "usda": {
+      "description": "Fast Food, Pizza Chain, 14\" pizza, cheese topping, regular crust",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 266,
+      "protein": 11.39,
+      "carbs": 33.33,
+      "fat": 9.69,
+      "fiber": 2.3
+    },
+    "portion": {
+      "label": "1 slice",
+      "grams": 107,
+      "usda": "1 slice"
+    }
+  },
+  {
+    "id": "pizza-pepperoni",
+    "label": "Pepperoni pizza (1 slice)",
+    "kind": "main",
+    "places": [
+      "pizza"
+    ],
+    "fdcId": 173295,
+    "usda": {
+      "description": "Fast Food, Pizza Chain, 14\" pizza, pepperoni topping, regular crust",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 282,
+      "protein": 11.74,
+      "carbs": 31.98,
+      "fat": 11.91,
+      "fiber": 2.3
+    },
+    "portion": {
+      "label": "1 slice",
+      "grams": 111,
+      "usda": "1 slice"
+    }
+  },
+  {
+    "id": "pizza-cheese-thin",
+    "label": "Thin-crust cheese pizza (1 slice)",
+    "kind": "main",
+    "places": [
+      "pizza"
+    ],
+    "fdcId": 173294,
+    "usda": {
+      "description": "Fast Food, Pizza Chain, 14\" pizza, cheese topping, thin crust",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 302,
+      "protein": 12.85,
+      "carbs": 31.2,
+      "fat": 13.95,
+      "fiber": 2.5
+    },
+    "portion": {
+      "label": "1 slice",
+      "grams": 76,
+      "usda": "1 slice"
+    }
+  },
+  {
+    "id": "pizza-pepperoni-thin",
+    "label": "Thin-crust pepperoni pizza (1 slice)",
+    "kind": "main",
+    "places": [
+      "pizza"
+    ],
+    "fdcId": 170762,
+    "usda": {
+      "description": "Fast Food, Pizza Chain, 14\" pizza, pepperoni topping, thin crust",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 331,
+      "protein": 14.01,
+      "carbs": 29,
+      "fat": 17.61,
+      "fiber": 2.3
+    },
+    "portion": {
+      "label": "1 slice",
+      "grams": 79,
+      "usda": "1 slice"
+    }
+  },
+  {
+    "id": "sub-turkey",
+    "label": "Turkey sub (6\")",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "fdcId": 170706,
+    "usda": {
+      "description": "Fast foods, submarine sandwich, turkey breast on white bread with lettuce and tomato",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 147,
+      "protein": 9.12,
+      "carbs": 22.42,
+      "fat": 2.31,
+      "fiber": 1.3
+    },
+    "portion": {
+      "label": "6 inch sub",
+      "grams": 184,
+      "usda": "6 inch sub"
+    }
+  },
+  {
+    "id": "sub-ham",
+    "label": "Ham sub (6\")",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "fdcId": 170707,
+    "usda": {
+      "description": "Fast foods, submarine sandwich, ham on white bread with lettuce and tomato",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 151,
+      "protein": 9.12,
+      "carbs": 22.91,
+      "fat": 2.53,
+      "fiber": 1.3
+    },
+    "portion": {
+      "label": "6 inch sub",
+      "grams": 184,
+      "usda": "6 inch sub"
+    }
+  },
+  {
+    "id": "sub-tuna",
+    "label": "Tuna sub (6\")",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "fdcId": 170299,
+    "usda": {
+      "description": "Fast foods, submarine sandwich, tuna on white bread with lettuce and tomato",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 218,
+      "protein": 12.33,
+      "carbs": 15.95,
+      "fat": 12.04,
+      "fiber": 0.7
+    },
+    "portion": {
+      "label": "6 inch sub",
+      "grams": 237,
+      "usda": "6 inch sub"
+    }
+  },
+  {
+    "id": "blt",
+    "label": "BLT sandwich",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "fdcId": 170313,
+    "usda": {
+      "description": "Fast foods, submarine sandwich, bacon, lettuce, and tomato on white bread",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 205,
+      "protein": 10.06,
+      "carbs": 26.66,
+      "fat": 6.41,
+      "fiber": 1.6
+    },
+    "portion": {
+      "label": "6 inch sub",
+      "grams": 148,
+      "usda": "6 inch sub"
+    }
+  },
+  {
+    "id": "general-tso",
+    "label": "General Tso's chicken",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 167675,
+    "usda": {
+      "description": "Restaurant, Chinese, general tso's chicken",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 295,
+      "protein": 12.9,
+      "carbs": 23.99,
+      "fat": 16.36,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 order",
+      "grams": 535,
+      "usda": "1 order"
+    }
+  },
+  {
+    "id": "orange-chicken",
+    "label": "Orange chicken",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 167679,
+    "usda": {
+      "description": "Restaurant, Chinese, orange chicken",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 262,
+      "protein": 14.46,
+      "carbs": 22.46,
+      "fat": 12.68,
+      "fiber": 0.8
+    },
+    "portion": {
+      "label": "1 order",
+      "grams": 648,
+      "usda": "1 order"
+    }
+  },
+  {
+    "id": "fried-rice",
+    "label": "Fried rice",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 167668,
+    "usda": {
+      "description": "Restaurant, Chinese, fried rice, without meat",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 174,
+      "protein": 4.05,
+      "carbs": 32.79,
+      "fat": 2.96,
+      "fiber": 1.1
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 137,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "lo-mein",
+    "label": "Lo mein",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 167677,
+    "usda": {
+      "description": "Restaurant, Chinese, vegetable lo mein, without meat",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 121,
+      "protein": 4.77,
+      "carbs": 20.16,
+      "fat": 2.35,
+      "fiber": 1.3
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 136,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "pad-thai",
+    "label": "Pad thai with chicken",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 2708806,
+    "usda": {
+      "description": "Pad Thai with chicken",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 154,
+      "protein": 8.13,
+      "carbs": 14.4,
+      "fat": 7.5,
+      "fiber": 1.2
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 200,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "california-roll",
+    "label": "California roll (6 pieces)",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 2708961,
+    "usda": {
+      "description": "Sushi roll, California",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 94,
+      "protein": 2.92,
+      "carbs": 18.4,
+      "fat": 0.67,
+      "fiber": 1
+    },
+    "portion": {
+      "label": "6 pieces",
+      "grams": 180,
+      "usda": "1 piece"
+    }
+  },
+  {
+    "id": "salmon-roll",
+    "label": "Salmon roll (6 pieces)",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 2708963,
+    "usda": {
+      "description": "Sushi roll, salmon",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 103,
+      "protein": 6.88,
+      "carbs": 15.3,
+      "fat": 1.28,
+      "fiber": 0.7
+    },
+    "portion": {
+      "label": "6 pieces",
+      "grams": 180,
+      "usda": "1 piece"
+    }
+  },
+  {
+    "id": "teriyaki-chicken",
+    "label": "Teriyaki chicken",
+    "kind": "main",
+    "places": [
+      "asian"
+    ],
+    "fdcId": 2706433,
+    "usda": {
+      "description": "Chicken or turkey with teriyaki",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 163,
+      "protein": 25.7,
+      "carbs": 1.62,
+      "fat": 5.96,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 244,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "steak",
+    "label": "Grilled sirloin steak",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 167670,
+    "usda": {
+      "description": "CRACKER BARREL, grilled sirloin steak",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 203,
+      "protein": 31.52,
+      "carbs": 0,
+      "fat": 8.52,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 steak",
+      "grams": 151,
+      "usda": "1 steak"
+    }
+  },
+  {
+    "id": "salmon",
+    "label": "Salmon fillet",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 2706286,
+    "usda": {
+      "description": "Fish, salmon, baked or broiled",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 274,
+      "protein": 25.4,
+      "carbs": 0.01,
+      "fat": 18.4,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 large fillet",
+      "grams": 210,
+      "usda": "1 large fillet"
+    }
+  },
+  {
+    "id": "spaghetti-meat",
+    "label": "Spaghetti with meat sauce",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 167680,
+    "usda": {
+      "description": "Restaurant, Italian, spaghetti with meat sauce",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 121,
+      "protein": 5.79,
+      "carbs": 16.4,
+      "fat": 3.59,
+      "fiber": 1.6
+    },
+    "portion": {
+      "label": "1 serving",
+      "grams": 554,
+      "usda": "1 serving"
+    }
+  },
+  {
+    "id": "fettuccine-alfredo",
+    "label": "Fettuccine Alfredo",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 2708855,
+    "usda": {
+      "description": "Pasta with cream sauce, restaurant",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 204,
+      "protein": 3.72,
+      "carbs": 15.6,
+      "fat": 14,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "2 cups",
+      "grams": 500,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "chicken-alfredo",
+    "label": "Chicken Alfredo",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "parts": [
+      {
+        "id": "fettuccine-alfredo",
+        "fdcId": 2708855,
+        "usda": {
+          "description": "Pasta with cream sauce, restaurant",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "2 cups",
+          "grams": 500,
+          "usda": "1 cup"
+        },
+        "times": 1
+      },
+      {
+        "id": "grilled-chicken",
+        "fdcId": 2705968,
+        "usda": {
+          "description": "Chicken breast, grilled without sauce, skin not eaten",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 small breast",
+          "grams": 105,
+          "usda": "1 small breast"
+        },
+        "times": 1
+      }
+    ],
+    "per100g": {
+      "calories": 199.14,
+      "protein": 8.212,
+      "carbs": 12.893,
+      "fat": 12.516,
+      "fiber": 0.744
+    },
+    "portion": {
+      "label": "2 cups pasta + 1 chicken breast",
+      "grams": 605,
+      "usda": "2 cups Pasta with cream sauce, restaurant + 1 small breast Chicken breast, grilled without sauce, skin not eaten"
+    }
+  },
+  {
+    "id": "caesar-salad-plate",
+    "label": "Chicken Caesar salad, no dressing",
+    "kind": "part",
+    "fdcId": 2706818,
+    "usda": {
+      "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 63,
+      "protein": 8.52,
+      "carbs": 2.99,
+      "fat": 1.94,
+      "fiber": 1
+    },
+    "portion": {
+      "label": "1 salad",
+      "grams": 286,
+      "usda": "1 salad"
+    }
+  },
+  {
+    "id": "chicken-caesar-salad",
+    "label": "Chicken Caesar salad",
+    "kind": "main",
+    "places": [
+      "sit_down",
+      "deli"
+    ],
+    "parts": [
+      {
+        "id": "caesar-salad-plate",
+        "fdcId": 2706818,
+        "usda": {
+          "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 salad",
+          "grams": 286,
+          "usda": "1 salad"
+        },
+        "times": 1
+      },
+      {
+        "id": "caesar-dressing",
+        "fdcId": 169055,
+        "usda": {
+          "description": "Salad dressing, caesar dressing, regular",
+          "dataType": "SR Legacy"
+        },
+        "portion": {
+          "label": "1 tbsp",
+          "grams": 14.7,
+          "usda": "1 tbsp"
+        },
+        "times": 2
+      }
+    ],
+    "per100g": {
+      "calories": 107.65,
+      "protein": 7.928,
+      "carbs": 3.019,
+      "fat": 7.152,
+      "fiber": 0.953
+    },
+    "portion": {
+      "label": "1 salad",
+      "grams": 315.4,
+      "usda": "1 salad Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 2 × 1 tbsp Salad dressing, caesar dressing, regular"
+    }
+  },
+  {
+    "id": "caesar-salad-cup",
+    "label": "Chicken Caesar salad, no dressing (1 cup)",
+    "kind": "part",
+    "fdcId": 2706818,
+    "usda": {
+      "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 63,
+      "protein": 8.52,
+      "carbs": 2.99,
+      "fat": 1.94,
+      "fiber": 1
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 90,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "chicken-caesar-wrap",
+    "label": "Chicken Caesar wrap",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "parts": [
+      {
+        "id": "caesar-salad-cup",
+        "fdcId": 2706818,
+        "usda": {
+          "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 cup",
+          "grams": 90,
+          "usda": "1 cup"
+        },
+        "times": 2
+      },
+      {
+        "id": "flour-tortilla-large",
+        "fdcId": 2707824,
+        "usda": {
+          "description": "Tortilla, flour",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 large",
+          "grams": 71,
+          "usda": "1 large"
+        },
+        "times": 1
+      },
+      {
+        "id": "caesar-dressing",
+        "fdcId": 169055,
+        "usda": {
+          "description": "Salad dressing, caesar dressing, regular",
+          "dataType": "SR Legacy"
+        },
+        "portion": {
+          "label": "1 tbsp",
+          "grams": 14.7,
+          "usda": "1 tbsp"
+        },
+        "times": 2
+      }
+    ],
+    "per100g": {
+      "calories": 174.753,
+      "protein": 7.773,
+      "carbs": 14.774,
+      "fat": 9.334,
+      "fiber": 1.581
+    },
+    "portion": {
+      "label": "1 wrap",
+      "grams": 280.4,
+      "usda": "2 × 1 cup Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 1 large Tortilla, flour + 2 × 1 tbsp Salad dressing, caesar dressing, regular"
+    }
+  },
+  {
+    "id": "cobb-salad",
+    "label": "Cobb salad",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 2709832,
+    "usda": {
+      "description": "Cobb salad, no dressing",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 93,
+      "protein": 11.3,
+      "carbs": 2.65,
+      "fat": 4.33,
+      "fiber": 1.2
+    },
+    "portion": {
+      "label": "3 cups",
+      "grams": 315,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "fried-fish",
+    "label": "Fried fish fillet",
+    "kind": "main",
+    "places": [
+      "sit_down",
+      "fast_food"
+    ],
+    "fdcId": 169846,
+    "usda": {
+      "description": "Restaurant, family style, fish fillet, battered or breaded, fried",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 219,
+      "protein": 13.49,
+      "carbs": 16.89,
+      "fat": 10.79,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 serving",
+      "grams": 226,
+      "usda": "1 serving"
+    }
+  },
+  {
+    "id": "flour-tortilla-xl",
+    "label": "Flour tortilla (extra large)",
+    "kind": "part",
+    "fdcId": 2707824,
+    "usda": {
+      "description": "Tortilla, flour",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 306,
+      "protein": 8.2,
+      "carbs": 49.4,
+      "fat": 7.99,
+      "fiber": 3.5
+    },
+    "portion": {
+      "label": "1 extra large",
+      "grams": 104,
+      "usda": "1 extra large"
+    }
+  },
+  {
+    "id": "flour-tortilla-large",
+    "label": "Flour tortilla (large)",
+    "kind": "part",
+    "fdcId": 2707824,
+    "usda": {
+      "description": "Tortilla, flour",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 306,
+      "protein": 8.2,
+      "carbs": 49.4,
+      "fat": 7.99,
+      "fiber": 3.5
+    },
+    "portion": {
+      "label": "1 large",
+      "grams": 71,
+      "usda": "1 large"
+    }
+  },
+  {
+    "id": "grilled-chicken",
+    "label": "Grilled chicken breast",
+    "kind": "part",
+    "fdcId": 2705968,
+    "usda": {
+      "description": "Chicken breast, grilled without sauce, skin not eaten",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 176,
+      "protein": 29.6,
+      "carbs": 0,
+      "fat": 5.45,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 small breast",
+      "grams": 105,
+      "usda": "1 small breast"
+    }
+  },
+  {
+    "id": "fries",
+    "label": "French fries (medium)",
+    "kind": "side",
+    "fdcId": 170698,
+    "usda": {
+      "description": "Fast foods, potato, french fried in vegetable oil",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 312,
+      "protein": 3.43,
+      "carbs": 41.44,
+      "fat": 14.73,
+      "fiber": 3.8
+    },
+    "portion": {
+      "label": "1 serving medium",
+      "grams": 117,
+      "usda": "1 serving medium"
+    }
+  },
+  {
+    "id": "onion-rings",
+    "label": "Onion rings",
+    "kind": "side",
+    "fdcId": 170697,
+    "usda": {
+      "description": "Fast foods, onion rings, breaded and fried",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 411,
+      "protein": 3.86,
+      "carbs": 43.58,
+      "fat": 25.23,
+      "fiber": 2.7
+    },
+    "portion": {
+      "label": "1 package (18 onion rings)",
+      "grams": 117,
+      "usda": "1 package (18 onion rings)"
+    }
+  },
+  {
+    "id": "side-salad",
+    "label": "Side salad, no dressing",
+    "kind": "side",
+    "fdcId": 2709822,
+    "usda": {
+      "description": "Lettuce, salad with assorted vegetables including tomatoes and/or carrots, no dressing",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 24,
+      "protein": 1.07,
+      "carbs": 4.58,
+      "fat": 0.2,
+      "fiber": 1.5
+    },
+    "portion": {
+      "label": "1 side salad",
+      "grams": 87,
+      "usda": "1 McDonald's side salad"
+    }
+  },
+  {
+    "id": "coleslaw",
+    "label": "Coleslaw",
+    "kind": "side",
+    "fdcId": 170300,
+    "usda": {
+      "description": "Fast foods, coleslaw",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 153,
+      "protein": 0.95,
+      "carbs": 14.89,
+      "fat": 9.91,
+      "fiber": 1.9
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 191,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "rice",
+    "label": "White rice",
+    "kind": "side",
+    "fdcId": 168878,
+    "usda": {
+      "description": "Rice, white, long-grain, regular, enriched, cooked",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 130,
+      "protein": 2.69,
+      "carbs": 28.17,
+      "fat": 0.28,
+      "fiber": 0.4
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 158,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "chips-salsa",
+    "label": "Tortilla chips",
+    "kind": "side",
+    "fdcId": 167558,
+    "usda": {
+      "description": "Snacks, tortilla chips, plain, white corn, salted",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 472,
+      "protein": 7.1,
+      "carbs": 67.78,
+      "fat": 20.68,
+      "fiber": 5.4
+    },
+    "portion": {
+      "label": "1 oz",
+      "grams": 28.4,
+      "usda": "1 oz"
+    }
+  },
+  {
+    "id": "mashed-potatoes",
+    "label": "Mashed potatoes",
+    "kind": "side",
+    "fdcId": 170699,
+    "usda": {
+      "description": "Fast foods, potato, mashed",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 89,
+      "protein": 1.65,
+      "carbs": 14.65,
+      "fat": 2.82,
+      "fiber": 1.3
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 242,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "ketchup",
+    "label": "Ketchup",
+    "kind": "sauce",
+    "fdcId": 168556,
+    "usda": {
+      "description": "Catsup",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 101,
+      "protein": 1.04,
+      "carbs": 27.4,
+      "fat": 0.1,
+      "fiber": 0.3
+    },
+    "portion": {
+      "label": "1 packet",
+      "grams": 9,
+      "usda": "1 packet"
+    }
+  },
+  {
+    "id": "ranch",
+    "label": "Ranch dressing",
+    "kind": "sauce",
+    "fdcId": 173592,
+    "usda": {
+      "description": "Salad dressing, ranch dressing, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 430,
+      "protein": 1.32,
+      "carbs": 5.9,
+      "fat": 44.54,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tablespoon",
+      "grams": 15,
+      "usda": "1 tablespoon"
+    }
+  },
+  {
+    "id": "mayo",
+    "label": "Mayonnaise",
+    "kind": "sauce",
+    "fdcId": 171009,
+    "usda": {
+      "description": "Salad dressing, mayonnaise, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 680,
+      "protein": 0.96,
+      "carbs": 0.57,
+      "fat": 74.85,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 13.8,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "bbq",
+    "label": "BBQ sauce",
+    "kind": "sauce",
+    "fdcId": 174523,
+    "usda": {
+      "description": "Sauce, barbecue",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 172,
+      "protein": 0.82,
+      "carbs": 40.77,
+      "fat": 0.63,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 17,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "caesar-dressing",
+    "label": "Caesar dressing",
+    "kind": "sauce",
+    "fdcId": 169055,
+    "usda": {
+      "description": "Salad dressing, caesar dressing, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 542,
+      "protein": 2.17,
+      "carbs": 3.3,
+      "fat": 57.85,
+      "fiber": 0.5
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 14.7,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "italian-dressing",
+    "label": "Italian dressing",
+    "kind": "sauce",
+    "fdcId": 171019,
+    "usda": {
+      "description": "Salad dressing, italian dressing, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 240,
+      "protein": 0.41,
+      "carbs": 12.12,
+      "fat": 21.12,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 14.7,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "blue-cheese-dressing",
+    "label": "Blue cheese dressing",
+    "kind": "sauce",
+    "fdcId": 173562,
+    "usda": {
+      "description": "Salad dressing, blue or roquefort cheese dressing, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 484,
+      "protein": 1.37,
+      "carbs": 4.77,
+      "fat": 51.1,
+      "fiber": 0.4
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 15,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "thousand-island",
+    "label": "Thousand Island dressing",
+    "kind": "sauce",
+    "fdcId": 171402,
+    "usda": {
+      "description": "Salad dressing, thousand island, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 379,
+      "protein": 1.09,
+      "carbs": 14.64,
+      "fat": 35.06,
+      "fiber": 0.8
+    },
+    "portion": {
+      "label": "2 tbsp",
+      "grams": 30,
+      "usda": "1 serving (2 tbsp)"
+    }
+  },
+  {
+    "id": "vinaigrette",
+    "label": "Vinaigrette (oil and vinegar)",
+    "kind": "sauce",
+    "fdcId": 171417,
+    "usda": {
+      "description": "Salad dressing, home recipe, vinegar and oil",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 449,
+      "protein": 0,
+      "carbs": 2.5,
+      "fat": 50.1,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tablespoon",
+      "grams": 16,
+      "usda": "1 tablespoon"
+    }
+  },
+  {
+    "id": "honey-mustard",
+    "label": "Honey mustard",
+    "kind": "sauce",
+    "fdcId": 171043,
+    "usda": {
+      "description": "Salad dressing, honey mustard, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 464,
+      "protein": 0.87,
+      "carbs": 23.33,
+      "fat": 40.83,
+      "fiber": 0.4
+    },
+    "portion": {
+      "label": "2 tbsp",
+      "grams": 30,
+      "usda": "2 tbsp"
+    }
+  },
+  {
+    "id": "sour-cream",
+    "label": "Sour cream",
+    "kind": "sauce",
+    "fdcId": 171257,
+    "usda": {
+      "description": "Cream, sour, cultured",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 198,
+      "protein": 2.44,
+      "carbs": 4.63,
+      "fat": 19.35,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 12,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "guacamole",
+    "label": "Guacamole",
+    "kind": "sauce",
+    "fdcId": 2709307,
+    "usda": {
+      "description": "Guacamole, NFS",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 155,
+      "protein": 1.95,
+      "carbs": 8.45,
+      "fat": 14.2,
+      "fiber": 6.5
+    },
+    "portion": {
+      "label": "1 tablespoon",
+      "grams": 15,
+      "usda": "1 tablespoon"
+    }
+  },
+  {
+    "id": "queso",
+    "label": "Queso (cheese dip)",
+    "kind": "sauce",
+    "fdcId": 174068,
+    "usda": {
+      "description": "Dip, salsa con queso, cheese and salsa- medium",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 143,
+      "protein": 3.14,
+      "carbs": 11.14,
+      "fat": 9.51,
+      "fiber": 0.7
+    },
+    "portion": {
+      "label": "2 tbsp",
+      "grams": 30,
+      "usda": "2 tbsp"
+    }
+  },
+  {
+    "id": "salsa",
+    "label": "Salsa",
+    "kind": "sauce",
+    "fdcId": 174524,
+    "usda": {
+      "description": "Sauce, salsa, ready-to-serve",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 29,
+      "protein": 1.52,
+      "carbs": 6.64,
+      "fat": 0.17,
+      "fiber": 1.9
+    },
+    "portion": {
+      "label": "2 tbsp",
+      "grams": 36,
+      "usda": "2 tbsp"
+    }
+  },
+  {
+    "id": "extra-cheese",
+    "label": "Extra cheese (1 slice)",
+    "kind": "sauce",
+    "fdcId": 170899,
+    "usda": {
+      "description": "Cheese, cheddar, sharp, sliced",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 410,
+      "protein": 24.25,
+      "carbs": 2.13,
+      "fat": 33.82,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 slice (1 oz)",
+      "grams": 28,
+      "usda": "1 slice (1 oz)"
+    }
+  }
+]

@@ -75,7 +75,7 @@ A meal's target is reached by scaling ingredients by role, within limits, then r
 - **S7. Serving weight** is the plated weight. For bone-in recipes (e.g., drumsticks) it includes the bones; nutrition counts only the edible part. Weight is estimated from yield factors, and "Weigh your batch" replaces the estimate for every day of that batch. *Live (bones for bone-in recipes: Proposed)*
 - **S8. Separately cooked parts** get their own amounts, never one combined weight. *Live*
 - **S9. Free additions:** extra vegetables, fruit, herbs, spices and low-calorie sauces the user adds, up to about 100 kcal per meal, don't trigger re-sizing or a fit note; they're still counted in totals. Oils, butter, creamy dressings and sugary sauces aren't free. *Proposed*
-- **S10. Batches are cooked once.** Cooking a batch fills its leftover days on the plan; those days show "Leftovers, no cooking," add nothing to groceries and never ask to cook again. *Live in part (placing leftovers on future days: Proposed)*
+- **S10. Batches are cooked once.** Cooking a batch fills its leftover days on the plan; those days show "Leftovers, no cooking," add nothing to groceries and never ask to cook again. Leftovers take the same meal on the days right after cooking, up to 4 days after (a 3-serving Monday lunch also covers Tuesday and Wednesday lunch), and the user can move them. If the cook day is skipped, the meals the leftovers replaced go back on the plan and the grocery list, with an undo. When the user picks later days themselves (manual meal prep), those portions are allowed and show "Freeze this portion; thaw it in the fridge the night before." Batch suggestions stop at 5 portions per person eating the meal (the cook day plus 4 days); more people eating it raise the limit. *Live in part (placing leftovers on future days: Proposed)*
 
 ## Your version of a recipe
 
@@ -93,7 +93,7 @@ A meal fits when it lands close to its target; when scaling can't get it there, 
 - **F3. Sides are optional:** generation prefers fitting recipes. Because a side adds groceries and prep time, it's added automatically only if the user allows it, through a setting in Settings (also asked in the questionnaire); otherwise it's offered. *Live (setting: Proposed)*
 - **F4. Keep is final** for that meal: the notice stops, and the meal is never re-sized automatically. *Live*
 - **F5. Snack sizing:** a packaged snack can use up to 2 units. If that's still under 75% of the target, pair it with a whole-food side (e.g., 2 string cheese + an apple). Generation prefers protein-first snacks, a preference the user can turn off; snacks have no protein minimum. *Live (protein-first preference: Proposed)*
-- **F6. Bought meals** show a target and guided picks instead of a recipe. A quick estimate (a few taps: type of place, main item, size, sides and sauces) adds estimated calories and macros to today's tracking. Restaurant meals include an added-fat allowance, starting at about 1 tbsp of oil (about 120 kcal), and the app explains why. *Live (quick estimate: Proposed)*
+- **F6. Bought meals** show a target and guided picks instead of a recipe. A quick estimate (a few taps: type of place, main item, size, sides and sauces) adds estimated calories and macros to today's tracking. Restaurant meals include an added-fat allowance, starting at about 1 tbsp of oil (about 120 kcal), and the app explains why. The added oil applies only to cooked items estimated from generic, home-style entries; entries already listed as restaurant or fast-food food include it. Salads, wraps and sushi get their dressing or sauce instead of oil. *Live (quick estimate: Proposed)*
 
 ## Personalization
 
@@ -119,7 +119,7 @@ Logging stays one tap by default; scanning only identifies, and databases or lab
 - **L6. Shared dishes** (pizza, cake, casserole) ask how many slices or servings, starting at 2, instead of logging the whole item. *Live*
 - **L7. Labels:** read the per-serving column. With more than one label in the photo, ask for a photo of one. Warn when calories differ from 4/4/9 math by more than 20% and more than 20 kcal. *Live*
 - **L8. Scan limits and privacy:** 30 scans per device and 300 in total per day. Photos aren't kept unless the user allows it. With permission, scanned photos and personalization choices may be used to improve DailyPlate, and the app says so plainly when asking. *Live (use to improve the tool: Proposed, optional, with accounts and the user's consent)*
-- **L9. Add a meal:** Today has "Add meal" for a meal the user cooks on their own. They log it by ingredients or a quick estimate, and the app offers to save it as a recipe. *Proposed*
+- **L9. Add a meal:** Today has "Add meal" for a meal the user cooks on their own. They log it by ingredients or a quick estimate, and the app offers to save it as a recipe. A quick estimate asks whether the meal was cooked with oil or butter (none, 1 tsp or 1 tbsp). *Proposed*
 
 ## Grocery list
 
@@ -127,7 +127,7 @@ The list covers only what still needs buying for the days selected.
 
 - **G1. Selected days only,** and never past days. *Live*
 - **G2. Today** includes only meals with nothing logged yet; eaten, skipped or "ate something else" all mean nothing to buy. *Live*
-- **G3. A meal-prep batch** is bought once, for its cook day, and not at all once it's cooked; a skipped cook day doesn't count as cooked. *Live*
+- **G3. A meal-prep batch** is bought once, for its cook day, and not at all once it's cooked; a skipped cook day doesn't count as cooked, and the meals its leftovers replaced come back (S10). *Live*
 - **G4. Bought meals** add nothing to the list. *Live*
 - **G5. Amounts** match the scaled batch amounts, sides included, shown in common package sizes (e.g., 1 lb ground turkey, a dozen eggs) next to the exact amount needed. Package sizes vary by store and region, so this will be refined later. A recipe with variations uses its default variation until the user picks one. *Live (package sizes: Proposed)*
 - **G6. Pantry items** stay visible, shown pre-checked, never hidden. *Live*
@@ -145,10 +145,11 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-004 | Nov 23 | 60 kg woman losing weight, about 1,558 kcal, one snack (about 156 kcal) | 11 of 23 snacks missed, since 10% is only 16 kcal | A snack fits within 100 kcal (F1) | F1 | Live |
 | S-005 | Nov 23 | Frittata as a 600–800 kcal breakfast or lunch | Couldn't scale past 1.75×, so it fell short | Offer a whole-food side (e.g., berries + oats) | F2, F3 | Live |
 | S-006 | Nov 23 | Seared chicken thighs at a small calorie target | Over target even at 0.5× (fatty cut) | Leave it to Swap or Keep; generation picks other meals | F2, F3 | Live |
+| S-007 | Dec 15 | Lunch prep, 3 servings, cooked Monday | Weekly prep spread the portions across the week (e.g., Mon, Thu, Sun) | Monday lunch, then Tuesday and Wednesday lunch; the user can move them | S10 | Proposed |
+| S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Proposed |
 
 ## Open questions
 
-- [ ] **Assumed meals vs. real logs (D11).** Assumed meals don't count as logged for follow-ups (T6) or next best step (Q6); otherwise a user who never logs would always look on target. Confirm.
 
 Decided Nov 28: meal ceiling is 60% of the daily target, remembered per meal setup, with a recheck if the meal rises more than 10 percentage points; calorie floor of 1,200 kcal (women) or 1,500 (men); a one-day skip offers to move calories rather than moving them; P5 narrowed to settings and preferences; fit margin 100 kcal for now; using data to improve the tool is built with accounts; no snack protein minimum, with protein-first snacks preferred; a Large meal's extra comes from the other main meals first; free additions capped at about 100 kcal per meal.
 

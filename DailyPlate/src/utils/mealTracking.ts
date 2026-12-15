@@ -169,7 +169,7 @@ export function foodLogManual(
 
 function entryHasFoodLog(entry: MealTrackingEntry): boolean {
   return (
-    (entry.source === "recipe" || entry.source === "manual" || entry.source === "scan") &&
+    (entry.source === "recipe" || entry.source === "manual" || entry.source === "scan" || entry.source === "estimate") &&
     typeof entry.portionMultiplier === "number" &&
     typeof entry.calories === "number"
   );

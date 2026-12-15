@@ -34,6 +34,10 @@ describe("store ↔ units", () => {
       savedSnacks: [{ id: "s1", name: "Bar", calories: 200, protein: 20 }],
       favoriteIds: ["omelette"],
       groceryOwnedKeys: ["rice"],
+      // Item 50: D11 unmarked meals, S10 declined offers, G7 pantry amounts.
+      unassumedMeals: { [TODAY]: ["lunch"] },
+      leftoverOfferDeclined: [`${TODAY}:dinner`],
+      pantryAmounts: { "cooked rice": { quantity: 500, unit: "g" } },
     });
     const back = fromUnits(toUnits(s), defaults() as never, TODAY, s);
     for (const f of SYNCED_FIELDS) expect(back[f], f).toEqual((s as Record<string, unknown>)[f]);

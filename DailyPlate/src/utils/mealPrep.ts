@@ -63,11 +63,18 @@ export function mealPrepIngredientMultiplier(
   return portionsCooked * mealScale * householdMultiplier;
 }
 
+/** S10: days after cooking that leftovers keep in the fridge. */
+export const FRIDGE_DAYS = 4;
+
+/**
+ * Suggested days for a batch: consecutive open days from the cook day, within FRIDGE_DAYS after
+ * cooking by default (S10). The user can still pick later days; those portions get the freeze note.
+ */
 export function suggestMealPrepDateKeys(
   startDate: Date,
   count: number,
   lockedDays: string[],
-  maxDays = 14,
+  maxDays = 1 + FRIDGE_DAYS,
 ): string[] {
   const keys: string[] = [];
   let cursor = new Date(startDate);
@@ -79,6 +86,59 @@ export function suggestMealPrepDateKeys(
     guard++;
   }
   return keys;
+}
+
+/** S10: the most portions a batch suggests: the cook day plus FRIDGE_DAYS, for each person eating. */
+export function maxSuggestedPortions(people: number): number {
+  return (1 + FRIDGE_DAYS) * Math.max(1, Math.round(people));
+}
+
+/**
+ * S10: a portion count in steps of the household size, so every count fills whole days
+ * (2 people: 2, 4, 6…). One person: at least 2.
+ */
+export function snapPortions(portions: number, people: number): number {
+  const step = Math.max(1, Math.round(people));
+  const n = Number.isFinite(portions) ? portions : 0;
+  return Math.min(99 - (99 % step), Math.max(step === 1 ? 2 : step, Math.round(n / step) * step));
+}
+
+/** Preset counts: multiples of the household size up to the suggested limit, plus the limit. */
+export function portionPresets(people: number): number[] {
+  const step = Math.max(1, Math.round(people));
+  const max = maxSuggestedPortions(step);
+  return [...new Set([...MEAL_PREP_PORTION_PRESETS.filter((n) => n % step === 0 && n <= max), max])].sort((a, b) => a - b);
+}
+
+export type MealPrepPlacement = {
+  /** Days the portions need: one portion per person each day. */
+  daysNeeded: number;
+  /** Days that get the batch: the picked days, up to daysNeeded. */
+  placedDays: number;
+  /** Portions on those days (people × days, never more than the count). */
+  placedPortions: number;
+  unplaced: number;
+  /** "2 portions not placed yet. Pick days for them or lower the count." */
+  unplacedText: string | null;
+};
+
+/**
+ * S10: portions are counted for everyone eating the meal, so 10 portions for 2 people fill 5 days.
+ * Only the days placed are cooked and bought for.
+ */
+export function mealPrepPlacement(portions: number, people: number, pickedDays: number): MealPrepPlacement {
+  const p = Math.max(1, Math.round(people));
+  const daysNeeded = Math.ceil(Math.max(0, portions) / p);
+  const placedDays = Math.min(pickedDays, daysNeeded);
+  const placedPortions = Math.min(portions, placedDays * p);
+  const unplaced = Math.max(0, portions - placedPortions);
+  return {
+    daysNeeded,
+    placedDays,
+    placedPortions,
+    unplaced,
+    unplacedText: unplaced > 0 ? `${unplaced} ${unplaced === 1 ? "portion" : "portions"} not placed yet. Pick days for them or lower the count.` : null,
+  };
 }
 
 /** Extra day rows in the picker beyond portion count. */

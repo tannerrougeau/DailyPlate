@@ -18,6 +18,7 @@ import { mealsForDateKey } from "@/utils/mealTracking";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useIsWide } from "@/hooks/useIsWide";
+import { weeklyPrepCapNote } from "@/utils/weeklyMealPrep";
 
 function formatDayHeading(key: string): string {
   return fromDateKey(key).toLocaleDateString("en-US", {
@@ -134,6 +135,9 @@ export function PlanScreen() {
           <p className="mt-1 text-sm font-medium text-slate-600">
             {formatHouseholdPlanningLine(userProfile)}
           </p>
+        )}
+        {weeklyPrepCapNote(userProfile) && (
+          <p className="mt-1 text-xs text-slate-500">{weeklyPrepCapNote(userProfile)}</p>
         )}
       </header>
 

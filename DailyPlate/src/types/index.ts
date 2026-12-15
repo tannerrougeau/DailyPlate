@@ -137,6 +137,11 @@ export interface MealPrepInfo {
   source?: MealPrepSource;
   /** First day the batch was cooked (for leftover labeling). */
   cookDateKey?: string;
+  /**
+   * S10 / G3: on a leftover day, the regular meal the batch took the place of. If the cook day is
+   * skipped, it goes back on the plan (and the grocery list).
+   */
+  replacedMeal?: PlannedMeal;
 }
 
 export type BeverageId =
@@ -219,7 +224,8 @@ export type MealTrackingStatus = "all" | "half" | "extra" | "skipped" | "custom"
  * portionMultiplier: 0 skipped, 0.5 half, 1 eaten, 1.5 extra. Manual and scan use 1.
  * calories/protein/carbs/fat/fiber: logged amounts, already multiplied.
  */
-export type FoodLogSource = "recipe" | "manual" | "scan";
+/** "estimate": F6/L9 quick estimate. */
+export type FoodLogSource = "recipe" | "manual" | "scan" | "estimate";
 
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
@@ -246,6 +252,9 @@ export interface MealTrackingEntry {
   rebalance?: boolean;
 }
 
+/** G7: an amount of an ingredient at home. */
+export type PantryAmount = { quantity: number; unit: string };
+
 /** Per-day meal logs keyed by slot. */
 export type DayMealTracking = Partial<Record<MealSlotId, MealTrackingEntry>>;
 
@@ -255,4 +264,12 @@ export interface GroceryItem {
   quantity: number;
   unit: string;
   category: IngredientCategory;
+  /** G7: amount needed before the pantry amount was subtracted (set only when some is at home). */
+  needed?: number;
+  /** G7: the pantry amount, in this item's unit, that was subtracted. */
+  have?: number;
+  /** G7: a pantry amount is set but its unit can't be compared with this item's unit. */
+  pantryUnitMismatch?: boolean;
+  /** G7: with a unit mismatch, the pantry amount as entered (shown next to the full amount). */
+  pantryHave?: { quantity: number; unit: string };
 }

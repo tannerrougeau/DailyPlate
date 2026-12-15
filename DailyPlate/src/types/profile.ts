@@ -150,6 +150,10 @@ export interface UserProfile {
   customCaloriesBelowFloorOk?: boolean;
   /** F3: add sides to generated main meals automatically. Off (missing) = sides are offered. */
   autoAddSides?: boolean;
+  /** D11: assume unmarked breakfast and lunch were eaten as planned after a set time. Missing = on. */
+  assumeMeals?: boolean;
+  /** D11: local times ("HH:MM") after which breakfast and lunch are assumed eaten. */
+  assumeTimes?: { breakfast?: string; lunch?: string } | null;
   /** D2: the user's own share of the day per meal, in whole percents adding to 100. Counts as kept for D9. */
   customShares?: Partial<Record<import("@/types").MealSlotId, number>> | null;
   /** ISO timestamp of most recent check-in submission. */

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { AddMealSheet } from "@/components/AddMealSheet";
+import { extraPortionsText, isLeftoverMeal, leftoverOffer } from "@/utils/leftovers";
+import { isBoughtMeal } from "@/utils/boughtMeals";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { withAssumed } from "@/utils/assumedMeals";
 import { Plus, X } from "lucide-react";
 import { AddSnackSheet } from "@/components/AddSnackSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
-import type { MealSlotId, MealTrackingEntry, Recipe } from "@/types";
+import type { MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import { CHECK_IN_OPTIONAL_NOTE, FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
 import { CheckInSheet } from "@/components/CheckInSheet";
 import { PersonalizeTopicSheet } from "@/components/PersonalizeTopicSheet";
@@ -40,6 +45,7 @@ import {
   countsFromOverride,
   formatHouseholdChip,
   resolveHouseholdCounts,
+  householdMultiplierFor,
 } from "@/utils/household";
 import { mealsForDateKey, sumTrackedMacros, trackingLabel } from "@/utils/mealTracking";
 import { remainingToday } from "@/utils/snackItems";
@@ -64,7 +70,9 @@ type UndoState = {
 /** D7 / D10: an open offer to re-balance today around a logged snack or a skipped meal. */
 type Offer =
   | { kind: "snack"; loggedAt: string; text: string }
-  | { kind: "slot"; slot: MealSlotId; text: string };
+  | { kind: "slot"; slot: MealSlotId; text: string }
+  /** S10 (b): "Made the whole recipe?" */
+  | { kind: "leftovers"; slot: MealSlotId; portionsCooked: number; text: string };
 
 const REGENERATE_CONFIRM =
   "Regenerate today's meals? This changes today's plan and your grocery list. Meals you kept or marked eaten stay the same.";
@@ -78,6 +86,7 @@ export function TodayScreen() {
     null,
   );
   const [snackOpen, setSnackOpen] = useState(false);
+  const [addMealOpen, setAddMealOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState<PersonalizeTopic | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const display = useDisplayPrefs();
@@ -90,6 +99,11 @@ export function TodayScreen() {
   const [expandedSlot, setExpandedSlot] = useState<MealSlotId | "init" | null>("init");
   const [undo, setUndo] = useState<UndoState | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
+  const placeBatchLeftovers = useAppStore((s) => s.placeBatchLeftovers);
+  const restoreSkippedBatch = useAppStore((s) => s.restoreSkippedBatch);
+  const acceptLeftoverOffer = useAppStore((s) => s.acceptLeftoverOffer);
+  const declineLeftoverOffer = useAppStore((s) => s.declineLeftoverOffer);
+  const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
   const undoTimer = useRef<number | null>(null);
 
   const targets = useAppStore((s) => s.targets);
@@ -149,7 +163,19 @@ export function TodayScreen() {
     plannedMeals,
     todayDateKey,
   );
-  const dayTracking = mealTracking[todayDateKey];
+  const rawDayTracking = mealTracking[todayDateKey];
+  // D11: breakfast and lunch not marked by their time count as eaten as planned (shown "Assumed").
+  const now = useMinuteClock();
+  const unassumedMeals = useAppStore((s) => s.unassumedMeals);
+  const dayTracking = withAssumed({
+    dateKey: todayDateKey,
+    todayKey: todayDateKey,
+    meals: mealsForViewDate,
+    tracking: rawDayTracking,
+    now,
+    settings: userProfile,
+    unassumed: unassumedMeals[todayDateKey],
+  });
   const todaySnacks = snackLogs[todayDateKey] ?? [];
   const { eaten, loggedCount } = sumTrackedMacros(
     mealsForViewDate,
@@ -248,7 +274,7 @@ export function TodayScreen() {
   }
 
   function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
-    const previous = dayTracking?.[slot] ?? null;
+    const previous = rawDayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
     if (entry === null) {
       setUndo(null);
@@ -269,17 +295,76 @@ export function TodayScreen() {
     } else {
       clearSlotOffer(slot);
     }
+    let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry);
+    let plansBefore: Record<string, PlannedMeal[]> | null = null;
+    if (entry.status === "skipped" && meal?.mealPrep && !isLeftoverMeal(meal)) {
+      // G3: a skipped cook day isn't cooked; the leftover days get their regular meals back.
+      const r = restoreSkippedBatch(todayDateKey, slot);
+      if (r) {
+        plansBefore = r.before;
+        message += `. Regular meals back on ${r.restored.map(dayName).join(", ")}`;
+      }
+    }
+    if (entry.status !== "skipped" && meal) {
+      if (meal.mealPrep) {
+        // S10 (a): the batch is cooked; its leftovers go on the next open days.
+        const placed = placeBatchLeftovers(todayDateKey, slot);
+        if (placed && placed.placed.length > 0) {
+          plansBefore = placed.before;
+          message += `. Leftovers on ${placed.placed.map(dayName).join(", ")}`;
+        }
+        const extra = placed ? extraPortionsText(placed.extra) : null;
+        if (extra) message += `. ${extra}`;
+      } else if ((entry.source ?? "recipe") === "recipe" && (entry.recipeId ?? meal.recipe.id) === meal.recipe.id) {
+        // S10 (b): cooked the whole recipe? Asked once; nothing changes without a Yes.
+        const s = useAppStore.getState();
+        const o = leftoverOffer({
+          view: {
+            dailyPlans: s.dailyPlans,
+            mealTracking: s.mealTracking,
+            lockedDays: s.lockedDays,
+            lockedMeals: s.lockedMeals,
+            isBought: (d, sl) => isBoughtMeal(s.userProfile, s.slotSourceOverrides, d, sl),
+          },
+          dateKey: todayDateKey,
+          meal,
+          householdMult: householdMultiplierFor(userProfile, todayCountsOverride),
+          declined: s.leftoverOfferDeclined,
+        });
+        if (o) setOffer({ kind: "leftovers", slot, portionsCooked: o.portionsCooked, text: o.text });
+      }
+    }
     showUndo({
-      message: fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry),
+      message,
       undo: () => {
         setMealTracking(todayDateKey, slot, previous);
+        if (plansBefore) restoreDailyPlans(plansBefore);
         clearSlotOffer(slot);
+        setOffer((o) => (o?.kind === "leftovers" && o.slot === slot ? null : o));
       },
     });
   }
 
+  /** "Tue" style short day name for a date key. */
+  function dayName(dateKey: string): string {
+    return fromDateKey(dateKey).toLocaleDateString(undefined, { weekday: "short" });
+  }
+
   function acceptOffer(o: Offer) {
     setOffer(null);
+    if (o.kind === "leftovers") {
+      const r = acceptLeftoverOffer(todayDateKey, o.slot, o.portionsCooked);
+      if (!r) return;
+      const extra = extraPortionsText(r.extra);
+      showUndo(
+        {
+          message: `Leftovers on ${r.placed.map(dayName).join(", ") || "no open days"}${extra ? `. ${extra}` : ""}`,
+          undo: () => restoreDailyPlans(r.before),
+        },
+        10000,
+      );
+      return;
+    }
     if (o.kind === "slot") {
       setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, true);
       showUndo({
@@ -464,21 +549,35 @@ export function TodayScreen() {
         {offer && (
           <RebalanceOffer
             text={offer.text}
-            yesLabel={offer.kind === "slot" ? "Move them" : "Re-balance"}
+            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Yes, place them" : "Re-balance"}
             onYes={() => acceptOffer(offer)}
-            onNo={() => setOffer(null)}
+            onNo={() => {
+              if (offer.kind === "leftovers") declineLeftoverOffer(todayDateKey, offer.slot);
+              setOffer(null);
+            }}
           />
         )}
 
         {/* Under the meals so both are visible on a phone without scrolling past the day. */}
-        <button
-          type="button"
-          onClick={() => setSnackOpen(true)}
-          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
-        >
-          <Plus className="h-4 w-4" aria-hidden />
-          Add snack
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setSnackOpen(true)}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add snack
+          </button>
+          {/* L9: a meal cooked on your own. */}
+          <button
+            type="button"
+            onClick={() => setAddMealOpen(true)}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add meal
+          </button>
+        </div>
         {!confirmRegenerate && (
           <div className="flex justify-center">
             <button
@@ -567,6 +666,15 @@ export function TodayScreen() {
           variationId={mealPrep.variationId}
           defaultStartDateKey={todayDateKey}
           onClose={() => setMealPrep(null)}
+        />
+      )}
+      {addMealOpen && (
+        <AddMealSheet
+          dateKey={todayDateKey}
+          openSlots={sortedMeals.filter((m) => !rawDayTracking?.[m.slot]).map((m) => m.slot)}
+          onLogSlot={(slot, entry) => handleLog(slot, entry, false)}
+          onLogExtra={handleSnackLogged}
+          onClose={() => setAddMealOpen(false)}
         />
       )}
       {snackOpen && (

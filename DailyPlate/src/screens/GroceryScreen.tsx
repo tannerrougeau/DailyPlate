@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { withAssumed } from "@/utils/assumedMeals";
 import {
   Check,
   ChevronDown,
@@ -11,7 +13,8 @@ import { ClearDatesButton } from "@/components/ClearDatesButton";
 import { cookedMeals } from "@/utils/boughtMeals";
 import { batchPrepFor } from "@/utils/batchPrep";
 import { useAppStore } from "@/store/useAppStore";
-import { batchAlreadyCooked, formatQty, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, simplifyGroceryList } from "@/utils/grocery";
+import { applyPantryAmounts, batchAlreadyCooked, formatQty, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, pantryKey, simplifyGroceryList } from "@/utils/grocery";
+import { PantryAmountSheet } from "@/components/PantryAmountSheet";
 import {
   fromDateKey,
   isDateKeyOnOrAfter,
@@ -60,10 +63,15 @@ export function GroceryScreen() {
   const plannedMeals = useAppStore((s) => s.plannedMeals);
   const todayDateKey = useAppStore((s) => s.todayDateKey);
   const mealTracking = useAppStore((s) => s.mealTracking);
+  const unassumedMeals = useAppStore((s) => s.unassumedMeals);
+  const now = useMinuteClock();
   const userProfile = useAppStore((s) => s.userProfile);
   const slotSourceOverrides = useAppStore((s) => s.slotSourceOverrides);
   const purchasedKeys = useAppStore((s) => s.groceryCheckedKeys);
-  const ownedKeys = useAppStore((s) => s.groceryOwnedKeys);
+  const savedOwnedKeys = useAppStore((s) => s.groceryOwnedKeys);
+  const pantryAmounts = useAppStore((s) => s.pantryAmounts);
+  const setPantryAmount = useAppStore((s) => s.setPantryAmount);
+  const [amountFor, setAmountFor] = useState<GroceryItem | null>(null);
   const todayHouseholdOverride = useAppStore((s) => s.todayHouseholdOverride);
   const groceryNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.grocery);
   const dismissUsageNote = useAppStore((s) => s.dismissUsageNote);
@@ -122,8 +130,19 @@ export function GroceryScreen() {
     const lists = groceryDateKeys.map((key) => {
       // Bought meals (usual setting or "Buy today") add nothing to the list.
       // No past days; today only counts meals not yet marked eaten.
+      const dayMeals = mealsForDateKey(key, dailyPlans, plannedMeals, todayDateKey);
+      // D11: a meal assumed eaten today needs nothing bought.
+      const dayTracking = withAssumed({
+        dateKey: key,
+        todayKey: todayDateKey,
+        meals: dayMeals,
+        tracking: mealTracking[key],
+        now,
+        settings: userProfile,
+        unassumed: unassumedMeals[key],
+      });
       const meals = cookedMeals(
-        groceryMealsForDay(key, todayDateKey, mealsForDateKey(key, dailyPlans, plannedMeals, todayDateKey), mealTracking[key]),
+        groceryMealsForDay(key, todayDateKey, dayMeals, dayTracking),
         userProfile,
         slotSourceOverrides,
         key,
@@ -154,8 +173,10 @@ export function GroceryScreen() {
         countedBatches,
       );
     });
-    return simplifyGroceryList(mergeGroceryLists(lists));
+    // G7: subtract what's at home; only the shortfall is bought.
+    return applyPantryAmounts(simplifyGroceryList(mergeGroceryLists(lists)), pantryAmounts);
   }, [
+    pantryAmounts,
     todayHouseholdOverride,
     slotSourceOverrides,
     userProfile,
@@ -164,13 +185,29 @@ export function GroceryScreen() {
     todayDateKey,
     groceryDateKeys,
     mealTracking,
+    unassumedMeals,
+    now,
     profileMult,
     todayMult,
     userProfile?.prioritizeMinProtein,
   ]);
 
   const purchasedSet = useMemo(() => new Set(purchasedKeys), [purchasedKeys]);
+  // G7: a row fully covered by a pantry amount counts as in the pantry (shown pre-checked, G6).
+  const coveredKeys = useMemo(
+    () => items.filter((i) => i.have != null && i.quantity <= 0).map((i) => i.key),
+    [items],
+  );
+  const ownedKeys = useMemo(
+    () => [...new Set([...savedOwnedKeys, ...coveredKeys])],
+    [savedOwnedKeys, coveredKeys],
+  );
   const ownedSet = useMemo(() => new Set(ownedKeys), [ownedKeys]);
+  function removeFromPantry(key: string) {
+    const item = items.find((i) => i.key === key);
+    if (item && coveredKeys.includes(key)) setPantryAmount(item.name, null);
+    if (savedOwnedKeys.includes(key)) toggleOwned(key);
+  }
   const pantryCheckedSet = useMemo(() => new Set(pantryCheckedKeys), [pantryCheckedKeys]);
 
   const pantryItems = useMemo(
@@ -353,7 +390,7 @@ export function GroceryScreen() {
                             togglePurchased(item.key);
                           }
                         }}
-                        onMoveToPantry={() => toggleOwned(item.key)}
+                        onMoveToPantry={() => (ownedSet.has(item.key) ? removeFromPantry(item.key) : setAmountFor(item))}
                       />
                     </li>
                   ))}
@@ -393,7 +430,7 @@ export function GroceryScreen() {
                       item={item}
                       checked={pantryCheckedSet.has(item.key)}
                       onToggleChecked={() => togglePantryChecked(item.key)}
-                      onRestore={() => toggleOwned(item.key)}
+                      onRestore={() => removeFromPantry(item.key)}
                     />
                   </li>
                 ))}
@@ -412,20 +449,35 @@ export function GroceryScreen() {
             ownedKeys={ownedKeys}
             checkedKeys={pantryCheckedKeys}
             onToggleChecked={togglePantryChecked}
-            onRemoveFromPantry={toggleOwned}
+            onRemoveFromPantry={removeFromPantry}
             onClose={() => undefined}
           />
         </aside>
       )}
       </div>
 
+      {amountFor && (
+        <PantryAmountSheet
+          item={amountFor}
+          current={pantryAmounts[pantryKey(amountFor.name)] ?? null}
+          onAllOfIt={() => {
+            toggleOwned(amountFor.key);
+            setAmountFor(null);
+          }}
+          onSave={(amount) => {
+            setPantryAmount(amountFor.name, amount);
+            setAmountFor(null);
+          }}
+          onClose={() => setAmountFor(null)}
+        />
+      )}
       {pantrySheetOpen && !isWide && (
         <PantrySheet
           items={items}
           ownedKeys={ownedKeys}
           checkedKeys={pantryCheckedKeys}
           onToggleChecked={togglePantryChecked}
-          onRemoveFromPantry={toggleOwned}
+          onRemoveFromPantry={removeFromPantry}
           onClose={() => setPantrySheetOpen(false)}
         />
       )}
@@ -627,8 +679,8 @@ function PantryItemRow({
       <span
         className={`min-w-0 flex-1 text-sm ${checked ? "text-slate-500" : "text-slate-700"}`}
       >
-        {item.quantity > 0 && (
-          <span className="font-medium tabular-nums">{formatQty(item.quantity)} </span>
+        {(item.needed ?? item.quantity) > 0 && (
+          <span className="font-medium tabular-nums">{formatQty(item.needed ?? item.quantity)} </span>
         )}
         {item.unit} {item.name}
       </span>

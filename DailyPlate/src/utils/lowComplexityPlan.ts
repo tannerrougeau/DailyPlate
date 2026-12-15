@@ -14,6 +14,7 @@ import {
   recipeFitsSlot,
 } from "@/utils/planningPrefs";
 import { createPlannedMeal, resolveRecipeMacros } from "@/utils/recipeDisplay";
+import { withReplacedMeal } from "@/utils/leftovers";
 
 const MAIN_SLOTS: MealSlotId[] = ["lunch", "dinner"];
 
@@ -67,7 +68,10 @@ function setMealAtSlot(
   );
   const scale =
     existingScale ?? scaleForSlotBudget(recipe, otherCals, calorieTarget);
-  const meal = createPlannedMeal(slot, recipe, { scale, mealPrep });
+  // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.
+  const previous = existing.find((m) => m.slot === slot);
+  const created = createPlannedMeal(slot, recipe, { scale, mealPrep });
+  const meal = mealPrep.portionIndex > 1 ? withReplacedMeal(created, previous) : created;
   const slotOrder = slotsForMealsPerDay(profile);
   return {
     ...dailyPlans,
