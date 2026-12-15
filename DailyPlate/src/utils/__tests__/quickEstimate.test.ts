@@ -93,7 +93,7 @@ describe("F6: quick estimate from USDA generic entries", () => {
     }
     expect(estimate({ ...base, place: "asian", main: { id: "pad-thai", times: 1 } })!.oil).toBeGreaterThan(0);
     const sauces = SAUCES().map((s) => s.id);
-    for (const id of ["ranch", "caesar-dressing", "italian-dressing", "blue-cheese-dressing", "thousand-island", "honey-mustard"]) {
+    for (const id of ["ranch", "caesar-dressing", "italian-dressing", "blue-cheese-dressing", "thousand-island", "honey-mustard", "vinaigrette"]) {
       expect(sauces, id).toContain(id);
     }
     // The Caesar items include 2 tbsp of Caesar dressing.
@@ -102,7 +102,13 @@ describe("F6: quick estimate from USDA generic entries", () => {
     expect(dressing.portion.label).toMatch(/1 tbsp/);
   });
 
-  it("restaurant pasta plates are about 2 cups at regular size", () => {
+  it("the Cobb salad is an entrée salad (3 cups); vinaigrette is USDA's home-recipe vinegar and oil", () => {
+    expect(item("cobb-salad").portion.label).toBe("3 cups");
+    expect(item("cobb-salad").portion.grams).toBeCloseTo(315, 0);
+    expect(item("vinaigrette")).toMatchObject({ label: "Vinaigrette (oil and vinegar)", fdcId: 171417 });
+  });
+
+    it("restaurant pasta plates are about 2 cups at regular size", () => {
     expect(item("fettuccine-alfredo").portion.label).toBe("2 cups");
     const oneCup = item("fettuccine-alfredo").portion.grams / 2;
     expect(oneCup).toBeGreaterThan(200);

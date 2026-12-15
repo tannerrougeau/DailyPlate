@@ -93,7 +93,8 @@ const ITEMS: Item[] = [
   // The Caesar salad and wrap are combos with Caesar dressing (below); these are their salad parts.
   { id: "caesar-salad-plate", label: "Chicken Caesar salad, no dressing", kind: "part", query: "Chicken caesar salad", fdcId: 2706818, must: ["caesar", "chicken"], portion: /^1 salad$/ },
   { id: "caesar-salad-cup", label: "Chicken Caesar salad, no dressing (1 cup)", kind: "part", query: "Chicken caesar salad", fdcId: 2706818, must: ["caesar", "chicken"], portion: /^1 cup$/ },
-  { id: "cobb-salad", label: "Cobb salad", kind: "main", places: ["sit_down"], query: "Cobb salad", must: ["cobb"], portion: /cup/, unitLabel: "1 cup" },
+  // USDA has only a 1-cup portion; an entrée salad is about 3 cups.
+  { id: "cobb-salad", label: "Cobb salad", kind: "main", places: ["sit_down"], query: "Cobb salad", must: ["cobb"], portion: /cup/, unitLabel: "3 cups", count: 3 },
   { id: "fried-fish", label: "Fried fish fillet", kind: "main", places: ["sit_down", "fast_food"], query: "Restaurant family style fish fillet battered or breaded fried", must: ["fish", "fried"], not: ["sandwich", "sticks"], portion: /fillet|piece|serving/, unitLabel: "1 fillet" },
   // Parts of combos (not offered alone)
   { id: "flour-tortilla-xl", label: "Flour tortilla (extra large)", kind: "part", query: "Tortilla flour", fdcId: 2707824, must: ["tortilla", "flour"], portion: /extra large/ },
@@ -116,6 +117,7 @@ const ITEMS: Item[] = [
   { id: "italian-dressing", label: "Italian dressing", kind: "sauce", query: "Salad dressing italian dressing commercial regular", fdcId: 171019, must: ["italian"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "blue-cheese-dressing", label: "Blue cheese dressing", kind: "sauce", query: "Salad dressing blue or roquefort cheese dressing commercial regular", fdcId: 173562, must: ["blue"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "thousand-island", label: "Thousand Island dressing", kind: "sauce", query: "Salad dressing thousand island commercial regular", fdcId: 171402, must: ["thousand island"], portion: /2 tbsp/, unitLabel: "2 tbsp" },
+  { id: "vinaigrette", label: "Vinaigrette (oil and vinegar)", kind: "sauce", query: "Salad dressing home recipe vinegar and oil", fdcId: 171417, must: ["vinegar and oil"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "honey-mustard", label: "Honey mustard", kind: "sauce", query: "Salad dressing honey mustard dressing", must: ["honey", "mustard"], not: ["reduced", "fat-free", "light"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "sour-cream", label: "Sour cream", kind: "sauce", query: "Cream sour cultured", must: ["sour", "cultured"], not: ["reduced", "light", "fat free", "imitation"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "guacamole", label: "Guacamole", kind: "sauce", query: "Guacamole", must: ["guacamole"], portion: /tbsp|tablespoon|cup/, unitLabel: "2 tbsp" },

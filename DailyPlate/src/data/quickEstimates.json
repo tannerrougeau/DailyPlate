@@ -1204,8 +1204,8 @@
       "fiber": 1.2
     },
     "portion": {
-      "label": "1 cup",
-      "grams": 105,
+      "label": "3 cups",
+      "grams": 315,
       "usda": "1 cup"
     }
   },
@@ -1629,6 +1629,28 @@
       "label": "2 tbsp",
       "grams": 30,
       "usda": "1 serving (2 tbsp)"
+    }
+  },
+  {
+    "id": "vinaigrette",
+    "label": "Vinaigrette (oil and vinegar)",
+    "kind": "sauce",
+    "fdcId": 171417,
+    "usda": {
+      "description": "Salad dressing, home recipe, vinegar and oil",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 449,
+      "protein": 0,
+      "carbs": 2.5,
+      "fat": 50.1,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tablespoon",
+      "grams": 16,
+      "usda": "1 tablespoon"
     }
   },
   {
