@@ -970,8 +970,8 @@
       "fiber": 0.9
     },
     "portion": {
-      "label": "1 cup",
-      "grams": 250,
+      "label": "2 cups",
+      "grams": 500,
       "usda": "1 cup"
     }
   },
@@ -991,8 +991,8 @@
           "dataType": "Survey (FNDDS)"
         },
         "portion": {
-          "label": "1 cup",
-          "grams": 250,
+          "label": "2 cups",
+          "grams": 500,
           "usda": "1 cup"
         },
         "times": 1
@@ -1013,16 +1013,38 @@
       }
     ],
     "per100g": {
-      "calories": 195.718,
-      "protein": 11.375,
-      "carbs": 10.986,
-      "fat": 11.471,
-      "fiber": 0.634
+      "calories": 199.14,
+      "protein": 8.212,
+      "carbs": 12.893,
+      "fat": 12.516,
+      "fiber": 0.744
     },
     "portion": {
-      "label": "1 cup pasta + 1 chicken breast",
-      "grams": 355,
-      "usda": "1 cup Pasta with cream sauce, restaurant + 1 small breast Chicken breast, grilled without sauce, skin not eaten"
+      "label": "2 cups pasta + 1 chicken breast",
+      "grams": 605,
+      "usda": "2 cups Pasta with cream sauce, restaurant + 1 small breast Chicken breast, grilled without sauce, skin not eaten"
+    }
+  },
+  {
+    "id": "caesar-salad-plate",
+    "label": "Chicken Caesar salad, no dressing",
+    "kind": "part",
+    "fdcId": 2706818,
+    "usda": {
+      "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 63,
+      "protein": 8.52,
+      "carbs": 2.99,
+      "fat": 1.94,
+      "fiber": 1
+    },
+    "portion": {
+      "label": "1 salad",
+      "grams": 286,
+      "usda": "1 salad"
     }
   },
   {
@@ -1033,6 +1055,53 @@
       "sit_down",
       "deli"
     ],
+    "parts": [
+      {
+        "id": "caesar-salad-plate",
+        "fdcId": 2706818,
+        "usda": {
+          "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 salad",
+          "grams": 286,
+          "usda": "1 salad"
+        },
+        "times": 1
+      },
+      {
+        "id": "caesar-dressing",
+        "fdcId": 169055,
+        "usda": {
+          "description": "Salad dressing, caesar dressing, regular",
+          "dataType": "SR Legacy"
+        },
+        "portion": {
+          "label": "1 tbsp",
+          "grams": 14.7,
+          "usda": "1 tbsp"
+        },
+        "times": 2
+      }
+    ],
+    "per100g": {
+      "calories": 107.65,
+      "protein": 7.928,
+      "carbs": 3.019,
+      "fat": 7.152,
+      "fiber": 0.953
+    },
+    "portion": {
+      "label": "1 salad",
+      "grams": 315.4,
+      "usda": "1 salad Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 2 × 1 tbsp Salad dressing, caesar dressing, regular"
+    }
+  },
+  {
+    "id": "caesar-salad-cup",
+    "label": "Chicken Caesar salad, no dressing (1 cup)",
+    "kind": "part",
     "fdcId": 2706818,
     "usda": {
       "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
@@ -1060,7 +1129,7 @@
     ],
     "parts": [
       {
-        "id": "chicken-caesar-salad",
+        "id": "caesar-salad-cup",
         "fdcId": 2706818,
         "usda": {
           "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
@@ -1086,19 +1155,33 @@
           "usda": "1 large"
         },
         "times": 1
+      },
+      {
+        "id": "caesar-dressing",
+        "fdcId": 169055,
+        "usda": {
+          "description": "Salad dressing, caesar dressing, regular",
+          "dataType": "SR Legacy"
+        },
+        "portion": {
+          "label": "1 tbsp",
+          "grams": 14.7,
+          "usda": "1 tbsp"
+        },
+        "times": 2
       }
     ],
     "per100g": {
-      "calories": 131.737,
-      "protein": 8.429,
-      "carbs": 16.118,
-      "fat": 3.651,
-      "fiber": 1.707
+      "calories": 174.753,
+      "protein": 7.773,
+      "carbs": 14.774,
+      "fat": 9.334,
+      "fiber": 1.581
     },
     "portion": {
       "label": "1 wrap",
-      "grams": 251,
-      "usda": "2 × 1 cup Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 1 large Tortilla, flour"
+      "grams": 280.4,
+      "usda": "2 × 1 cup Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 1 large Tortilla, flour + 2 × 1 tbsp Salad dressing, caesar dressing, regular"
     }
   },
   {
@@ -1458,6 +1541,94 @@
       "label": "1 tbsp",
       "grams": 17,
       "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "caesar-dressing",
+    "label": "Caesar dressing",
+    "kind": "sauce",
+    "fdcId": 169055,
+    "usda": {
+      "description": "Salad dressing, caesar dressing, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 542,
+      "protein": 2.17,
+      "carbs": 3.3,
+      "fat": 57.85,
+      "fiber": 0.5
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 14.7,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "italian-dressing",
+    "label": "Italian dressing",
+    "kind": "sauce",
+    "fdcId": 171019,
+    "usda": {
+      "description": "Salad dressing, italian dressing, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 240,
+      "protein": 0.41,
+      "carbs": 12.12,
+      "fat": 21.12,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 14.7,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "blue-cheese-dressing",
+    "label": "Blue cheese dressing",
+    "kind": "sauce",
+    "fdcId": 173562,
+    "usda": {
+      "description": "Salad dressing, blue or roquefort cheese dressing, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 484,
+      "protein": 1.37,
+      "carbs": 4.77,
+      "fat": 51.1,
+      "fiber": 0.4
+    },
+    "portion": {
+      "label": "1 tbsp",
+      "grams": 15,
+      "usda": "1 tbsp"
+    }
+  },
+  {
+    "id": "thousand-island",
+    "label": "Thousand Island dressing",
+    "kind": "sauce",
+    "fdcId": 171402,
+    "usda": {
+      "description": "Salad dressing, thousand island, commercial, regular",
+      "dataType": "SR Legacy"
+    },
+    "per100g": {
+      "calories": 379,
+      "protein": 1.09,
+      "carbs": 14.64,
+      "fat": 35.06,
+      "fiber": 0.8
+    },
+    "portion": {
+      "label": "2 tbsp",
+      "grams": 30,
+      "usda": "1 serving (2 tbsp)"
     }
   },
   {

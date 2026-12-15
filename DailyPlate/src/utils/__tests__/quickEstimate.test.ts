@@ -11,6 +11,7 @@ import {
   OIL_NOTE,
   portionLabel,
   PLACES,
+  SAUCES,
 } from "@/utils/quickEstimate";
 import { sumTrackedMacros } from "@/utils/mealTracking";
 
@@ -68,13 +69,14 @@ describe("F6: quick estimate from USDA generic entries", () => {
     expect(withGenericSide.oil).toBe(0);
   });
 
-  it("combos: chicken burrito, Caesar wrap and chicken Alfredo are two USDA entries each; parts aren't offered alone", () => {
+  it("combos: chicken burrito, Caesar salad, Caesar wrap and chicken Alfredo are built from USDA entries; parts aren't offered alone", () => {
     const burrito = item("chicken-burrito");
     expect(burrito.label).toBe("Chicken burrito");
     expect(burrito.parts!.map((p) => p.id)).toEqual(["burrito-bowl", "flour-tortilla-xl"]);
-    expect(item("chicken-caesar-wrap").parts!.map((p) => p.id)).toEqual(["chicken-caesar-salad", "flour-tortilla-large"]);
+    expect(item("chicken-caesar-wrap").parts!.map((p) => p.id)).toEqual(["caesar-salad-cup", "flour-tortilla-large", "caesar-dressing"]);
+    expect(item("chicken-caesar-salad").parts!.map((p) => p.id)).toEqual(["caesar-salad-plate", "caesar-dressing"]);
     expect(item("chicken-alfredo").parts!.map((p) => p.id)).toEqual(["fettuccine-alfredo", "grilled-chicken"]);
-    for (const id of ["chicken-burrito", "chicken-caesar-wrap", "chicken-alfredo"]) {
+    for (const id of ["chicken-burrito", "chicken-caesar-salad", "chicken-caesar-wrap", "chicken-alfredo"]) {
       const combo = item(id);
       const sum = combo.parts!.reduce((a, p) => a + itemNutrition(item(p.id), p.times).calories, 0);
       expect(itemNutrition(combo, 1).calories, id).toBeCloseTo(sum, 0);
@@ -83,6 +85,28 @@ describe("F6: quick estimate from USDA generic entries", () => {
     const offered = PLACES.flatMap((p) => mainsFor(p.id)).concat(mainsFor("home"));
     expect(offered.some((m) => m.kind === "part")).toBe(false);
     expect(mainsFor("mexican").map((m) => m.id)).toContain("chicken-burrito");
+  });
+
+  it("salads, wraps and sushi get no added oil: their dressing or sauce instead", () => {
+    for (const id of ["california-roll", "salmon-roll", "chicken-caesar-salad", "chicken-caesar-wrap", "cobb-salad"]) {
+      expect(estimate({ ...base, place: "asian", main: { id, times: 1 } })!.oil, id).toBe(0);
+    }
+    expect(estimate({ ...base, place: "asian", main: { id: "pad-thai", times: 1 } })!.oil).toBeGreaterThan(0);
+    const sauces = SAUCES().map((s) => s.id);
+    for (const id of ["ranch", "caesar-dressing", "italian-dressing", "blue-cheese-dressing", "thousand-island", "honey-mustard"]) {
+      expect(sauces, id).toContain(id);
+    }
+    // The Caesar items include 2 tbsp of Caesar dressing.
+    const dressing = item("caesar-dressing");
+    expect(item("chicken-caesar-salad").parts!.find((p) => p.id === "caesar-dressing")!.times).toBe(2);
+    expect(dressing.portion.label).toMatch(/1 tbsp/);
+  });
+
+  it("restaurant pasta plates are about 2 cups at regular size", () => {
+    expect(item("fettuccine-alfredo").portion.label).toBe("2 cups");
+    const oneCup = item("fettuccine-alfredo").portion.grams / 2;
+    expect(oneCup).toBeGreaterThan(200);
+    expect(item("chicken-alfredo").parts!.find((p) => p.id === "fettuccine-alfredo")!.portion.grams).toBeCloseTo(oneCup * 2, 5);
   });
 
   it("amount and size multiply the main; sides and sauces add up", () => {

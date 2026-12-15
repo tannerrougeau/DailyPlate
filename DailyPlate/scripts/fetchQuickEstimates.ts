@@ -88,8 +88,11 @@ const ITEMS: Item[] = [
   { id: "spaghetti-meat", label: "Spaghetti with meat sauce", kind: "main", places: ["sit_down"], query: "Spaghetti with tomato sauce and meat", must: ["spaghetti", "meat"], not: ["meatballs", "canned"], portion: /cup|serving/, unitLabel: "1 cup" },
   // USDA has no "fettuccine Alfredo"; FNDDS's restaurant pasta with cream sauce is that dish (the search
   // only finds Alfredo sauces and the dry mix).
-  { id: "fettuccine-alfredo", label: "Fettuccine Alfredo", kind: "main", places: ["sit_down"], query: "Pasta with cream sauce restaurant", fdcId: 2708855, must: ["pasta", "cream sauce"], portion: /^1 cup/, unitLabel: "1 cup" },
-  { id: "chicken-caesar-salad", label: "Chicken Caesar salad", kind: "main", places: ["sit_down", "deli"], query: "Chicken caesar salad", must: ["caesar", "chicken"], not: ["wrap", "sandwich"], portion: /cup/, unitLabel: "1 cup" },
+  // A restaurant pasta plate is about 2 cups.
+  { id: "fettuccine-alfredo", label: "Fettuccine Alfredo", kind: "main", places: ["sit_down"], query: "Pasta with cream sauce restaurant", fdcId: 2708855, must: ["pasta", "cream sauce"], portion: /^1 cup/, unitLabel: "2 cups", count: 2 },
+  // The Caesar salad and wrap are combos with Caesar dressing (below); these are their salad parts.
+  { id: "caesar-salad-plate", label: "Chicken Caesar salad, no dressing", kind: "part", query: "Chicken caesar salad", fdcId: 2706818, must: ["caesar", "chicken"], portion: /^1 salad$/ },
+  { id: "caesar-salad-cup", label: "Chicken Caesar salad, no dressing (1 cup)", kind: "part", query: "Chicken caesar salad", fdcId: 2706818, must: ["caesar", "chicken"], portion: /^1 cup$/ },
   { id: "cobb-salad", label: "Cobb salad", kind: "main", places: ["sit_down"], query: "Cobb salad", must: ["cobb"], portion: /cup/, unitLabel: "1 cup" },
   { id: "fried-fish", label: "Fried fish fillet", kind: "main", places: ["sit_down", "fast_food"], query: "Restaurant family style fish fillet battered or breaded fried", must: ["fish", "fried"], not: ["sandwich", "sticks"], portion: /fillet|piece|serving/, unitLabel: "1 fillet" },
   // Parts of combos (not offered alone)
@@ -109,6 +112,10 @@ const ITEMS: Item[] = [
   { id: "ranch", label: "Ranch dressing", kind: "sauce", query: "Salad dressing ranch dressing regular", must: ["ranch"], not: ["fat-free", "reduced", "light"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "mayo", label: "Mayonnaise", kind: "sauce", query: "Salad dressing mayonnaise regular", must: ["mayonnaise", "regular"], not: ["light", "fat-free", "reduced"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "bbq", label: "BBQ sauce", kind: "sauce", query: "Sauce barbecue", must: ["barbecue"], portion: /tbsp|tablespoon|cup/, unitLabel: "1 tbsp" },
+  { id: "caesar-dressing", label: "Caesar dressing", kind: "sauce", query: "Salad dressing caesar dressing regular", fdcId: 169055, must: ["caesar"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
+  { id: "italian-dressing", label: "Italian dressing", kind: "sauce", query: "Salad dressing italian dressing commercial regular", fdcId: 171019, must: ["italian"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
+  { id: "blue-cheese-dressing", label: "Blue cheese dressing", kind: "sauce", query: "Salad dressing blue or roquefort cheese dressing commercial regular", fdcId: 173562, must: ["blue"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
+  { id: "thousand-island", label: "Thousand Island dressing", kind: "sauce", query: "Salad dressing thousand island commercial regular", fdcId: 171402, must: ["thousand island"], portion: /2 tbsp/, unitLabel: "2 tbsp" },
   { id: "honey-mustard", label: "Honey mustard", kind: "sauce", query: "Salad dressing honey mustard dressing", must: ["honey", "mustard"], not: ["reduced", "fat-free", "light"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "sour-cream", label: "Sour cream", kind: "sauce", query: "Cream sour cultured", must: ["sour", "cultured"], not: ["reduced", "light", "fat free", "imitation"], portion: /tbsp|tablespoon/, unitLabel: "1 tbsp" },
   { id: "guacamole", label: "Guacamole", kind: "sauce", query: "Guacamole", must: ["guacamole"], portion: /tbsp|tablespoon|cup/, unitLabel: "2 tbsp" },
@@ -117,14 +124,16 @@ const ITEMS: Item[] = [
   { id: "extra-cheese", label: "Extra cheese (1 slice)", kind: "sauce", query: "Cheese cheddar sliced", must: ["cheddar"], not: ["reduced", "low", "nonfat", "soup", "sauce"], portion: /slice/, unitLabel: "1 slice" },
 ];
 
-/** Mains built from two USDA entries; each part uses `times` of that entry's portion. */
+/** Mains built from two or three USDA entries; each part uses `times` of that entry's portion. */
 type Combo = { id: string; label: string; places: Place[]; unitLabel: string; parts: { id: string; times: number }[] };
 
 const COMBOS: Combo[] = [
   { id: "chicken-burrito", label: "Chicken burrito", places: ["mexican"], unitLabel: "1 burrito", parts: [{ id: "burrito-bowl", times: 1 }, { id: "flour-tortilla-xl", times: 1 }] },
-  // About 2 cups of the salad fills a large (10") tortilla.
-  { id: "chicken-caesar-wrap", label: "Chicken Caesar wrap", places: ["deli"], unitLabel: "1 wrap", parts: [{ id: "chicken-caesar-salad", times: 2 }, { id: "flour-tortilla-large", times: 1 }] },
-  { id: "chicken-alfredo", label: "Chicken Alfredo", places: ["sit_down"], unitLabel: "1 cup pasta + 1 chicken breast", parts: [{ id: "fettuccine-alfredo", times: 1 }, { id: "grilled-chicken", times: 1 }] },
+  // A salad plate with 2 tbsp of Caesar dressing.
+  { id: "chicken-caesar-salad", label: "Chicken Caesar salad", places: ["sit_down", "deli"], unitLabel: "1 salad", parts: [{ id: "caesar-salad-plate", times: 1 }, { id: "caesar-dressing", times: 2 }] },
+  // About 2 cups of the salad fills a large (10") tortilla, with 2 tbsp of Caesar dressing.
+  { id: "chicken-caesar-wrap", label: "Chicken Caesar wrap", places: ["deli"], unitLabel: "1 wrap", parts: [{ id: "caesar-salad-cup", times: 2 }, { id: "flour-tortilla-large", times: 1 }, { id: "caesar-dressing", times: 2 }] },
+  { id: "chicken-alfredo", label: "Chicken Alfredo", places: ["sit_down"], unitLabel: "2 cups pasta + 1 chicken breast", parts: [{ id: "fettuccine-alfredo", times: 1 }, { id: "grilled-chicken", times: 1 }] },
 ];
 
 type Saved = {
@@ -166,7 +175,7 @@ function buildCombo(combo: Combo, saved: Saved[]): unknown | string {
     portion: {
       label: combo.unitLabel,
       grams: Math.round(grams * 10) / 10,
-      usda: parts.map((p) => `${p.times === 1 ? "" : `${p.times} × `}${p.item!.portion.usda} ${p.item!.usda.description}`).join(" + "),
+      usda: parts.map((p) => `${p.times === 1 ? "" : `${p.times} × `}${p.item!.portion.label} ${p.item!.usda.description}`).join(" + "),
     },
   };
 }
@@ -226,7 +235,8 @@ async function main() {
   const target = path.join(root, "src", "data", "quickEstimates.json");
   // --only a,b: fetch just these items and merge them into the saved file.
   const onlyArg = process.argv.find((a) => a.startsWith("--only="));
-  const only = onlyArg ? new Set(onlyArg.slice("--only=".length).split(",")) : null;
+  // --only= (empty) fetches nothing and only rebuilds the combos.
+  const only = onlyArg ? new Set(onlyArg.slice("--only=".length).split(",").filter(Boolean)) : null;
   const kept = only && fs.existsSync(target)
     ? (JSON.parse(fs.readFileSync(target, "utf8")) as { id: string }[]).filter((e) => !only.has(e.id) && ITEMS.some((i) => i.id === e.id))
     : [];

@@ -75,12 +75,19 @@ function entryDescriptions(item: EstimateItem): string[] {
 /**
  * F6: the 1 tbsp oil allowance applies to a bought main from a generic, home-style USDA entry: never
  * to restaurant or fast-food entries (their cooking fat is counted), packaged food, sides, sauces or
- * drinks. A combo counts as restaurant food when either entry is.
+ * drinks. A combo counts as restaurant food when either entry is. Salads, wraps and sushi aren't
+ * cooked in oil: they get their dressing or sauce instead (picked under sauces, or part of the combo).
  */
 export function oilApplies(place: EstimatePlace, main: EstimateItem | null | undefined): boolean {
   if (!main || main.kind !== "main") return false;
   if (place === "packaged" || place === "home") return false;
+  if (isUncookedDish(main)) return false;
   return !entryDescriptions(main).some(isRestaurantEntry);
+}
+
+/** Salads, wraps and sushi: dressing or sauce instead of cooking oil. */
+export function isUncookedDish(item: EstimateItem): boolean {
+  return [item.label, ...entryDescriptions(item)].some((t) => /\b(salad|wrap|sushi)\b/i.test(t));
 }
 
 /** Oil from ingredients.json: 1 tbsp by default, or 1 tsp. */
