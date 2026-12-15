@@ -1,22 +1,29 @@
 /**
  * F6 / L9: a quick estimate in a few taps (place, main item, amount and size, sides, sauces).
- * Numbers come from USDA generic entries (src/data/quickEstimates.json, from `npm run usda:estimates`).
- * Meals cooked by a restaurant, or at home, include an added-fat allowance of 1 tbsp oil.
+ * Numbers come from USDA entries (src/data/quickEstimates.json, from `npm run usda:estimates`).
+ * A bought main from a generic, home-style entry adds 1 tbsp oil; entries USDA lists as restaurant or
+ * fast-food food already include their cooking fat. Home-cooked asks how much oil or butter was used.
  */
 import data from "@/data/quickEstimates.json";
 import type { MealSlotId, MealTrackingEntry } from "@/types";
 import { gramsForIngredient, nutritionForGrams, ZERO_NUTRIENTS, type NutrientVector } from "@/utils/ingredientNutrition";
 
 export type EstimatePlace = "fast_food" | "mexican" | "pizza" | "deli" | "asian" | "sit_down" | "home" | "packaged";
-export type EstimateKind = "main" | "side" | "sauce";
+/** "part" entries are used only inside combos (e.g. a burrito's tortilla) and are never offered. */
+export type EstimateKind = "main" | "side" | "sauce" | "part";
+
+type UsdaRef = { description: string; dataType?: string };
 
 export type EstimateItem = {
   id: string;
   label: string;
   kind: EstimateKind;
   places?: EstimatePlace[];
-  fdcId: number;
-  usda: { description: string; dataType?: string };
+  /** One USDA entry… */
+  fdcId?: number;
+  usda?: UsdaRef;
+  /** …or a combo of two (e.g. burrito bowl + flour tortilla). */
+  parts?: { id: string; fdcId: number; usda: UsdaRef; portion: { label: string; grams: number; usda: string }; times: number }[];
   per100g: NutrientVector;
   portion: { label: string; grams: number; usda: string };
 };
@@ -46,16 +53,39 @@ export const AMOUNTS = [0.5, 1, 1.5, 2, 3] as const;
 
 export const OIL_NOTE =
   "Restaurants usually cook with more oil or butter than a recipe would, so we add about 1 tbsp (120 kcal).";
-export const HOME_OIL_NOTE = "Includes about 1 tbsp of cooking oil (120 kcal). Leave it on unless you cooked without oil.";
+export const RESTAURANT_ENTRY_NOTE = "USDA's restaurant entry for this already includes the cooking oil.";
 
-/** The added-fat allowance applies to everything cooked by someone: not to store-bought or packaged food. */
-export function oilApplies(place: EstimatePlace): boolean {
-  return place !== "packaged";
+/** L9: how much oil or butter a home-cooked meal was cooked with. */
+export type HomeOil = "none" | "tsp" | "tbsp";
+export const HOME_OIL_CHOICES: { id: HomeOil; label: string }[] = [
+  { id: "none", label: "None" },
+  { id: "tsp", label: "1 tsp" },
+  { id: "tbsp", label: "1 tbsp" },
+];
+
+/** USDA describes restaurant and fast-food food as such ("Fast foods, …", "Restaurant, …", "…, restaurant", a chain's name in capitals). */
+export function isRestaurantEntry(description: string): boolean {
+  return /\b(fast ?foods?|restaurant|pizza chain)\b/i.test(description) || /^[A-Z0-9'&. -]{3,},/.test(description);
 }
 
-/** 1 tbsp oil from ingredients.json. */
-export function oilAllowance(): NutrientVector {
-  const grams = gramsForIngredient({ name: "Olive oil", quantity: 1, unit: "tbsp" }) ?? 13.5;
+function entryDescriptions(item: EstimateItem): string[] {
+  return item.parts ? item.parts.map((p) => p.usda.description) : [item.usda?.description ?? ""];
+}
+
+/**
+ * F6: the 1 tbsp oil allowance applies to a bought main from a generic, home-style USDA entry: never
+ * to restaurant or fast-food entries (their cooking fat is counted), packaged food, sides, sauces or
+ * drinks. A combo counts as restaurant food when either entry is.
+ */
+export function oilApplies(place: EstimatePlace, main: EstimateItem | null | undefined): boolean {
+  if (!main || main.kind !== "main") return false;
+  if (place === "packaged" || place === "home") return false;
+  return !entryDescriptions(main).some(isRestaurantEntry);
+}
+
+/** Oil from ingredients.json: 1 tbsp by default, or 1 tsp. */
+export function oilAllowance(amount: "tsp" | "tbsp" = "tbsp"): NutrientVector {
+  const grams = gramsForIngredient({ name: "Olive oil", quantity: 1, unit: amount }) ?? (amount === "tsp" ? 4.5 : 13.5);
   return nutritionForGrams("Olive oil", grams) ?? { ...ZERO_NUTRIENTS };
 }
 
@@ -91,11 +121,12 @@ export type EstimateInput = {
   size: EstimateSize;
   sides: EstimatePick[];
   sauces: EstimatePick[];
-  /** Home-cooked only: the user can drop the oil allowance. */
-  withoutOil?: boolean;
+  /** Home-cooked only (L9): oil or butter it was cooked with. */
+  homeOil?: HomeOil;
 };
 
-export type Estimate = NutrientVector & { name: string; oil: number };
+/** `oil`: kcal of added oil; `fatIncluded`: a restaurant entry already counts its cooking fat. */
+export type Estimate = NutrientVector & { name: string; oil: number; fatIncluded: boolean };
 
 const byId = (id: string) => ESTIMATE_ITEMS.find((i) => i.id === id);
 const add = (a: NutrientVector, b: NutrientVector): NutrientVector => ({
@@ -123,12 +154,14 @@ export function estimate(input: EstimateInput): Estimate | null {
     parts.push(`${timesText(pick.times)}${item.label.toLowerCase()}`);
   }
   let oil = 0;
-  if (oilApplies(input.place) && !(input.place === "home" && input.withoutOil)) {
-    const o = oilAllowance();
+  const amount = input.place === "home" ? (input.homeOil && input.homeOil !== "none" ? input.homeOil : null) : oilApplies(input.place, main) ? "tbsp" : null;
+  if (amount) {
+    const o = oilAllowance(amount);
     oil = o.calories;
     total = add(total, o);
   }
-  return { ...total, name: parts.join(" + "), oil };
+  const fatIncluded = input.place !== "home" && input.place !== "packaged" && entryDescriptions(main).some(isRestaurantEntry);
+  return { ...total, name: parts.join(" + "), oil, fatIncluded };
 }
 
 /** A log entry for the estimate: a planned meal's slot, or an extra item on the day. */

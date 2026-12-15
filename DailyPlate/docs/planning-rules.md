@@ -93,7 +93,7 @@ A meal fits when it lands close to its target; when scaling can't get it there, 
 - **F3. Sides are optional:** generation prefers fitting recipes. Because a side adds groceries and prep time, it's added automatically only if the user allows it, through a setting in Settings (also asked in the questionnaire); otherwise it's offered. *Live (setting: Proposed)*
 - **F4. Keep is final** for that meal: the notice stops, and the meal is never re-sized automatically. *Live*
 - **F5. Snack sizing:** a packaged snack can use up to 2 units. If that's still under 75% of the target, pair it with a whole-food side (e.g., 2 string cheese + an apple). Generation prefers protein-first snacks, a preference the user can turn off; snacks have no protein minimum. *Live (protein-first preference: Proposed)*
-- **F6. Bought meals** show a target and guided picks instead of a recipe. A quick estimate (a few taps: type of place, main item, size, sides and sauces) adds estimated calories and macros to today's tracking. Restaurant meals include an added-fat allowance, starting at about 1 tbsp of oil (about 120 kcal), and the app explains why. *Live (quick estimate: Proposed)*
+- **F6. Bought meals** show a target and guided picks instead of a recipe. A quick estimate (a few taps: type of place, main item, size, sides and sauces) adds estimated calories and macros to today's tracking. Restaurant meals include an added-fat allowance, starting at about 1 tbsp of oil (about 120 kcal), and the app explains why. The added oil applies only to items estimated from generic, home-style entries; entries already listed as restaurant or fast-food food include it. *Live (quick estimate: Proposed)*
 
 ## Personalization
 

@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { energyAmount, fetchFood, NUTRIENT, nutrientAmount, readKey, root, searchFoods, sleep } from "./usdaClient";
 
-type Kind = "main" | "side" | "sauce";
+/** "part": a USDA entry used only inside a combo (e.g. the tortilla of a burrito); not offered alone. */
+type Kind = "main" | "side" | "sauce" | "part";
 type Place = "fast_food" | "mexican" | "pizza" | "deli" | "asian" | "sit_down";
 
 type Item = {
@@ -71,7 +72,6 @@ const ITEMS: Item[] = [
   { id: "sub-ham", label: "Ham sub (6\")", kind: "main", places: ["deli"], query: "Fast foods submarine sandwich ham on white bread with lettuce and tomato", must: ["submarine", "ham"], not: ["cold cut"], portion: /sandwich|item|6/, unitLabel: "1 six-inch sub" },
   { id: "sub-tuna", label: "Tuna sub (6\")", kind: "main", places: ["deli"], query: "Fast foods submarine sandwich tuna on white bread with lettuce and tomato", must: ["submarine", "tuna"], portion: /sandwich|item|6/, unitLabel: "1 six-inch sub" },
   { id: "blt", label: "BLT sandwich", kind: "main", places: ["deli"], query: "Bacon lettuce and tomato sandwich on white bread", must: ["bacon", "lettuce", "tomato", "sandwich"], not: ["cheese", "chicken"], portion: /sandwich|sub/, unitLabel: "1 sandwich" },
-  { id: "chicken-caesar-wrap", label: "Chicken Caesar wrap", kind: "main", places: ["deli"], query: "Chicken caesar wrap", must: ["chicken", "caesar", "wrap"], portion: /wrap|item|sandwich/, unitLabel: "1 wrap" },
   // Asian takeout
   { id: "general-tso", label: "General Tso's chicken", kind: "main", places: ["asian"], query: "Restaurant Chinese General tsos chicken", must: ["general tso"], portion: /cup|order|serving/, unitLabel: "1 cup" },
   { id: "orange-chicken", label: "Orange chicken", kind: "main", places: ["asian"], query: "Restaurant Chinese orange chicken", must: ["orange chicken"], portion: /cup|order|serving/, unitLabel: "1 cup" },
@@ -86,10 +86,16 @@ const ITEMS: Item[] = [
   { id: "steak", label: "Grilled sirloin steak", kind: "main", places: ["sit_down"], query: "grilled sirloin steak", fdcId: 167670, must: ["sirloin", "steak"], portion: /steak/ },
   { id: "salmon", label: "Salmon fillet", kind: "main", places: ["sit_down"], query: "Salmon baked or broiled", must: ["salmon"], not: ["smoked", "canned", "patty", "roll", "salad", "fish oil", "raw", "sushi"], portion: /fillet|oz/ },
   { id: "spaghetti-meat", label: "Spaghetti with meat sauce", kind: "main", places: ["sit_down"], query: "Spaghetti with tomato sauce and meat", must: ["spaghetti", "meat"], not: ["meatballs", "canned"], portion: /cup|serving/, unitLabel: "1 cup" },
-  { id: "fettuccine-alfredo", label: "Fettuccine Alfredo", kind: "main", places: ["sit_down"], query: "Fettuccine Alfredo", must: ["alfredo"], portion: /cup|serving/ },
+  // USDA has no "fettuccine Alfredo"; FNDDS's restaurant pasta with cream sauce is that dish (the search
+  // only finds Alfredo sauces and the dry mix).
+  { id: "fettuccine-alfredo", label: "Fettuccine Alfredo", kind: "main", places: ["sit_down"], query: "Pasta with cream sauce restaurant", fdcId: 2708855, must: ["pasta", "cream sauce"], portion: /^1 cup/, unitLabel: "1 cup" },
   { id: "chicken-caesar-salad", label: "Chicken Caesar salad", kind: "main", places: ["sit_down", "deli"], query: "Chicken caesar salad", must: ["caesar", "chicken"], not: ["wrap", "sandwich"], portion: /cup/, unitLabel: "1 cup" },
   { id: "cobb-salad", label: "Cobb salad", kind: "main", places: ["sit_down"], query: "Cobb salad", must: ["cobb"], portion: /cup/, unitLabel: "1 cup" },
   { id: "fried-fish", label: "Fried fish fillet", kind: "main", places: ["sit_down", "fast_food"], query: "Restaurant family style fish fillet battered or breaded fried", must: ["fish", "fried"], not: ["sandwich", "sticks"], portion: /fillet|piece|serving/, unitLabel: "1 fillet" },
+  // Parts of combos (not offered alone)
+  { id: "flour-tortilla-xl", label: "Flour tortilla (extra large)", kind: "part", query: "Tortilla flour", fdcId: 2707824, must: ["tortilla", "flour"], portion: /extra large/ },
+  { id: "flour-tortilla-large", label: "Flour tortilla (large)", kind: "part", query: "Tortilla flour", fdcId: 2707824, must: ["tortilla", "flour"], portion: /^1 large$/ },
+  { id: "grilled-chicken", label: "Grilled chicken breast", kind: "part", query: "Chicken breast grilled without sauce skin not eaten", fdcId: 2705968, must: ["chicken breast", "grilled"], portion: /small breast/ },
   // Sides
   { id: "fries", label: "French fries (medium)", kind: "side", query: "Fast foods potato french fried in vegetable oil", must: ["french fried"], not: ["home", "frozen"], portion: /medium/, unitLabel: "1 medium order" },
   { id: "onion-rings", label: "Onion rings", kind: "side", query: "Fast foods onion rings breaded and fried", must: ["onion rings"], portion: /portion|order|serving|rings/, unitLabel: "1 order" },
@@ -110,6 +116,60 @@ const ITEMS: Item[] = [
   { id: "salsa", label: "Salsa", kind: "sauce", query: "Sauce salsa ready-to-serve", must: ["salsa"], portion: /tbsp|tablespoon|cup/, unitLabel: "2 tbsp" },
   { id: "extra-cheese", label: "Extra cheese (1 slice)", kind: "sauce", query: "Cheese cheddar sliced", must: ["cheddar"], not: ["reduced", "low", "nonfat", "soup", "sauce"], portion: /slice/, unitLabel: "1 slice" },
 ];
+
+/** Mains built from two USDA entries; each part uses `times` of that entry's portion. */
+type Combo = { id: string; label: string; places: Place[]; unitLabel: string; parts: { id: string; times: number }[] };
+
+const COMBOS: Combo[] = [
+  { id: "chicken-burrito", label: "Chicken burrito", places: ["mexican"], unitLabel: "1 burrito", parts: [{ id: "burrito-bowl", times: 1 }, { id: "flour-tortilla-xl", times: 1 }] },
+  // About 2 cups of the salad fills a large (10") tortilla.
+  { id: "chicken-caesar-wrap", label: "Chicken Caesar wrap", places: ["deli"], unitLabel: "1 wrap", parts: [{ id: "chicken-caesar-salad", times: 2 }, { id: "flour-tortilla-large", times: 1 }] },
+  { id: "chicken-alfredo", label: "Chicken Alfredo", places: ["sit_down"], unitLabel: "1 cup pasta + 1 chicken breast", parts: [{ id: "fettuccine-alfredo", times: 1 }, { id: "grilled-chicken", times: 1 }] },
+];
+
+type Saved = {
+  id: string;
+  label: string;
+  kind: Kind;
+  places?: Place[];
+  fdcId: number;
+  usda: { description: string; dataType?: string };
+  per100g: Record<"calories" | "protein" | "carbs" | "fat" | "fiber", number>;
+  portion: { label: string; grams: number; usda: string };
+};
+
+/** A combo's entry: both USDA entries listed, nutrition per 100 g of the combined weight. */
+function buildCombo(combo: Combo, saved: Saved[]): unknown | string {
+  const parts = combo.parts.map((p) => ({ ...p, item: saved.find((s) => s.id === p.id) }));
+  const missing = parts.filter((p) => !p.item).map((p) => p.id);
+  if (missing.length) return `${combo.id}: missing ${missing.join(", ")}`;
+  const grams = parts.reduce((a, p) => a + p.item!.portion.grams * p.times, 0);
+  const per100g = Object.fromEntries(
+    (["calories", "protein", "carbs", "fat", "fiber"] as const).map((k) => [
+      k,
+      Math.round((parts.reduce((a, p) => a + (p.item!.per100g[k] * p.item!.portion.grams * p.times) / 100, 0) / grams) * 100 * 1000) / 1000,
+    ]),
+  );
+  return {
+    id: combo.id,
+    label: combo.label,
+    kind: "main",
+    places: combo.places,
+    parts: parts.map((p) => ({
+      id: p.id,
+      fdcId: p.item!.fdcId,
+      usda: p.item!.usda,
+      portion: p.item!.portion,
+      times: p.times,
+    })),
+    per100g,
+    portion: {
+      label: combo.unitLabel,
+      grams: Math.round(grams * 10) / 10,
+      usda: parts.map((p) => `${p.times === 1 ? "" : `${p.times} × `}${p.item!.portion.usda} ${p.item!.usda.description}`).join(" + "),
+    },
+  };
+}
 
 type Portion = { label: string; grams: number; usda: string };
 
@@ -170,6 +230,7 @@ async function main() {
   const kept = only && fs.existsSync(target)
     ? (JSON.parse(fs.readFileSync(target, "utf8")) as { id: string }[]).filter((e) => !only.has(e.id) && ITEMS.some((i) => i.id === e.id))
     : [];
+  // Combos are rebuilt from their parts on every run.
   const out: unknown[] = [...kept];
   const skipped: string[] = [];
   for (const item of ITEMS.filter((i) => !only || only.has(i.id))) {
@@ -214,11 +275,20 @@ async function main() {
       skipped.push(`${item.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  // Keep the list in ITEMS order.
-  const order = new Map(ITEMS.map((i, n) => [i.id, n]));
+  for (const combo of COMBOS) {
+    const built = buildCombo(combo, out as Saved[]);
+    if (typeof built === "string") skipped.push(built);
+    else {
+      out.push(built);
+      console.log(`${combo.id}: ${(built as { portion: { usda: string; grams: number } }).portion.usda} = ${(built as { portion: { grams: number } }).portion.grams} g`);
+    }
+  }
+  // Keep the list in ITEMS order; each combo follows its first part.
+  const order = new Map<string, number>(ITEMS.map((i, n) => [i.id, n]));
+  for (const c of COMBOS) order.set(c.id, (order.get(c.parts[0]!.id) ?? 0) + 0.5);
   out.sort((a, b) => (order.get((a as { id: string }).id) ?? 0) - (order.get((b as { id: string }).id) ?? 0));
   fs.writeFileSync(target, JSON.stringify(out, null, 2) + "\n");
-  console.log(`\nwrote ${out.length} of ${ITEMS.length} items`);
+  console.log(`\nwrote ${out.length} of ${ITEMS.length + COMBOS.length} items (${COMBOS.length} combos)`);
   if (skipped.length) console.log(`skipped:\n  ${skipped.join("\n  ")}`);
 }
 

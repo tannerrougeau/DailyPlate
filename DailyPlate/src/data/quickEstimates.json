@@ -301,6 +301,56 @@
     }
   },
   {
+    "id": "chicken-burrito",
+    "label": "Chicken burrito",
+    "kind": "main",
+    "places": [
+      "mexican"
+    ],
+    "parts": [
+      {
+        "id": "burrito-bowl",
+        "fdcId": 2708560,
+        "usda": {
+          "description": "Burrito bowl, chicken",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 item",
+          "grams": 225,
+          "usda": "1 item"
+        },
+        "times": 1
+      },
+      {
+        "id": "flour-tortilla-xl",
+        "fdcId": 2707824,
+        "usda": {
+          "description": "Tortilla, flour",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 extra large",
+          "grams": 104,
+          "usda": "1 extra large"
+        },
+        "times": 1
+      }
+    ],
+    "per100g": {
+      "calories": 206.836,
+      "protein": 16.954,
+      "carbs": 15.8,
+      "fat": 8.072,
+      "fiber": 1.106
+    },
+    "portion": {
+      "label": "1 burrito",
+      "grams": 329,
+      "usda": "1 item Burrito bowl, chicken + 1 extra large Tortilla, flour"
+    }
+  },
+  {
     "id": "burrito-bean",
     "label": "Bean and cheese burrito",
     "kind": "main",
@@ -901,6 +951,81 @@
     }
   },
   {
+    "id": "fettuccine-alfredo",
+    "label": "Fettuccine Alfredo",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "fdcId": 2708855,
+    "usda": {
+      "description": "Pasta with cream sauce, restaurant",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 204,
+      "protein": 3.72,
+      "carbs": 15.6,
+      "fat": 14,
+      "fiber": 0.9
+    },
+    "portion": {
+      "label": "1 cup",
+      "grams": 250,
+      "usda": "1 cup"
+    }
+  },
+  {
+    "id": "chicken-alfredo",
+    "label": "Chicken Alfredo",
+    "kind": "main",
+    "places": [
+      "sit_down"
+    ],
+    "parts": [
+      {
+        "id": "fettuccine-alfredo",
+        "fdcId": 2708855,
+        "usda": {
+          "description": "Pasta with cream sauce, restaurant",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 cup",
+          "grams": 250,
+          "usda": "1 cup"
+        },
+        "times": 1
+      },
+      {
+        "id": "grilled-chicken",
+        "fdcId": 2705968,
+        "usda": {
+          "description": "Chicken breast, grilled without sauce, skin not eaten",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 small breast",
+          "grams": 105,
+          "usda": "1 small breast"
+        },
+        "times": 1
+      }
+    ],
+    "per100g": {
+      "calories": 195.718,
+      "protein": 11.375,
+      "carbs": 10.986,
+      "fat": 11.471,
+      "fiber": 0.634
+    },
+    "portion": {
+      "label": "1 cup pasta + 1 chicken breast",
+      "grams": 355,
+      "usda": "1 cup Pasta with cream sauce, restaurant + 1 small breast Chicken breast, grilled without sauce, skin not eaten"
+    }
+  },
+  {
     "id": "chicken-caesar-salad",
     "label": "Chicken Caesar salad",
     "kind": "main",
@@ -924,6 +1049,56 @@
       "label": "1 cup",
       "grams": 90,
       "usda": "1 cup"
+    }
+  },
+  {
+    "id": "chicken-caesar-wrap",
+    "label": "Chicken Caesar wrap",
+    "kind": "main",
+    "places": [
+      "deli"
+    ],
+    "parts": [
+      {
+        "id": "chicken-caesar-salad",
+        "fdcId": 2706818,
+        "usda": {
+          "description": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 cup",
+          "grams": 90,
+          "usda": "1 cup"
+        },
+        "times": 2
+      },
+      {
+        "id": "flour-tortilla-large",
+        "fdcId": 2707824,
+        "usda": {
+          "description": "Tortilla, flour",
+          "dataType": "Survey (FNDDS)"
+        },
+        "portion": {
+          "label": "1 large",
+          "grams": 71,
+          "usda": "1 large"
+        },
+        "times": 1
+      }
+    ],
+    "per100g": {
+      "calories": 131.737,
+      "protein": 8.429,
+      "carbs": 16.118,
+      "fat": 3.651,
+      "fiber": 1.707
+    },
+    "portion": {
+      "label": "1 wrap",
+      "grams": 251,
+      "usda": "2 × 1 cup Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing + 1 large Tortilla, flour"
     }
   },
   {
@@ -975,6 +1150,72 @@
       "label": "1 serving",
       "grams": 226,
       "usda": "1 serving"
+    }
+  },
+  {
+    "id": "flour-tortilla-xl",
+    "label": "Flour tortilla (extra large)",
+    "kind": "part",
+    "fdcId": 2707824,
+    "usda": {
+      "description": "Tortilla, flour",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 306,
+      "protein": 8.2,
+      "carbs": 49.4,
+      "fat": 7.99,
+      "fiber": 3.5
+    },
+    "portion": {
+      "label": "1 extra large",
+      "grams": 104,
+      "usda": "1 extra large"
+    }
+  },
+  {
+    "id": "flour-tortilla-large",
+    "label": "Flour tortilla (large)",
+    "kind": "part",
+    "fdcId": 2707824,
+    "usda": {
+      "description": "Tortilla, flour",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 306,
+      "protein": 8.2,
+      "carbs": 49.4,
+      "fat": 7.99,
+      "fiber": 3.5
+    },
+    "portion": {
+      "label": "1 large",
+      "grams": 71,
+      "usda": "1 large"
+    }
+  },
+  {
+    "id": "grilled-chicken",
+    "label": "Grilled chicken breast",
+    "kind": "part",
+    "fdcId": 2705968,
+    "usda": {
+      "description": "Chicken breast, grilled without sauce, skin not eaten",
+      "dataType": "Survey (FNDDS)"
+    },
+    "per100g": {
+      "calories": 176,
+      "protein": 29.6,
+      "carbs": 0,
+      "fat": 5.45,
+      "fiber": 0
+    },
+    "portion": {
+      "label": "1 small breast",
+      "grams": 105,
+      "usda": "1 small breast"
     }
   },
   {

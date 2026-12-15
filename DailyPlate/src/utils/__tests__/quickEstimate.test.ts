@@ -5,6 +5,7 @@ import {
   estimateEntry,
   itemNutrition,
   mainsFor,
+  isRestaurantEntry,
   oilAllowance,
   oilApplies,
   OIL_NOTE,
@@ -20,8 +21,11 @@ describe("F6: quick estimate from USDA generic entries", () => {
   it("every item is a USDA entry with a portion and real nutrition (P1)", () => {
     expect(ESTIMATE_ITEMS.length).toBeGreaterThan(40);
     for (const i of ESTIMATE_ITEMS) {
-      expect(i.fdcId, i.id).toBeGreaterThan(0);
-      expect(i.usda.description, i.id).not.toBe("");
+      const entries = i.parts ?? [{ fdcId: i.fdcId!, usda: i.usda! }];
+      for (const e of entries) {
+        expect(e.fdcId, i.id).toBeGreaterThan(0);
+        expect(e.usda.description, i.id).not.toBe("");
+      }
       expect(i.portion.grams, i.id).toBeGreaterThan(0);
       expect(i.per100g.calories, i.id).toBeGreaterThan(0);
     }
@@ -34,17 +38,51 @@ describe("F6: quick estimate from USDA generic entries", () => {
     expect(portionLabel({ ...item("burrito-bean") })).not.toMatch(/each/);
   });
 
-  it("restaurant meals add 1 tbsp oil (~120 kcal) and say why; packaged doesn't", () => {
+  it("a bought main from a generic, home-style entry adds 1 tbsp oil (~120 kcal) and says why; packaged doesn't", () => {
     const oil = oilAllowance().calories;
     expect(oil).toBeGreaterThan(110);
     expect(oil).toBeLessThan(130);
-    const bought = estimate({ ...base, main: { id: "cheeseburger", times: 1 } })!;
-    const packaged = estimate({ ...base, place: "packaged", main: { id: "cheeseburger", times: 1 } })!;
+    const bought = estimate({ ...base, place: "mexican", main: { id: "burrito-bowl", times: 1 } })!;
+    const packaged = estimate({ ...base, place: "packaged", main: { id: "burrito-bowl", times: 1 } })!;
     expect(bought.oil).toBeCloseTo(oil, 5);
+    expect(bought.fatIncluded).toBe(false);
     expect(packaged.oil).toBe(0);
     expect(bought.calories - packaged.calories).toBeCloseTo(oil, 5);
-    expect(oilApplies("home")).toBe(true);
     expect(OIL_NOTE).toMatch(/1 tbsp \(120 kcal\)/);
+  });
+
+  it("entries USDA lists as restaurant or fast-food food skip the oil: their cooking fat is counted", () => {
+    for (const id of ["cheeseburger", "steak", "general-tso", "orange-chicken", "pizza-cheese", "fettuccine-alfredo", "chicken-alfredo"]) {
+      const e = estimate({ ...base, place: "sit_down", main: { id, times: 1 } })!;
+      expect(e.oil, id).toBe(0);
+      expect(e.fatIncluded, id).toBe(true);
+    }
+    expect(isRestaurantEntry("CRACKER BARREL, grilled sirloin steak")).toBe(true);
+    expect(isRestaurantEntry("Pasta with cream sauce, restaurant")).toBe(true);
+    expect(isRestaurantEntry("Burrito bowl, chicken")).toBe(false);
+    // Sides, sauces and the home place never trigger it; there are no drinks in the estimate.
+    expect(oilApplies("fast_food", item("rice"))).toBe(false);
+    expect(oilApplies("fast_food", item("ranch"))).toBe(false);
+    expect(oilApplies("home", item("burrito-bowl"))).toBe(false);
+    const withGenericSide = estimate({ ...base, main: { id: "cheeseburger", times: 1 }, sides: [{ id: "side-salad", times: 1 }] })!;
+    expect(withGenericSide.oil).toBe(0);
+  });
+
+  it("combos: chicken burrito, Caesar wrap and chicken Alfredo are two USDA entries each; parts aren't offered alone", () => {
+    const burrito = item("chicken-burrito");
+    expect(burrito.label).toBe("Chicken burrito");
+    expect(burrito.parts!.map((p) => p.id)).toEqual(["burrito-bowl", "flour-tortilla-xl"]);
+    expect(item("chicken-caesar-wrap").parts!.map((p) => p.id)).toEqual(["chicken-caesar-salad", "flour-tortilla-large"]);
+    expect(item("chicken-alfredo").parts!.map((p) => p.id)).toEqual(["fettuccine-alfredo", "grilled-chicken"]);
+    for (const id of ["chicken-burrito", "chicken-caesar-wrap", "chicken-alfredo"]) {
+      const combo = item(id);
+      const sum = combo.parts!.reduce((a, p) => a + itemNutrition(item(p.id), p.times).calories, 0);
+      expect(itemNutrition(combo, 1).calories, id).toBeCloseTo(sum, 0);
+      expect(combo.parts!.every((p) => p.fdcId > 0), id).toBe(true);
+    }
+    const offered = PLACES.flatMap((p) => mainsFor(p.id)).concat(mainsFor("home"));
+    expect(offered.some((m) => m.kind === "part")).toBe(false);
+    expect(mainsFor("mexican").map((m) => m.id)).toContain("chicken-burrito");
   });
 
   it("amount and size multiply the main; sides and sauces add up", () => {

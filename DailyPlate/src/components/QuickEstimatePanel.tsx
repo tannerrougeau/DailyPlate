@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import {
   AMOUNTS,
   estimate,
-  HOME_OIL_NOTE,
+  HOME_OIL_CHOICES,
   HOME_PLACE,
   mainsFor,
   OIL_NOTE,
   PLACES,
   portionLabel,
+  RESTAURANT_ENTRY_NOTE,
   SAUCES,
   SIDES,
   SIZES,
@@ -15,6 +16,7 @@ import {
   type EstimatePick,
   type EstimatePlace,
   type EstimateSize,
+  type HomeOil,
 } from "@/utils/quickEstimate";
 
 const chip = (on: boolean) =>
@@ -35,11 +37,12 @@ export function QuickEstimatePanel({ home, onLog }: { home?: boolean; onLog: (e:
   const [size, setSize] = useState<EstimateSize>("regular");
   const [sides, setSides] = useState<EstimatePick[]>([]);
   const [sauces, setSauces] = useState<EstimatePick[]>([]);
-  const [withoutOil, setWithoutOil] = useState(false);
+  // L9: home-cooked asks; nothing is assumed.
+  const [homeOil, setHomeOil] = useState<HomeOil | null>(null);
   const mains = useMemo(() => (place ? mainsFor(place) : []), [place]);
   const main = mains.find((m) => m.id === mainId) ?? null;
   const result = place
-    ? estimate({ place, main: mainId ? { id: mainId, times } : null, size, sides, sauces, withoutOil })
+    ? estimate({ place, main: mainId ? { id: mainId, times } : null, size, sides, sauces, homeOil: homeOil ?? "none" })
     : null;
 
   const toggle = (list: EstimatePick[], set: (l: EstimatePick[]) => void, id: string) =>
@@ -124,19 +127,28 @@ export function QuickEstimatePanel({ home, onLog }: { home?: boolean; onLog: (e:
             About {Math.round(result.calories / 10) * 10} kcal · {Math.round(result.protein)} g protein
           </p>
           <p className="text-xs text-slate-600">
-            {Math.round(result.carbs)} g carbs · {Math.round(result.fat)} g fat · from USDA generic entries
+            {Math.round(result.carbs)} g carbs · {Math.round(result.fat)} g fat · from USDA entries
           </p>
-          {result.oil > 0 && <p className="text-xs text-slate-600">{home ? HOME_OIL_NOTE : OIL_NOTE}</p>}
+          {!home && result.oil > 0 && <p className="text-xs text-slate-600">{OIL_NOTE}</p>}
+          {!home && result.fatIncluded && <p className="text-xs text-slate-600">{RESTAURANT_ENTRY_NOTE}</p>}
           {home && (
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input type="checkbox" checked={withoutOil} onChange={(e) => setWithoutOil(e.target.checked)} />
-              Cooked without oil
-            </label>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-800">Cooked with oil or butter?</p>
+              <div className="flex flex-wrap gap-2">
+                {HOME_OIL_CHOICES.map((c) => (
+                  <button key={c.id} type="button" className={chip(homeOil === c.id)} onClick={() => setHomeOil(c.id)}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {result.oil > 0 && <p className="text-xs text-slate-600">Includes about {Math.round(result.oil / 5) * 5} kcal of oil or butter.</p>}
+            </div>
           )}
           <button
             type="button"
+            disabled={home && homeOil == null}
             onClick={() => onLog(result)}
-            className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white"
+            className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50"
           >
             Log this estimate
           </button>
