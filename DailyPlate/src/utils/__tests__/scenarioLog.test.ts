@@ -202,3 +202,52 @@ describe("S-006 (F2, F3): Seared chicken thighs at a small calorie target", () =
     expect(recipeFitForTarget(thighs, small).fits).toBe(false);
   });
 });
+
+describe("S-007 (S10): lunch prep, 3 servings, cooked Monday", () => {
+  const monday = "2026-12-14";
+  const day = (offset: number) => {
+    const d = new Date(`${monday}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const regular = recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!;
+  const week = () => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [day(i), [meal("lunch", regular)]]));
+  const options: GenerateOptions = {
+    dislikedIds: [], dislikedChips: [], dislikedCustom: "", favoriteIds: [], favoriteChips: [], favoriteCustom: "",
+    slots: ["breakfast", "lunch", "dinner"], mealTiming: null, prioritizeMinProtein: false, minimumProteinGrams: null,
+  };
+  const profile = { weeklyMealPrepEnabled: true, weeklyMealPrepSlot: "lunch", weeklyMealPrepRepeatCount: 3, mealsPerDay: 3 } as unknown as UserProfile;
+  const planned = async () => {
+    const { applyWeeklyMealPrepToPlans } = await import("@/utils/weeklyMealPrep");
+    const keys = [0, 1, 2, 3, 4, 5, 6].map(day);
+    return applyWeeklyMealPrepToPlans(keys, week(), profile, options, [], 2000);
+  };
+  const prepDays = (plans: Record<string, PlannedMeal[]>) =>
+    Object.keys(plans).filter((d) => plans[d]!.some((m) => m.slot === "lunch" && m.mealPrep)).sort();
+
+  it("Monday lunch, then Tuesday and Wednesday lunch, not spread across the week", async () => {
+    const plans = await planned();
+    expect(prepDays(plans)).toEqual([day(0), day(1), day(2)]);
+    for (const i of [3, 4, 5, 6]) expect(plans[day(i)]![0]!.recipe.id).toBe(regular.id);
+    expect(plans[day(1)]![0]!.mealPrep).toMatchObject({ portionIndex: 2, cookDateKey: day(0) });
+  });
+
+  it("still one cook event for the repeat limit (Q4)", async () => {
+    const plans = await planned();
+    const prep = plans[day(0)]![0]!.recipe.id;
+    const signals = analyzePersonalizationSignals({ mealTracking: {}, dailyPlans: plans, plannedMeals: [], todayDateKey: day(0) });
+    expect(signals.recentCounts.get(prep)).toBe(1);
+  });
+
+  it("the user can move a leftover within 4 days of cooking; the day it leaves gets its lunch back", async () => {
+    const { leftoverMoveTargets, moveLeftover } = await import("@/utils/leftovers");
+    const plans = await planned();
+    const view = { dailyPlans: plans, mealTracking: {}, lockedDays: [], lockedMeals: [], isBought: () => false };
+    expect(leftoverMoveTargets(view, day(1), "lunch")).toEqual([day(3), day(4)]);
+    const moved = moveLeftover(view, day(1), "lunch", day(3))!;
+    expect(prepDays(moved)).toEqual([day(0), day(2), day(3)]);
+    expect(moved[day(1)]![0]!.recipe.id).toBe(regular.id);
+    expect(moved[day(3)]![0]!.mealPrep).toMatchObject({ portionIndex: 3 });
+    expect(moveLeftover(view, day(1), "lunch", day(5))).toBeNull();
+  });
+});

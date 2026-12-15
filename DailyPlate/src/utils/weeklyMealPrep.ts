@@ -10,18 +10,29 @@ import { recipeFitsSlot } from "@/utils/planningPrefs";
 import { recipeExcludedByDislikeChips } from "@/utils/chipMatching";
 import { recipeHasMealPrepOption } from "@/utils/mealPrep";
 import { createPlannedMeal, resolveRecipeMacros } from "@/utils/recipeDisplay";
-import { withReplacedMeal } from "@/utils/leftovers";
+import { FRIDGE_DAYS, withReplacedMeal } from "@/utils/leftovers";
 import { pickPreferredVariationId } from "@/utils/variationPrefs";
 
-function spreadDayIndices(totalDays: number, count: number): number[] {
-  if (count <= 0 || totalDays <= 0) return [];
-  const n = Math.min(count, totalDays);
-  if (n === 1) return [Math.floor(totalDays / 2)];
-  const indices: number[] = [];
-  for (let i = 0; i < n; i++) {
-    indices.push(Math.round((i * (totalDays - 1)) / (n - 1)));
+function addDays(dateKey: string, n: number): string {
+  const d = new Date(`${dateKey}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * S10: the batch is cooked on the first open day, and its leftovers take the same meal on the days
+ * right after, up to FRIDGE_DAYS after cooking (a 3-serving Monday lunch covers Mon, Tue and Wed).
+ * Locked days and days outside the plan are passed over.
+ */
+export function weeklyPrepDays(eligible: string[], repeatCount: number): string[] {
+  const cook = [...eligible].sort()[0];
+  if (!cook || repeatCount <= 0) return [];
+  const days = [cook];
+  for (let i = 1; i <= FRIDGE_DAYS && days.length < repeatCount; i++) {
+    const day = addDays(cook, i);
+    if (eligible.includes(day)) days.push(day);
   }
-  return [...new Set(indices)].sort((a, b) => a - b);
+  return days;
 }
 
 function mealPrepBoost(recipe: Recipe): number {
@@ -81,8 +92,7 @@ export function applyWeeklyMealPrepToPlans(
   const eligible = dateKeys.filter((k) => !lockedDays.includes(k));
   if (eligible.length === 0) return dailyPlans;
 
-  const prepIndices = spreadDayIndices(eligible.length, repeatCount);
-  const prepKeys = prepIndices.map((i) => eligible[i]!);
+  const prepKeys = weeklyPrepDays(eligible, repeatCount);
   const usedIds = new Set<string>();
   for (const key of eligible) {
     for (const m of dailyPlans[key] ?? []) usedIds.add(m.recipe.id);
@@ -127,6 +137,7 @@ export function applyWeeklyMealPrepToPlans(
         portionsCooked: prepKeys.length,
         portionIndex: index + 1,
         source: "weekly_prep",
+        cookDateKey: prepKeys[0],
       },
     });
     // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.

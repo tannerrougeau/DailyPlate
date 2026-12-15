@@ -49,6 +49,7 @@ import { trackingBadgeClass, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
 import { isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
+import { fromDateKey } from "@/utils/date";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { keepInPlace } from "@/utils/scrollAnchor";
@@ -105,6 +106,8 @@ export function MealCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [sizeUndo, setSizeUndo] = useState<{ message: string; undo: () => void } | null>(null);
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
+  const moveLeftover = useAppStore((s) => s.moveLeftover);
+  const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
   useEffect(() => {
     if (!sizeUndo) return;
     const t = window.setTimeout(() => setSizeUndo(null), 8000);
@@ -459,6 +462,23 @@ export function MealCard({
               inlineDetailsDropdown ? undefined : () => setDetailsOpen(true)
             }
             onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
+            moveTargets={
+              // S10: a leftover not eaten yet can move within its fridge window.
+              !actionsDisabled && !mealLocked && !trackingEntry && isLeftoverMeal(meal)
+                ? useAppStore
+                    .getState()
+                    .leftoverMoveTargets(effectiveDateKey, slot)
+                    .map((d) => ({ dateKey: d, label: fromDateKey(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) }))
+                : undefined
+            }
+            onMoveLeftover={(to) => {
+              const before = moveLeftover(effectiveDateKey, slot, to);
+              if (!before) return;
+              setSizeUndo({
+                message: `Leftover moved to ${fromDateKey(to).toLocaleDateString(undefined, { weekday: "long" })}`,
+                undo: () => restoreDailyPlans(before),
+              });
+            }}
             onDaySize={
               // Eaten, kept or locked meals (and past or locked days) keep their amounts.
               actionsDisabled || mealLocked || trackingEntry || meal.kept

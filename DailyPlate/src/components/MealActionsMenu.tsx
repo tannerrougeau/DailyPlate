@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ArrowLeftRight,
+  CalendarDays,
   ChefHat,
   Heart,
   Lock,
@@ -36,6 +37,9 @@ type MealActionsMenuProps = {
   onAddToMeal?: () => void;
   /** "Size today" for this day only; omitted when the meal is eaten, kept or locked. */
   onDaySize?: (size: DaySize | null) => void;
+  /** S10: a leftover can move to these days (same meal, within 4 days of cooking). */
+  moveTargets?: { dateKey: string; label: string }[];
+  onMoveLeftover?: (toDateKey: string) => void;
 };
 
 export function MealActionsMenu({
@@ -55,6 +59,8 @@ export function MealActionsMenu({
   onDetails,
   onAddToMeal,
   onDaySize,
+  moveTargets,
+  onMoveLeftover,
 }: MealActionsMenuProps) {
   useOverlayBack(true, onClose);
   function run(action: () => void) {
@@ -165,6 +171,28 @@ export function MealActionsMenu({
               hint="Ingredients, macros, and variations"
               onClick={() => run(onDetails)}
             />
+          )}
+          {onMoveLeftover && moveTargets && moveTargets.length > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl px-3 py-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <CalendarDays className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">Move leftover to</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {moveTargets.map((t) => (
+                    <button
+                      key={t.dateKey}
+                      type="button"
+                      onClick={() => run(() => onMoveLeftover(t.dateKey))}
+                      className="min-h-[36px] rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
           {onDaySize && <DaySizeRow value={meal.daySize} onChoose={(size) => run(() => onDaySize(size))} />}
         </div>

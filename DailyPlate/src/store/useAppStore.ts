@@ -120,7 +120,7 @@ import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { assumedSlots } from "@/utils/assumedMeals";
 import { pantryKey } from "@/utils/grocery";
-import { isLeftoverMeal, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
+import { isLeftoverMeal, leftoverMoveTargets, moveLeftover, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -790,6 +790,10 @@ export interface AppState {
    * Returns what changed and the plans before, for Undo.
    */
   placeBatchLeftovers: (dateKey: string, slot: MealSlotId) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  /** S10: days this leftover can move to (same meal, within 4 days of cooking, open). */
+  leftoverMoveTargets: (dateKey: string, slot: MealSlotId) => string[];
+  /** S10: move a leftover to another day in its window; returns the plans before, for Undo. */
+  moveLeftover: (fromDateKey: string, slot: MealSlotId, toDateKey: string) => Record<string, PlannedMeal[]> | null;
   /** S10 / G3: the cook day was skipped; the batch's later days get their regular meals back. */
   restoreSkippedBatch: (dateKey: string, slot: MealSlotId) => { restored: string[]; before: Record<string, PlannedMeal[]> } | null;
   /** S10 (b): "Made the whole recipe?" Yes turns the meal into a batch cooked today and places it. */
@@ -2077,6 +2081,25 @@ export const useAppStore = create<AppState>()(
           set({ dailyPlans: result.dailyPlans, plannedMeals: result.dailyPlans[s.todayDateKey] ?? s.plannedMeals });
         }
         return { placed: result.placed, extra: result.extra, before };
+      },
+
+      leftoverMoveTargets: (dateKey, slot) => {
+        const s = get();
+        return leftoverMoveTargets(leftoverView(s, { ...s.dailyPlans, [s.todayDateKey]: mealsForDate(s, s.todayDateKey) }), dateKey, slot);
+      },
+
+      moveLeftover: (fromDateKey, slot, toDateKey) => {
+        const s = get();
+        const before = s.dailyPlans;
+        const plans = moveLeftover(
+          leftoverView(s, { ...s.dailyPlans, [s.todayDateKey]: mealsForDate(s, s.todayDateKey) }),
+          fromDateKey,
+          slot,
+          toDateKey,
+        );
+        if (!plans) return null;
+        set({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals });
+        return before;
       },
 
       restoreSkippedBatch: (dateKey, slot) => {

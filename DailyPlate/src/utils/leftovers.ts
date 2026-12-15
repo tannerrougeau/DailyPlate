@@ -144,6 +144,61 @@ export function restoreSkippedBatch(
   return { dailyPlans: restored.length > 0 ? plans : dailyPlans, restored };
 }
 
+/** The day a batch is cooked: its first portion (or, failing that, its earliest day). */
+function cookDayOf(plans: Record<string, PlannedMeal[]>, batchId: string): string | null {
+  const days = Object.keys(plans)
+    .filter((d) => plans[d]!.some((m) => m.mealPrep?.batchId === batchId))
+    .sort();
+  const first = days.find((d) => plans[d]!.some((m) => m.mealPrep?.batchId === batchId && m.mealPrep.portionIndex === 1));
+  return first ?? days[0] ?? null;
+}
+
+/**
+ * S10: days a leftover can move to: within FRIDGE_DAYS after cooking, at the same meal, where that
+ * meal is open (not logged, locked, kept, bought or another batch) and doesn't already hold this batch.
+ */
+export function leftoverMoveTargets(view: PlanView, dateKey: string, slot: MealSlotId): string[] {
+  const meal = view.dailyPlans[dateKey]?.find((m) => m.slot === slot);
+  if (!meal?.mealPrep || !isLeftoverMeal(meal) || view.mealTracking[dateKey]?.[slot]) return [];
+  const { batchId } = meal.mealPrep;
+  const cook = meal.mealPrep.cookDateKey ?? cookDayOf(view.dailyPlans, batchId);
+  if (!cook) return [];
+  const out: string[] = [];
+  for (let i = 1; i <= FRIDGE_DAYS; i++) {
+    const day = addDays(cook, i);
+    if (day === dateKey) continue;
+    if (openFor(view, day, slot, batchId)) out.push(day);
+  }
+  return out;
+}
+
+/**
+ * S10: move a leftover to another day in its window. The day it leaves gets back the meal it had
+ * replaced (or, if none was kept, the target day's meal); the target day remembers its own meal.
+ * Portions are renumbered by date.
+ */
+export function moveLeftover(view: PlanView, fromDateKey: string, slot: MealSlotId, toDateKey: string): Record<string, PlannedMeal[]> | null {
+  if (!leftoverMoveTargets(view, fromDateKey, slot).includes(toDateKey)) return null;
+  const plans = { ...view.dailyPlans };
+  const leftover = plans[fromDateKey]!.find((m) => m.slot === slot)!;
+  const target = plans[toDateKey]!.find((m) => m.slot === slot)!;
+  const { replacedMeal, ...batch } = leftover.mealPrep!;
+  const back = replacedMeal ?? target;
+  plans[fromDateKey] = plans[fromDateKey]!.map((m) => (m.slot === slot ? { ...back, slot } : m));
+  plans[toDateKey] = plans[toDateKey]!.map((m) =>
+    m.slot === slot ? withReplacedMeal({ ...leftover, mealPrep: batch }, target) : m,
+  );
+  const days = Object.keys(plans)
+    .filter((d) => plans[d]!.some((m) => m.mealPrep?.batchId === batch.batchId))
+    .sort();
+  days.forEach((d, i) => {
+    plans[d] = plans[d]!.map((m) =>
+      m.mealPrep?.batchId === batch.batchId ? { ...m, mealPrep: { ...m.mealPrep, portionIndex: i + 1 } } : m,
+    );
+  });
+  return plans;
+}
+
 /** "2 portions didn't fit in the next 4 days. They freeze for up to 3 months." */
 export function extraPortionsText(extra: number): string | null {
   if (extra <= 0) return null;
