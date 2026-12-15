@@ -24,6 +24,16 @@ function addDays(dateKey: string, n: number): string {
  * right after, up to FRIDGE_DAYS after cooking (a 3-serving Monday lunch covers Mon, Tue and Wed).
  * Locked days and days outside the plan are passed over.
  */
+/** Most days one batch covers: the cook day plus FRIDGE_DAYS of leftovers. */
+export const MAX_BATCH_DAYS = 1 + FRIDGE_DAYS;
+
+/** S10: shown on the plan when the weekly-prep repeat count is more days than a batch keeps. */
+export function weeklyPrepCapNote(profile: Pick<UserProfile, "weeklyMealPrepEnabled" | "weeklyMealPrepRepeatCount"> | null | undefined): string | null {
+  if (!profile?.weeklyMealPrepEnabled) return null;
+  if ((profile.weeklyMealPrepRepeatCount ?? 3) <= MAX_BATCH_DAYS) return null;
+  return `Leftovers keep about ${FRIDGE_DAYS} days, so this batch covers ${MAX_BATCH_DAYS} days.`;
+}
+
 export function weeklyPrepDays(eligible: string[], repeatCount: number): string[] {
   const cook = [...eligible].sort()[0];
   if (!cook || repeatCount <= 0) return [];

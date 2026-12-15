@@ -237,3 +237,41 @@ describe("S10: weekly meal prep in a new plan remembers the meals its leftover d
     for (const d of later) expect(next[d]!.find((m) => m.mealPrep)!.mealPrep!.replacedMeal?.recipe.id).toBe(other.id);
   });
 });
+
+describe("S10: a weekly-prep repeat count past 5 days is capped at 5", () => {
+  const options = {
+    dislikedIds: [], dislikedChips: [], dislikedCustom: "", favoriteIds: [], favoriteChips: [], favoriteCustom: "",
+    slots: ["breakfast", "lunch", "dinner"] as MealSlotId[], mealTiming: null, prioritizeMinProtein: false, minimumProteinGrams: null,
+  };
+  const profile = (count: number) =>
+    ({ weeklyMealPrepEnabled: true, weeklyMealPrepSlot: "dinner", weeklyMealPrepRepeatCount: count, mealsPerDay: 3 }) as unknown as import("@/types/profile").UserProfile;
+
+  it("covers 5 days, cooks and buys 5 portions, and the days after keep their regular meals; the plan says why", async () => {
+    const { applyWeeklyMealPrepToPlans, weeklyPrepCapNote } = await import("@/utils/weeklyMealPrep");
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const plans = weekOf(dinner(other));
+    const keys = Object.keys(plans).sort();
+    const next = applyWeeklyMealPrepToPlans(keys, plans, profile(7), options, [], 2000);
+    const prep = keys.filter((d) => next[d]!.some((m) => m.mealPrep));
+    expect(prep).toEqual([day(0), day(1), day(2), day(3), day(4)]);
+    for (const d of [day(5), day(6)]) expect(next[d]![0]!).toMatchObject({ recipe: { id: other.id } });
+    const cook = next[day(0)]![0]!;
+    expect(cook.mealPrep!.portionsCooked).toBe(5);
+    // Grocery list: the batch is bought once, for 5 portions.
+    expect(batchServings(cook, 1)).toBe(5);
+    const list = groceriesFromMeals(keys.flatMap((d) => next[d]!), 1, undefined, new Set());
+    // Days 2–5 add nothing more; days 6 and 7 add their regular dinners.
+    expect(list).toEqual(groceriesFromMeals([cook, next[day(5)]![0]!, next[day(6)]![0]!], 1));
+    // Cooking amounts: the prep section sums the 5 planned days.
+    const lines = batchLines(prep.map((d) => ({ meal: next[d]![0]!, householdMult: 1 })));
+    const one = batchLines([{ meal: cook, householdMult: 1 }]);
+    const main = one.find((l) => l.ingredient.quantity > 0)!;
+    const five = lines.find((l) => l.ingredient.name === main.ingredient.name)!;
+    expect(five.ingredient.quantity / main.ingredient.quantity).toBeGreaterThan(4);
+    expect(five.ingredient.quantity / main.ingredient.quantity).toBeLessThan(6);
+    expect(weeklyPrepCapNote(profile(7))).toBe("Leftovers keep about 4 days, so this batch covers 5 days.");
+    expect(weeklyPrepCapNote(profile(4))).toBeNull();
+    expect(weeklyPrepCapNote({ ...profile(7), weeklyMealPrepEnabled: false })).toBeNull();
+  });
+});
