@@ -61,11 +61,17 @@ describe("L9: Add meal on Today", () => {
     ]);
   });
 
-  it("quick estimate from home includes the oil unless turned off", () => {
-    const input = { place: "home" as const, main: { id: "fried-rice", times: 2 }, size: "regular" as const, sides: [], sauces: [] };
-    const withOil = estimate(input)!;
-    const without = estimate({ ...input, withoutOil: true })!;
-    expect(withOil.calories - without.calories).toBeCloseTo(oilAllowance().calories, 5);
-    expect(estimateEntry("2026-12-14", undefined, withOil).slot).toBeUndefined();
+  it("quick estimate from home asks about oil or butter: none, 1 tsp or 1 tbsp, never the restaurant 1 tbsp on its own", () => {
+    const input = { place: "home" as const, main: { id: "pad-thai", times: 2 }, size: "regular" as const, sides: [], sauces: [] };
+    const none = estimate(input)!;
+    expect(none.oil).toBe(0);
+    expect(estimate({ ...input, homeOil: "none" })!.calories).toBeCloseTo(none.calories, 5);
+    const tsp = estimate({ ...input, homeOil: "tsp" })!;
+    const tbsp = estimate({ ...input, homeOil: "tbsp" })!;
+    expect(tsp.calories - none.calories).toBeCloseTo(oilAllowance("tsp").calories, 5);
+    expect(tbsp.calories - none.calories).toBeCloseTo(oilAllowance("tbsp").calories, 5);
+    expect(tbsp.oil / tsp.oil).toBeCloseTo(3, 1);
+    expect(none.fatIncluded).toBe(false);
+    expect(estimateEntry("2026-12-14", undefined, tbsp).slot).toBeUndefined();
   });
 });

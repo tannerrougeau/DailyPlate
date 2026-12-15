@@ -45,7 +45,8 @@ export function AddMealSheet({
   const [name, setName] = useState("");
   const [made, setMade] = useState(1);
   const [ate, setAte] = useState(1);
-  const [saveRecipe, setSaveRecipe] = useState(true);
+  // L9 offers to save it; off until the user ticks it.
+  const [saveRecipe, setSaveRecipe] = useState(false);
   const eaten = eatenFromPot(lines, made, ate);
 
   function finish(entry: MealTrackingEntry) {
