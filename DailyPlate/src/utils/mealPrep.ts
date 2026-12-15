@@ -93,6 +93,23 @@ export function maxSuggestedPortions(people: number): number {
   return (1 + FRIDGE_DAYS) * Math.max(1, Math.round(people));
 }
 
+/**
+ * S10: a portion count in steps of the household size, so every count fills whole days
+ * (2 people: 2, 4, 6…). One person: at least 2.
+ */
+export function snapPortions(portions: number, people: number): number {
+  const step = Math.max(1, Math.round(people));
+  const n = Number.isFinite(portions) ? portions : 0;
+  return Math.min(99 - (99 % step), Math.max(step === 1 ? 2 : step, Math.round(n / step) * step));
+}
+
+/** Preset counts: multiples of the household size up to the suggested limit, plus the limit. */
+export function portionPresets(people: number): number[] {
+  const step = Math.max(1, Math.round(people));
+  const max = maxSuggestedPortions(step);
+  return [...new Set([...MEAL_PREP_PORTION_PRESETS.filter((n) => n % step === 0 && n <= max), max])].sort((a, b) => a - b);
+}
+
 export type MealPrepPlacement = {
   /** Days the portions need: one portion per person each day. */
   daysNeeded: number;

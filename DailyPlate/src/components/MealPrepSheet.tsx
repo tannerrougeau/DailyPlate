@@ -8,12 +8,13 @@ import { countsFromOverride, formatHouseholdServingSplit, householdMultiplierFor
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { scaledIngredientsForMeal } from "@/utils/recipeDisplay";
 import {
-  MEAL_PREP_PORTION_PRESETS,
   defaultSlotForRecipe,
   formatMealPrepDayLabel,
   maxSuggestedPortions,
   mealPrepDayPickerKeys,
   mealPrepPlacement,
+  portionPresets,
+  snapPortions,
   resolveMealPrepVariationId,
   suggestMealPrepDateKeys,
 } from "@/utils/mealPrep";
@@ -48,10 +49,6 @@ export function MealPrepSheet({
   );
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
-  const portionsCooked = useCustom
-    ? Math.min(99, Math.max(2, Math.round(Number(customPortions) || 2)))
-    : portions;
-
   // S10: portions count everyone eating the meal (the household; today's "cooking for" override applies today).
   const householdCounts =
     defaultStartDateKey === todayDateKey
@@ -60,8 +57,10 @@ export function MealPrepSheet({
   const counts = resolveHouseholdCounts(userProfile, householdCounts);
   const people = Math.max(1, counts.adults + counts.children);
   const maxPortions = maxSuggestedPortions(people);
-  // Presets stop at what keeps in the fridge; a higher count can still be typed under Custom.
-  const presets = [...new Set([...MEAL_PREP_PORTION_PRESETS.filter((n) => n <= maxPortions), maxPortions])].sort((a, b) => a - b);
+  // Counts move in steps of the household size, so every count fills whole days. Presets stop at
+  // what keeps in the fridge; a higher count can still be typed under Custom.
+  const presets = portionPresets(people);
+  const portionsCooked = snapPortions(useCustom ? Number(customPortions) || people : portions, people);
   const placement = mealPrepPlacement(portionsCooked, people, selectedKeys.length);
 
   const startDate = defaultStartDateKey
@@ -184,13 +183,20 @@ export function MealPrepSheet({
             {useCustom && (
               <input
                 type="number"
-                min={2}
+                min={people === 1 ? 2 : people}
                 max={99}
+                step={people}
                 value={customPortions}
                 onChange={(e) => setCustomPortions(e.target.value)}
-                placeholder={`2–${maxPortions}`}
+                onBlur={() => setCustomPortions(String(portionsCooked))}
+                placeholder={`${people === 1 ? 2 : people}–${maxPortions}`}
                 className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 px-4 text-lg font-semibold outline-none focus:border-[#2563EB]"
               />
+            )}
+            {useCustom && people > 1 && customPortions !== "" && Number(customPortions) !== portionsCooked && (
+              <p className="text-xs text-slate-500">
+                Using {portionsCooked}, so every day has a portion for each of the {people} people eating.
+              </p>
             )}
           </section>
 

@@ -306,3 +306,39 @@ describe("S-008 (S10): manual meal prep, 7 portions, one person", () => {
     expect(ratio).toBeLessThan(7);
   });
 });
+
+describe("S-008 (S10): counts in steps of the household size; saved batches unchanged", () => {
+  it("Custom moves in steps of the household, so every count fills whole days", async () => {
+    const { mealPrepPlacement, portionPresets, snapPortions } = await import("@/utils/mealPrep");
+    expect([1, 2, 3, 7, 9, 10, 12].map((n) => snapPortions(n, 2))).toEqual([2, 2, 4, 8, 10, 10, 12]);
+    expect([1, 2, 3, 7].map((n) => snapPortions(n, 1))).toEqual([2, 2, 3, 7]);
+    expect(portionPresets(1)).toEqual([2, 4, 5]);
+    expect(portionPresets(2)).toEqual([2, 4, 6, 8, 10]);
+    expect(portionPresets(3)).toEqual([6, 15]);
+    for (const n of [2, 4, 6, 8, 10]) {
+      const p = mealPrepPlacement(n, 2, n / 2);
+      expect(p.placedDays * 2, `${n}`).toBe(n);
+      expect(p.unplaced).toBe(0);
+    }
+    // Above the limit, the extra portions are still named.
+    expect(mealPrepPlacement(12, 2, 5).unplacedText).toBe("2 portions not placed yet. Pick days for them or lower the count.");
+  });
+
+  it("a batch saved before stores days of food; its days and amounts read the same", async () => {
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const chili = byName("Turkey & Black Bean Chili");
+    // Saved earlier: 4 days of food for a 2-person household (portionsCooked = days).
+    const days = [1, 2, 3, 4].map((i) => ({
+      ...createPlannedMeal("dinner", chili),
+      mealPrep: { batchId: "old", portionsCooked: 4, portionIndex: i, source: "manual" as const },
+    }));
+    expect(batchServings(days[0]!, 2)).toBe(8);
+    const lines = batchLines(days.map((meal) => ({ meal, householdMult: 2 })));
+    const one = batchLines([{ meal: days[0]!, householdMult: 1 }]);
+    const name = one.find((l) => l.ingredient.quantity > 0)!.ingredient.name;
+    const ratio = lines.find((l) => l.ingredient.name === name)!.ingredient.quantity / one.find((l) => l.ingredient.name === name)!.ingredient.quantity;
+    expect(ratio).toBeGreaterThan(7);
+    expect(ratio).toBeLessThan(9);
+  });
+});
