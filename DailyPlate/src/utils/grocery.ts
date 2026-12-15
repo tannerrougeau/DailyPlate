@@ -145,13 +145,14 @@ function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
  * buy keeps quantity 0 and `have`, and shows as in the pantry (G6: never hidden).
  */
 export function applyPantryAmounts(items: GroceryItem[], amounts: Record<string, PantryAmount>): GroceryItem[] {
-  const left = new Map<string, { grams: number | null; quantity: number; unit: string }>();
+  const left = new Map<string, { grams: number | null; quantity: number; unit: string; entered: { quantity: number; unit: string } }>();
   for (const [name, a] of Object.entries(amounts)) {
     if (!(a.quantity > 0)) continue;
     left.set(pantryKey(name), {
       grams: gramsForIngredient({ name, quantity: a.quantity, unit: a.unit }),
       quantity: a.quantity,
       unit: a.unit.toLowerCase(),
+      entered: { quantity: a.quantity, unit: a.unit },
     });
   }
   if (left.size === 0) return items;
@@ -166,7 +167,8 @@ export function applyPantryAmounts(items: GroceryItem[], amounts: Record<string,
       const stockGrams = stock.grams ?? gramsForIngredient({ name: item.name, quantity: stock.quantity, unit: stock.unit });
       if (perUnit && perUnit > 0 && stockGrams != null) haveInUnit = stockGrams / perUnit;
     }
-    if (haveInUnit == null) return { ...item, pantryUnitMismatch: true };
+    // Not converted, never guessed: the full amount is bought, with what's at home shown beside it.
+    if (haveInUnit == null) return { ...item, pantryUnitMismatch: true, pantryHave: stock.entered };
     const used = Math.min(item.quantity, haveInUnit);
     // What's left at home after this row, in the pantry's own unit.
     const remainingShare = haveInUnit > 0 ? (haveInUnit - used) / haveInUnit : 0;
@@ -244,16 +246,37 @@ export function formatQty(v: number): string {
   return formatPracticalQty(v);
 }
 
+/** Units written the same for one or many: abbreviations, "whole" and sizes ("2 medium"). */
+const UNCOUNTED_UNIT = /^(g|kg|mg|oz|lb|lbs|ml|l|tbsp|tsp|fl oz|whole|small|medium|large|to taste|pinch of)$/i;
+
+/** "cup" → "cups" for more than one; abbreviations stay as they are. */
+export function unitWord(unit: string, quantity: number): string {
+  const u = unit.trim();
+  if (!u || quantity <= 1 || UNCOUNTED_UNIT.test(u) || /s$/i.test(u)) return u;
+  if (/(ch|sh|x)$/i.test(u)) return `${u}es`;
+  if (/[^aeiou]y$/i.test(u)) return `${u.slice(0, -1)}ies`;
+  return `${u}s`;
+}
+
+/** "2 cups", "1 cup", "200 g". */
+function amountText(quantity: number, unit: string): string {
+  const shown = formatQty(quantity);
+  return `${shown} ${shown === "1" ? unit.trim() : unitWord(unit, quantity)}`.trim();
+}
+
 /** Grocery line volume, e.g. "~1.5 lb" or "to taste". */
 export function groceryVolumeLabel(item: GroceryItem): string {
   const unit = item.unit.trim();
   if (unit.toLowerCase() === "to taste") return "to taste";
-  const base = `~${formatQty(item.quantity)} ${unit}`.trim();
+  const base = `~${amountText(item.quantity, unit)}`;
   // G7: what's at home was subtracted.
   if (item.have != null && item.have > 0 && item.quantity > 0) {
-    return `Buy ${base} (you have about ${`${formatQty(item.have)} ${unit}`.trim()})`;
+    return `Buy about ${amountText(item.quantity, unit)} (you have about ${amountText(item.have, unit)})`;
   }
-  if (item.pantryUnitMismatch) return `${base} · your pantry amount is in a different unit`;
+  // G7: units that can't be converted: the full amount, and what's at home as entered.
+  if (item.pantryUnitMismatch && item.pantryHave) {
+    return `${base} (you have ${amountText(item.pantryHave.quantity, item.pantryHave.unit)})`;
+  }
   return base;
 }
 
