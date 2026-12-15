@@ -12,6 +12,7 @@ import {
   isLeftoverMeal,
   leftoverOffer,
   placeLeftovers,
+  restoreSkippedBatch,
   type PlanView,
 } from "@/utils/leftovers";
 
@@ -148,5 +149,91 @@ describe("S10 through the store", () => {
     expect(s().dailyPlans[day(1)]![0]!.recipe.id).toBe(other.id);
     s().declineLeftoverOffer(day(0), "dinner");
     expect(s().leftoverOfferDeclined).toEqual([`${day(0)}:dinner`]);
+  });
+});
+
+describe("S10: leftovers take the same slot and replace that day's planned recipe", () => {
+  it("the planned recipe on the next days is replaced (not only empty slots), and remembered", () => {
+    const r = placeLeftovers(view(weekOf(dinner(prepRecipe, { mealPrep: batch(3) }))), day(0), "dinner");
+    for (const d of [day(1), day(2)]) {
+      const m = r.dailyPlans[d]!.find((x) => x.slot === "dinner")!;
+      expect(m.recipe.id).toBe(prepRecipe.id);
+      expect(m.mealPrep?.replacedMeal?.recipe.id).toBe(other.id);
+    }
+    expect(r.dailyPlans[day(3)]![0]!.recipe.id).toBe(other.id);
+  });
+});
+
+describe("S10 / G3: batches in the plan are placed when the plan is made", () => {
+  async function planned() {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const plans = weekOf(dinner(other));
+    useAppStore.setState({ todayDateKey: day(0), dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    const original = useAppStore.getState().dailyPlans;
+    useAppStore.getState().assignMealPrepBatch({ recipe: prepRecipe, slot: "dinner", portionsCooked: 3, dateKeys: [day(0), day(1), day(2)] });
+    return { store: useAppStore, original };
+  }
+  const anyBatchDays = (plans: Record<string, PlannedMeal[]>) => Object.keys(plans).filter((d) => plans[d]!.some((m) => m.mealPrep)).sort();
+
+  it("the leftover days hold the batch before the cook day, so the list leaves out the meals they replace", async () => {
+    const { store } = await planned();
+    const plans = store.getState().dailyPlans;
+    expect(anyBatchDays(plans)).toEqual([day(0), day(1), day(2)]);
+    expect(plans[day(1)]![0]!.mealPrep?.replacedMeal?.recipe.id).toBe(other.id);
+    expect(plans[day(0)]![0]!.mealPrep?.replacedMeal).toBeUndefined();
+    // Grocery list made before cooking: the batch once, nothing for the replaced dinners.
+    const counted = new Set<string>();
+    const week = [day(0), day(1), day(2)].flatMap((d) => plans[d]!);
+    const list = groceriesFromMeals(week, 1, undefined, counted);
+    expect(list).toEqual(groceriesFromMeals([plans[day(0)]![0]!], 1));
+  });
+
+  it("cook day skipped: the regular meals go back on those days and back on the grocery list; Undo puts the batch back", async () => {
+    const { store, original } = await planned();
+    const s = store.getState;
+    s().setMealTracking(day(0), "dinner", { status: "skipped", loggedAt: new Date().toISOString(), date: day(0), slot: "dinner" });
+    const r = s().restoreSkippedBatch(day(0), "dinner")!;
+    expect(r.restored).toEqual([day(1), day(2)]);
+    for (const d of [day(1), day(2)]) {
+      const m = s().dailyPlans[d]![0]!;
+      expect(m.recipe.id).toBe(other.id);
+      expect(m.mealPrep).toBeUndefined();
+    }
+    const back = groceriesFromMeals([s().dailyPlans[day(1)]![0]!, s().dailyPlans[day(2)]![0]!], 1);
+    expect(back).toEqual(groceriesFromMeals([original[day(1)]![0]!, original[day(2)]![0]!], 1));
+    expect(back.length).toBeGreaterThan(0);
+    s().restoreDailyPlans(r.before);
+    expect(anyBatchDays(s().dailyPlans)).toEqual([day(0), day(1), day(2)]);
+  });
+
+  it("logged days stay; without a remembered meal, the same recipe comes back as a regular meal", () => {
+    const plans = weekOf(dinner(prepRecipe, { mealPrep: batch(3) }));
+    plans[day(1)] = [dinner(prepRecipe, { mealPrep: { ...batch(3), portionIndex: 2 } })];
+    plans[day(2)] = [dinner(prepRecipe, { mealPrep: { ...batch(3), portionIndex: 3, replacedMeal: dinner(other) } })];
+    const logged = { [day(2)]: { dinner: { status: "all" as const, loggedAt: "", date: day(2), slot: "dinner" as const } } };
+    const r = restoreSkippedBatch(plans, logged, day(0), "dinner");
+    expect(r.restored).toEqual([day(1)]);
+    expect(r.dailyPlans[day(1)]![0]!).toMatchObject({ recipe: { id: prepRecipe.id } });
+    expect(r.dailyPlans[day(1)]![0]!.mealPrep).toBeUndefined();
+    expect(r.dailyPlans[day(2)]![0]!.mealPrep?.batchId).toBe("b1");
+    // A leftover day itself, or a meal that isn't a batch, changes nothing.
+    expect(restoreSkippedBatch(plans, {}, day(1), "dinner").restored).toEqual([]);
+    expect(restoreSkippedBatch(weekOf(dinner(other)), {}, day(0), "dinner").restored).toEqual([]);
+  });
+});
+
+describe("S10: weekly meal prep in a new plan remembers the meals its leftover days replace", () => {
+  it("each later prep day keeps the generated meal it took the place of", async () => {
+    const { applyWeeklyMealPrepToPlans } = await import("@/utils/weeklyMealPrep");
+    const plans = weekOf(dinner(other));
+    const profile = { weeklyMealPrepEnabled: true, weeklyMealPrepSlot: "dinner", weeklyMealPrepRepeatCount: 3, mealsPerDay: 3 } as unknown as import("@/types/profile").UserProfile;
+    const keys = Object.keys(plans).sort();
+    const next = applyWeeklyMealPrepToPlans(keys, plans, profile, { dislikedIds: [], dislikedChips: [], dislikedCustom: "", favoriteIds: [], favoriteChips: [], favoriteCustom: "", slots: ["breakfast", "lunch", "dinner"], mealTiming: null, prioritizeMinProtein: false, minimumProteinGrams: null }, [], 2000);
+    const prepDays = keys.filter((d) => next[d]!.some((m) => m.mealPrep?.source === "weekly_prep"));
+    expect(prepDays.length).toBe(3);
+    const [cookDay, ...later] = prepDays;
+    expect(next[cookDay!]!.find((m) => m.mealPrep)!.mealPrep!.replacedMeal).toBeUndefined();
+    for (const d of later) expect(next[d]!.find((m) => m.mealPrep)!.mealPrep!.replacedMeal?.recipe.id).toBe(other.id);
   });
 });

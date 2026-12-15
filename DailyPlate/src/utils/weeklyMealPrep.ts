@@ -10,6 +10,7 @@ import { recipeFitsSlot } from "@/utils/planningPrefs";
 import { recipeExcludedByDislikeChips } from "@/utils/chipMatching";
 import { recipeHasMealPrepOption } from "@/utils/mealPrep";
 import { createPlannedMeal, resolveRecipeMacros } from "@/utils/recipeDisplay";
+import { withReplacedMeal } from "@/utils/leftovers";
 import { pickPreferredVariationId } from "@/utils/variationPrefs";
 
 function spreadDayIndices(totalDays: number, count: number): number[] {
@@ -118,7 +119,7 @@ export function applyWeeklyMealPrepToPlans(
       scale = Math.min(1.5, Math.max(0.75, scale));
       scale = Math.round(scale * 10) / 10;
     }
-    const meal = createPlannedMeal(slot, recipe, {
+    const created = createPlannedMeal(slot, recipe, {
       scale,
       selectedVariationId: variationId,
       mealPrep: {
@@ -128,6 +129,8 @@ export function applyWeeklyMealPrepToPlans(
         source: "weekly_prep",
       },
     });
+    // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.
+    const meal = index > 0 ? withReplacedMeal(created, existing.find((m) => m.slot === slot)) : created;
     next[dateKey] = [...withoutSlot, meal].sort(
       (a, b) => slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot),
     );

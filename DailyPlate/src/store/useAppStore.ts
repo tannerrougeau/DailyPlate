@@ -120,7 +120,7 @@ import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
 import { assumedSlots } from "@/utils/assumedMeals";
 import { pantryKey } from "@/utils/grocery";
-import { isLeftoverMeal, placeLeftovers, type PlanView } from "@/utils/leftovers";
+import { isLeftoverMeal, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
 import type { MealSourceSlot } from "@/types/profile";
@@ -790,6 +790,8 @@ export interface AppState {
    * Returns what changed and the plans before, for Undo.
    */
   placeBatchLeftovers: (dateKey: string, slot: MealSlotId) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  /** S10 / G3: the cook day was skipped; the batch's later days get their regular meals back. */
+  restoreSkippedBatch: (dateKey: string, slot: MealSlotId) => { restored: string[]; before: Record<string, PlannedMeal[]> } | null;
   /** S10 (b): "Made the whole recipe?" Yes turns the meal into a batch cooked today and places it. */
   acceptLeftoverOffer: (dateKey: string, slot: MealSlotId, portionsCooked: number) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
   declineLeftoverOffer: (dateKey: string, slot: MealSlotId) => void;
@@ -2077,6 +2079,16 @@ export const useAppStore = create<AppState>()(
         return { placed: result.placed, extra: result.extra, before };
       },
 
+      restoreSkippedBatch: (dateKey, slot) => {
+        const s = get();
+        const before = s.dailyPlans;
+        const plans = { ...s.dailyPlans, [dateKey]: mealsForDate(s, dateKey) };
+        const result = restoreSkippedBatch(plans, s.mealTracking, dateKey, slot);
+        if (result.restored.length === 0) return null;
+        set({ dailyPlans: result.dailyPlans, plannedMeals: result.dailyPlans[s.todayDateKey] ?? s.plannedMeals });
+        return { restored: result.restored, before };
+      },
+
       acceptLeftoverOffer: (dateKey, slot, portionsCooked) => {
         const s = get();
         const meal = mealsForDate(s, dateKey).find((m) => m.slot === slot);
@@ -2502,8 +2514,9 @@ export const useAppStore = create<AppState>()(
         const nextDailyPlans = { ...state.dailyPlans };
         keys.forEach((dateKey, index) => {
           if (state.lockedDays.includes(dateKey)) return;
-          const existing = mealsForDate(state, dateKey).filter((m) => m.slot !== slot);
-          const meal = createPlannedMeal(slot, recipe, {
+          const day = mealsForDate(state, dateKey);
+          const existing = day.filter((m) => m.slot !== slot);
+          const created = createPlannedMeal(slot, recipe, {
             scale,
             selectedVariationId,
             mealPrep: {
@@ -2513,6 +2526,8 @@ export const useAppStore = create<AppState>()(
               source: "manual",
             },
           });
+          // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.
+          const meal = index > 0 ? withReplacedMeal(created, day.find((m) => m.slot === slot)) : created;
           const merged = [...existing, meal].sort(
             (a, b) => order.indexOf(a.slot) - order.indexOf(b.slot),
           );

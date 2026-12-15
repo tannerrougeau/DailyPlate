@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AddMealSheet } from "@/components/AddMealSheet";
-import { extraPortionsText, leftoverOffer } from "@/utils/leftovers";
+import { extraPortionsText, isLeftoverMeal, leftoverOffer } from "@/utils/leftovers";
 import { isBoughtMeal } from "@/utils/boughtMeals";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { withAssumed } from "@/utils/assumedMeals";
@@ -100,6 +100,7 @@ export function TodayScreen() {
   const [undo, setUndo] = useState<UndoState | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
   const placeBatchLeftovers = useAppStore((s) => s.placeBatchLeftovers);
+  const restoreSkippedBatch = useAppStore((s) => s.restoreSkippedBatch);
   const acceptLeftoverOffer = useAppStore((s) => s.acceptLeftoverOffer);
   const declineLeftoverOffer = useAppStore((s) => s.declineLeftoverOffer);
   const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
@@ -296,6 +297,14 @@ export function TodayScreen() {
     }
     let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry);
     let plansBefore: Record<string, PlannedMeal[]> | null = null;
+    if (entry.status === "skipped" && meal?.mealPrep && !isLeftoverMeal(meal)) {
+      // G3: a skipped cook day isn't cooked; the leftover days get their regular meals back.
+      const r = restoreSkippedBatch(todayDateKey, slot);
+      if (r) {
+        plansBefore = r.before;
+        message += `. Regular meals back on ${r.restored.map(dayName).join(", ")}`;
+      }
+    }
     if (entry.status !== "skipped" && meal) {
       if (meal.mealPrep) {
         // S10 (a): the batch is cooked; its leftovers go on the next open days.

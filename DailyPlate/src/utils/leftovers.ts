@@ -4,6 +4,9 @@
  * cooked) and never ask to cook again.
  *   (a) A planned batch: when its cook day is logged, portions not already on a later day are placed.
  *   (b) A normal recipe cooked whole: after Eaten, an offer turns it into a batch from today.
+ * Batches in the plan take their leftover days when the plan is made, so the grocery list leaves out
+ * the meals they replace. Each leftover day remembers the regular meal it replaced; if the cook day is
+ * skipped, those meals go back on the plan and the grocery list (G3).
  */
 import type { DayMealTracking, MealSlotId, PlannedMeal } from "@/types";
 import { mealFoodNutrition, dayHouseholdServings, isPackagedRecipe } from "@/utils/mealPortions";
@@ -54,10 +57,28 @@ function openFor(view: PlanView, dateKey: string, slot: MealSlotId, batchId: str
   return true;
 }
 
+/**
+ * The regular meal a leftover day replaces, kept so it can come back. A batch meal passes on the one
+ * it replaced; nothing is kept when the slot was empty.
+ */
+export function replacedMealOf(previous: PlannedMeal | undefined): PlannedMeal | undefined {
+  if (!previous) return undefined;
+  if (previous.mealPrep) return previous.mealPrep.replacedMeal;
+  return previous;
+}
+
+/** A batch meal for a leftover day, remembering the meal it took the place of. */
+export function withReplacedMeal(meal: PlannedMeal, previous: PlannedMeal | undefined): PlannedMeal {
+  const replaced = replacedMealOf(previous);
+  if (!meal.mealPrep || !replaced) return meal;
+  return { ...meal, mealPrep: { ...meal.mealPrep, replacedMeal: replaced } };
+}
+
 /** A leftover day's meal: the cooked dish, without that day's own extras. */
-function leftoverOf(cook: PlannedMeal, index: number, cookDateKey: string): PlannedMeal {
+function leftoverOf(cook: PlannedMeal, index: number, cookDateKey: string, previous: PlannedMeal | undefined): PlannedMeal {
   const { sides: _s, additions: _a, daySize: _d, kept: _k, generated: _g, ...rest } = cook;
-  return { ...rest, mealPrep: { ...cook.mealPrep!, portionIndex: index, cookDateKey } };
+  const { replacedMeal: _r, ...batch } = cook.mealPrep!;
+  return withReplacedMeal({ ...rest, mealPrep: { ...batch, portionIndex: index, cookDateKey } }, previous);
 }
 
 /**
@@ -76,7 +97,7 @@ export function placeLeftovers(view: PlanView, cookDateKey: string, slot: MealSl
   for (let i = 1; i <= FRIDGE_DAYS && missing > 0; i++) {
     const day = addDays(cookDateKey, i);
     if (holding(day) || !openFor({ ...view, dailyPlans: plans }, day, slot, batch.batchId)) continue;
-    plans[day] = plans[day]!.map((m) => (m.slot === slot ? leftoverOf(cook, 0, cookDateKey) : m));
+    plans[day] = plans[day]!.map((m) => (m.slot === slot ? leftoverOf(cook, 0, cookDateKey, m) : m));
     placed.push(day);
     missing -= 1;
   }
@@ -88,6 +109,39 @@ export function placeLeftovers(view: PlanView, cookDateKey: string, slot: MealSl
     );
   });
   return { dailyPlans: placed.length > 0 ? plans : view.dailyPlans, placed, extra: Math.max(0, missing) };
+}
+
+export type Restored = { dailyPlans: Record<string, PlannedMeal[]>; restored: string[] };
+
+/**
+ * G3: the cook day was skipped, so the batch wasn't cooked. Its later days that aren't logged get
+ * their regular meal back (or, from before meals were remembered, the same recipe as a regular meal
+ * to cook that day), so they're planned and bought as usual.
+ */
+export function restoreSkippedBatch(
+  dailyPlans: Record<string, PlannedMeal[]>,
+  mealTracking: Record<string, DayMealTracking | undefined>,
+  cookDateKey: string,
+  slot: MealSlotId,
+): Restored {
+  const cook = dailyPlans[cookDateKey]?.find((m) => m.slot === slot);
+  const batchId = cook?.mealPrep?.batchId;
+  if (!cook || !batchId || isLeftoverMeal(cook)) return { dailyPlans, restored: [] };
+  const plans = { ...dailyPlans };
+  const restored: string[] = [];
+  for (const dateKey of Object.keys(plans).sort()) {
+    if (dateKey <= cookDateKey) continue;
+    const meals = plans[dateKey]!;
+    if (!meals.some((m) => m.mealPrep?.batchId === batchId && !mealTracking[dateKey]?.[m.slot])) continue;
+    plans[dateKey] = meals.map((m) => {
+      if (m.mealPrep?.batchId !== batchId || mealTracking[dateKey]?.[m.slot]) return m;
+      if (m.mealPrep.replacedMeal) return { ...m.mealPrep.replacedMeal, slot: m.slot };
+      const { mealPrep: _p, weighedBatchGrams: _w, ...regular } = m;
+      return regular;
+    });
+    restored.push(dateKey);
+  }
+  return { dailyPlans: restored.length > 0 ? plans : dailyPlans, restored };
 }
 
 /** "2 portions didn't fit in the next 4 days. They freeze for up to 3 months." */

@@ -137,6 +137,11 @@ export interface MealPrepInfo {
   source?: MealPrepSource;
   /** First day the batch was cooked (for leftover labeling). */
   cookDateKey?: string;
+  /**
+   * S10 / G3: on a leftover day, the regular meal the batch took the place of. If the cook day is
+   * skipped, it goes back on the plan (and the grocery list).
+   */
+  replacedMeal?: PlannedMeal;
 }
 
 export type BeverageId =
@@ -265,4 +270,6 @@ export interface GroceryItem {
   have?: number;
   /** G7: a pantry amount is set but its unit can't be compared with this item's unit. */
   pantryUnitMismatch?: boolean;
+  /** G7: with a unit mismatch, the pantry amount as entered (shown next to the full amount). */
+  pantryHave?: { quantity: number; unit: string };
 }
