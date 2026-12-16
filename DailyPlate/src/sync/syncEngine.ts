@@ -55,7 +55,7 @@ export const useSyncUi = create<SyncUi>(() => ({
 
 type AppStoreApi = Pick<typeof useAppStore, "getState" | "setState" | "subscribe" | "getInitialState">;
 
-type KeyValueStorage = Pick<Storage, "getItem" | "setItem">;
+type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export type SyncEngineDeps = {
   store: AppStoreApi;
@@ -105,6 +105,24 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   function saveMeta(meta: SyncMeta) {
     storage.setItem(META_KEY, JSON.stringify(meta));
   }
+  /**
+   * The base is a convenience: if storage is full, drop it (merges then use the later-edit rule)
+   * rather than fail the sync or take space the app's own data needs.
+   */
+  function saveBase(doc: SyncDoc) {
+    try {
+      storage.setItem(BASE_KEY, JSON.stringify(baseFromDoc(doc, store.getState().todayDateKey)));
+    } catch {
+      clearBase();
+    }
+  }
+  function clearBase() {
+    try {
+      storage.removeItem(BASE_KEY);
+    } catch {
+      // Nothing more to do: without a base the later-edit rule applies.
+    }
+  }
   function loadBase(): BaseDoc | null {
     try {
       const parsed = JSON.parse(storage.getItem(BASE_KEY) ?? "null") as BaseDoc | null;
@@ -152,9 +170,10 @@ export function createSyncEngine(deps: SyncEngineDeps) {
 
   /** Saved at `revision`: both sides now hold `doc`, which becomes the base for the next merge. */
   function finished(meta: SyncMeta, revision: number, doc: SyncDoc) {
-    storage.setItem(BASE_KEY, JSON.stringify(baseFromDoc(doc)));
     const at = now().toISOString();
+    clearBase(); // never leave a base from an older revision next to the new one
     saveMeta({ ...meta, revision, lastSyncedAt: at });
+    saveBase(doc);
     retryDelay = RETRY_MIN_MS;
     setUi({ status: "synced", lastSyncedAt: at });
   }
@@ -400,7 +419,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       retryDelay = RETRY_MIN_MS;
       const meta = loadMeta();
       saveMeta({ ...meta, linkedUserId: null, revision: null, lastSyncedAt: null });
-      storage.setItem(BASE_KEY, "null");
+      clearBase();
       setUi({ status: "off", lastSyncedAt: null, checkedAccount: false, choice: null });
     },
     /** Connection came back or the app returned to the foreground. */

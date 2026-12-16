@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSyncEngine, META_KEY, useSyncUi, type SyncEngine } from "@/sync/syncEngine";
+import { BASE_KEY, createSyncEngine, META_KEY, useSyncUi, type SyncEngine } from "@/sync/syncEngine";
 import { decideFirstSignIn } from "@/sync/firstSignIn";
 import { fromUnits, summarize, toUnits } from "@/sync/syncDoc";
 import { localDoc, stampAll } from "@/sync/merge";
@@ -405,5 +405,31 @@ describe("S-010 (A1): PC tab left open and out of date while the phone saves cha
     expect(result.dailyPlans[TODAY].map((m) => m.recipe.name)).toEqual(["Eggs", "Curry"]);
     expect(result.mealTracking[TODAY].breakfast?.calories).toBe(400);
     expect(result.snackLogs[TODAY].map((e) => e.calories)).toEqual([150]);
+  });
+});
+
+describe("A1: the base copy never gets in the way of saving", () => {
+  it("storage full: the sync still finishes without a base, and later merges use the later-edit rule", async () => {
+    const remote = fakeRemote();
+    const phone = device(onboarded("lose"), remote);
+    await phone.engine.start(USER, "a@b.c");
+    const pc = device({}, remote);
+    const setItem = pc.storage.setItem.bind(pc.storage);
+    pc.storage.setItem = (k: string, v: string) => {
+      if (k === BASE_KEY) throw new DOMException("full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    await pc.engine.start(USER, "a@b.c");
+    expect(useSyncUi.getState().status).toBe("synced");
+    expect(pc.storage.getItem(BASE_KEY)).toBeNull();
+    expect(pc.meta()).toMatchObject({ linkedUserId: USER, revision: 1 });
+
+    phone.clock.advance(1);
+    phone.store.setState({ userProfile: profile("gain") } as never);
+    await phone.engine.syncNow();
+    pc.clock.advance(2);
+    await pc.engine.syncNow();
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "gain" });
+    expect(useSyncUi.getState().status).toBe("synced");
   });
 });

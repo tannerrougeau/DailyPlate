@@ -106,13 +106,32 @@ export type MergeResult = {
  */
 export type BaseDoc = { units: Record<string, { h: string; value?: unknown }> };
 
-const MERGEABLE = /^(s|plan)\|/;
+/** Plan days older than this keep only a fingerprint in the base (to keep storage small). */
+export const BASE_PLAN_DAYS_BACK = 14;
 
-export function baseFromDoc(doc: SyncDoc): BaseDoc {
+/** The first plan day whose value the base keeps: `BASE_PLAN_DAYS_BACK` days before today. */
+export function basePlanCutoff(todayDateKey: string): string {
+  const d = new Date(`${todayDateKey}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - BASE_PLAN_DAYS_BACK);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Sections and plan days from `planCutoff` on keep their value; everything else only a fingerprint. */
+function keepsValue(key: string, planCutoff: string): boolean {
+  if (key.startsWith("s|")) return true;
+  return key.startsWith("plan|") && key.slice(5) >= planCutoff;
+}
+
+/**
+ * The base to store after a sync. Units without a value (older plan days, logs, recipes) still
+ * tell which side changed them; if both did, the later edit wins (the rule without a base).
+ */
+export function baseFromDoc(doc: SyncDoc, todayDateKey: string): BaseDoc {
+  const planCutoff = basePlanCutoff(todayDateKey);
   const units: BaseDoc["units"] = {};
   for (const [key, e] of Object.entries(doc.units)) {
     if ("deleted" in e) units[key] = { h: DELETED };
-    else units[key] = MERGEABLE.test(key) ? { h: fingerprint(e.value), value: e.value } : { h: fingerprint(e.value) };
+    else units[key] = keepsValue(key, planCutoff) ? { h: fingerprint(e.value), value: e.value } : { h: fingerprint(e.value) };
   }
   return { units };
 }
