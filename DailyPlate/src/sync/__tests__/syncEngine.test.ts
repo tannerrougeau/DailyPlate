@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSyncEngine, META_KEY, useSyncUi, type SyncEngine } from "@/sync/syncEngine";
 import { decideFirstSignIn } from "@/sync/firstSignIn";
 import { summarize, toUnits } from "@/sync/syncDoc";
+import { localDoc, stampAll } from "@/sync/merge";
+import { accountGate } from "@/sync/accountGate";
 import { clock, defaults, fakeRemote, log, makeStore, meal, memoryStorage, profile, TODAY } from "./helpers";
 
 const USER = "user-1";
@@ -33,7 +35,7 @@ const onboarded = (goal = "maintain", extra: Record<string, unknown> = {}) => ({
 
 afterEach(() => {
   while (engines.length) engines.pop()!.dispose();
-  useSyncUi.setState({ status: "off", choice: null, lastSyncedAt: null, recovering: false });
+  useSyncUi.setState({ status: "off", choice: null, lastSyncedAt: null, checkedAccount: false, recovering: false });
 });
 
 describe("first sign-in on a device", () => {
@@ -228,5 +230,106 @@ describe("signing out", () => {
     expect(await a.engine.flushBeforeSignOut(200)).toBe(false);
     a.engine.stop();
     expect(a.store.getState().favoriteIds).toEqual(["x"]);
+  });
+});
+
+describe("S-009 (A1): account created from an empty PC browser, real data on the phone", () => {
+  const profileGoal = (remote: ReturnType<typeof fakeRemote>) =>
+    (remote.rows.get(USER)!.doc.units["s|profile"] as { value: { userProfile: { goal: string } | null } }).value.userProfile
+      ?.goal;
+
+  it("the empty PC signs in first: it doesn't link or upload, and says there's nothing to sync", async () => {
+    const remote = fakeRemote();
+    const pc = device({}, remote);
+    await pc.engine.start(USER, "a@b.c");
+    expect(remote.calls.insert + remote.calls.update).toBe(0);
+    expect(remote.rows.has(USER)).toBe(false);
+    expect(pc.meta()?.linkedUserId ?? null).toBeNull();
+    expect(useSyncUi.getState()).toMatchObject({ status: "nothingToSync", checkedAccount: true });
+  });
+
+  it("the phone then uploads, and the PC downloads the phone's data", async () => {
+    const remote = fakeRemote();
+    const pc = device({}, remote);
+    await pc.engine.start(USER, "a@b.c");
+    const phone = device(onboarded("lose"), remote);
+    await phone.engine.start(USER, "a@b.c");
+    expect(phone.meta().linkedUserId).toBe(USER);
+    expect(profileGoal(remote)).toBe("lose");
+
+    pc.clock.advance(5);
+    await pc.engine.syncNow();
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "lose" });
+    expect(pc.store.getState().onboardingComplete).toBe(true);
+    expect(pc.meta().linkedUserId).toBe(USER);
+    expect(profileGoal(remote)).toBe("lose");
+  });
+
+  it("a blank account row left by an older version isn't touched by an empty device", async () => {
+    const remote = fakeRemote();
+    const blank = toUnits(defaults() as never);
+    remote.rows.set(USER, { doc: localDoc(blank, stampAll(blank, "2026-12-14T07:00:00.000Z")), revision: 1 });
+    await device({}, remote).engine.start(USER, "a@b.c");
+    expect(remote.calls.update).toBe(0);
+    await device(onboarded("lose"), remote).engine.start(USER, "a@b.c");
+    expect(profileGoal(remote)).toBe("lose");
+  });
+
+  it("an empty device that gets data while the account is still empty uploads it", async () => {
+    const remote = fakeRemote();
+    const pc = device({}, remote);
+    await pc.engine.start(USER, "a@b.c");
+    pc.store.setState(onboarded("gain") as never);
+    await vi.waitFor(() => expect(remote.rows.has(USER)).toBe(true));
+    expect(profileGoal(remote)).toBe("gain");
+    expect(pc.meta().linkedUserId).toBe(USER);
+  });
+
+  it("an empty device that finishes onboarding after the phone uploaded asks which to keep, and downloads the replaced copy first", async () => {
+    const remote = fakeRemote();
+    const pc = device({}, remote);
+    await pc.engine.start(USER, "a@b.c");
+    await device(onboarded("lose"), remote).engine.start(USER, "a@b.c");
+
+    pc.store.setState(onboarded("gain") as never);
+    await vi.waitFor(() => expect(useSyncUi.getState().choice).not.toBeNull());
+    expect(remote.rows.get(USER)!.revision).toBe(1);
+    expect(profileGoal(remote)).toBe("lose");
+
+    expect(await pc.engine.resolveChoice("account")).toBe(true);
+    expect((pc.downloads[0].data as { account: { userProfile: { goal: string } } }).account.userProfile.goal).toBe("gain");
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "lose" });
+  });
+});
+
+describe("A1: a device that hasn't been set up checks the account before onboarding", () => {
+  it("gate: waits for the account, then shows the app, onboarding, or onboarding with a note", () => {
+    const ui = (status: string, checkedAccount: boolean) => ({ status, checkedAccount }) as never;
+    expect(accountGate(false, false, ui("off", false), false)).toBe("onboarding");
+    expect(accountGate(true, true, ui("pending", false), false)).toBe("app");
+    expect(accountGate(true, false, ui("pending", false), false)).toBe("checking");
+    expect(accountGate(true, false, ui("syncing", false), true)).toBe("onboardingOffline");
+    expect(accountGate(true, false, ui("nothingToSync", true), false)).toBe("onboarding");
+    expect(accountGate(true, false, ui("notSynced", true), false)).toBe("onboardingOffline");
+  });
+
+  it("the account has data: it comes down and the device skips onboarding", async () => {
+    const remote = fakeRemote();
+    await device(onboarded("lose"), remote).engine.start(USER, "a@b.c");
+    const fresh = device({}, remote);
+    const started = fresh.engine.start(USER, "a@b.c");
+    expect(accountGate(true, fresh.store.getState().onboardingComplete, useSyncUi.getState(), false)).toBe("checking");
+    await started;
+    expect(fresh.store.getState().onboardingComplete).toBe(true);
+    expect(accountGate(true, fresh.store.getState().onboardingComplete, useSyncUi.getState(), false)).toBe("app");
+  });
+
+  it("the account can't be reached: onboarding shows with the note, and the device stays unlinked", async () => {
+    const remote = fakeRemote();
+    remote.setOffline(true);
+    const fresh = device({}, remote);
+    await fresh.engine.start(USER, "a@b.c");
+    expect(accountGate(true, false, useSyncUi.getState(), false)).toBe("onboardingOffline");
+    expect(fresh.meta()?.linkedUserId ?? null).toBeNull();
   });
 });
