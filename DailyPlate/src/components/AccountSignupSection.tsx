@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { accountsAvailable } from "@/sync/supabase";
+import { NewPasswordFields, PasswordField, passwordPairProblem } from "@/components/PasswordField";
 import {
   authMessage,
-  MIN_PASSWORD_LENGTH,
   resendConfirmation,
   sendPasswordReset,
   signIn,
@@ -32,6 +32,7 @@ export function AccountSignupSection({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [result, setResult] = useState<AuthResult | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -69,6 +70,7 @@ export function AccountSignupSection({
   const switchTo = (next: Mode) => {
     setMode(next);
     setResult(null);
+    setConfirm("");
   };
 
   const heading =
@@ -106,16 +108,11 @@ export function AccountSignupSection({
             placeholder="you@example.com"
             className={inputClass}
           />
-          {mode !== "forgot" && (
-            <input
-              type="password"
-              aria-label="Password"
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === "signup" ? `Password (${MIN_PASSWORD_LENGTH}+ characters)` : "Password"}
-              className={inputClass}
-            />
+          {mode === "signup" && (
+            <NewPasswordFields password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
+          )}
+          {mode === "signin" && (
+            <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
           )}
           {mode === "signup" && <p className="text-xs leading-relaxed text-slate-500">{PRIVACY_NOTE}</p>}
           {message && (
@@ -130,12 +127,12 @@ export function AccountSignupSection({
               onClick={() => void handleResend()}
               className="text-sm font-semibold text-[#2563EB] underline-offset-2 hover:underline"
             >
-              Send the confirmation link again
+              Resend confirmation email
             </button>
           )}
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || (mode === "signup" && passwordPairProblem(password, confirm) !== null)}
             className="min-h-[48px] w-full rounded-2xl bg-[#2563EB] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
           >
             {mode === "signup" ? "Create account" : mode === "signin" ? "Sign in" : "Send reset link"}
