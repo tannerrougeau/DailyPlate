@@ -8,12 +8,14 @@ import type { AppState, useAppStore } from "@/store/useAppStore";
 import { buildExport, exportFileName } from "./exportData";
 import { decideFirstSignIn } from "./firstSignIn";
 import {
+  baseFromDoc,
   emptyMeta,
   localDoc,
   mergeDocs,
   metaFromDoc,
   stampAll,
   stampChanges,
+  type BaseDoc,
   type SyncMeta,
 } from "./merge";
 import type { RemoteRow, RemoteStore } from "./supabase";
@@ -68,6 +70,8 @@ export type SyncEngineDeps = {
 };
 
 export const META_KEY = "dailyplate-sync-meta";
+/** The copy this device and the account last agreed on (merge.ts BaseDoc). */
+export const BASE_KEY = "dailyplate-sync-base";
 const MAX_ATTEMPTS = 3;
 const RETRY_MIN_MS = 30_000;
 const RETRY_MAX_MS = 5 * 60_000;
@@ -100,6 +104,14 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   }
   function saveMeta(meta: SyncMeta) {
     storage.setItem(META_KEY, JSON.stringify(meta));
+  }
+  function loadBase(): BaseDoc | null {
+    try {
+      const parsed = JSON.parse(storage.getItem(BASE_KEY) ?? "null") as BaseDoc | null;
+      return parsed?.units ? parsed : null;
+    } catch {
+      return null;
+    }
   }
 
   const values = () => toUnits(store.getState());
@@ -138,7 +150,9 @@ export function createSyncEngine(deps: SyncEngineDeps) {
     retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
   }
 
-  function finished(meta: SyncMeta, revision: number) {
+  /** Saved at `revision`: both sides now hold `doc`, which becomes the base for the next merge. */
+  function finished(meta: SyncMeta, revision: number, doc: SyncDoc) {
+    storage.setItem(BASE_KEY, JSON.stringify(baseFromDoc(doc)));
     const at = now().toISOString();
     saveMeta({ ...meta, revision, lastSyncedAt: at });
     retryDelay = RETRY_MIN_MS;
@@ -152,14 +166,14 @@ export function createSyncEngine(deps: SyncEngineDeps) {
     const doc = localDoc(vals, units);
     const res = row ? await remote.update(userId, doc, row.revision) : await remote.insert(userId, doc);
     if (res === "conflict") return false;
-    finished({ ...loadMeta(), linkedUserId: userId, units }, res.revision);
+    finished({ ...loadMeta(), linkedUserId: userId, units }, res.revision, doc);
     return true;
   }
 
   /** The account's data replaces this device's (download, or "Keep the account's"). */
   function takeRemote(userId: string, row: RemoteRow) {
     applyDoc(row.doc);
-    finished({ ...loadMeta(), linkedUserId: userId, units: metaFromDoc(row.doc) }, row.revision);
+    finished({ ...loadMeta(), linkedUserId: userId, units: metaFromDoc(row.doc) }, row.revision, row.doc);
     // Normalizing may have filled in newer defaults; those go up on the next round.
     if (stamp()) queueSync();
   }
@@ -218,7 +232,12 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       stamp();
       let meta = loadMeta();
       const before = values();
-      const { doc, localChanged, remoteChanged } = mergeDocs(localDoc(before, meta.units), row?.doc ?? null, now());
+      const { doc, localChanged, remoteChanged } = mergeDocs(
+        localDoc(before, meta.units),
+        row?.doc ?? null,
+        now(),
+        loadBase(),
+      );
       if (localChanged) {
         // Something changed on this device while we were waiting: start over with it.
         if (fingerprint(values()) !== fingerprint(before)) continue;
@@ -227,7 +246,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
         saveMeta(meta);
       }
       if (!remoteChanged && row) {
-        finished(meta, row.revision);
+        finished(meta, row.revision, doc);
         if (stamp()) queueSync();
         return true;
       }
@@ -236,7 +255,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
         row = await remote.fetch(userId);
         continue;
       }
-      finished(meta, res.revision);
+      finished(meta, res.revision, doc);
       if (stamp()) queueSync();
       return true;
     }
@@ -381,6 +400,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       retryDelay = RETRY_MIN_MS;
       const meta = loadMeta();
       saveMeta({ ...meta, linkedUserId: null, revision: null, lastSyncedAt: null });
+      storage.setItem(BASE_KEY, "null");
       setUi({ status: "off", lastSyncedAt: null, checkedAccount: false, choice: null });
     },
     /** Connection came back or the app returned to the foreground. */
