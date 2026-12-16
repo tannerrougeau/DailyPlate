@@ -7,6 +7,7 @@ import { useSyncUi, type SyncStatus } from "@/sync/syncEngine";
 export function syncStatusText(status: SyncStatus, lastSyncedAt: string | null, now: Date = new Date()): string {
   if (status === "syncing") return "Syncing…";
   if (status === "pending") return "Saving changes…";
+  if (status === "nothingToSync") return "Nothing to sync yet";
   if (status === "notSynced" || !lastSyncedAt) return "Not synced yet";
   return `Last synced ${timeAgo(lastSyncedAt, now)}`;
 }

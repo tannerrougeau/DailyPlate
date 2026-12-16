@@ -20,6 +20,7 @@ import type { RemoteRow, RemoteStore } from "./supabase";
 import {
   fingerprint,
   fromUnits,
+  hasAccountData,
   lastChangedAt,
   liveValues,
   summarize,
@@ -28,11 +29,14 @@ import {
   type SyncDoc,
 } from "./syncDoc";
 
-export type SyncStatus = "off" | "pending" | "syncing" | "synced" | "notSynced";
+/** nothingToSync: signed in, but neither this device nor the account has data yet (A1): not linked. */
+export type SyncStatus = "off" | "pending" | "syncing" | "synced" | "notSynced" | "nothingToSync";
 
 export type SyncUi = {
   status: SyncStatus;
   lastSyncedAt: string | null;
+  /** The first look at the account since signing in has finished (whatever the outcome). */
+  checkedAccount: boolean;
   /** Set when both this device and the account have different data: the user picks one. */
   choice: { local: DataSummary; remote: DataSummary } | null;
   /** Opened from a password reset link: show "Set a new password". */
@@ -42,6 +46,7 @@ export type SyncUi = {
 export const useSyncUi = create<SyncUi>(() => ({
   status: "off",
   lastSyncedAt: null,
+  checkedAccount: false,
   choice: null,
   recovering: false,
 }));
@@ -196,6 +201,12 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       return true;
     }
     if (action === "upload") return replaceRemote(userId, row);
+    if (!hasAccountData(local)) {
+      // A1: nothing here to keep, so don't link and don't write. Once this device has data, or the
+      // account does, the next round uploads, downloads or asks.
+      setUi({ status: "nothingToSync" });
+      return true;
+    }
     // merge: link, keeping this device's change times, and fall through to a normal merge.
     saveMeta({ ...loadMeta(), linkedUserId: userId });
     return mergeAndSave(userId, row);
@@ -249,6 +260,8 @@ export function createSyncEngine(deps: SyncEngineDeps) {
         setUi({ status: "notSynced" });
         scheduleRetry();
       }
+    } finally {
+      if (user?.id === id && !useSyncUi.getState().checkedAccount) setUi({ checkedAccount: true });
     }
   }
 
@@ -283,7 +296,12 @@ export function createSyncEngine(deps: SyncEngineDeps) {
 
   const unsubscribe = store.subscribe(() => {
     if (applying || !user || pendingChoice) return;
-    if (loadMeta().linkedUserId !== user.id) return;
+    if (loadMeta().linkedUserId !== user.id) {
+      // Not linked yet (nothing to sync, or the first look failed). Once this device has data,
+      // look again: the first sign-in decision uploads it, or asks if the account has data too.
+      if (hasAccountData(values())) queueSync();
+      return;
+    }
     if (useSyncUi.getState().status !== "syncing") setUi({ status: "pending" });
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
@@ -296,9 +314,14 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   return {
     /** Signed in (or the app opened with a saved session). */
     start(userId: string, email: string) {
+      const sameUser = user?.id === userId;
       user = { id: userId, email };
       const meta = loadMeta();
-      setUi({ status: "pending", lastSyncedAt: meta.linkedUserId === userId ? meta.lastSyncedAt : null });
+      setUi({
+        status: "pending",
+        lastSyncedAt: meta.linkedUserId === userId ? meta.lastSyncedAt : null,
+        ...(sameUser ? {} : { checkedAccount: false }),
+      });
       return syncNow();
     },
     syncNow,
@@ -358,7 +381,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       retryDelay = RETRY_MIN_MS;
       const meta = loadMeta();
       saveMeta({ ...meta, linkedUserId: null, revision: null, lastSyncedAt: null });
-      setUi({ status: "off", lastSyncedAt: null, choice: null });
+      setUi({ status: "off", lastSyncedAt: null, checkedAccount: false, choice: null });
     },
     /** Connection came back or the app returned to the foreground. */
     wake() {

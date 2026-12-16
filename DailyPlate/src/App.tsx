@@ -14,11 +14,30 @@ import { TodayScreen } from "@/screens/TodayScreen";
 import { useAppStore } from "@/store/useAppStore";
 import { AccountSheets } from "@/components/AccountSheets";
 import { accountsAvailable } from "@/sync/supabase";
+import { useSyncUi } from "@/sync/syncEngine";
+import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate } from "@/sync/accountGate";
 
 export default function App() {
   const nav = useAppStore((s) => s.nav);
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const [showLogin, setShowLogin] = useState(false);
+  const userId = useAppStore((s) => s.authSession?.userId ?? null);
+  const syncStatus = useSyncUi((s) => s.status);
+  const checkedAccount = useSyncUi((s) => s.checkedAccount);
+  const [checkTimedOut, setCheckTimedOut] = useState<string | null>(null);
+  const gate = accountGate(
+    userId != null,
+    onboardingComplete === true,
+    { status: syncStatus, checkedAccount },
+    checkTimedOut != null && checkTimedOut === userId,
+  );
+
+  // A1: a slow connection can't keep a new device on "Checking your account…".
+  useEffect(() => {
+    if (gate !== "checking" || !userId) return;
+    const id = setTimeout(() => setCheckTimedOut(userId), ACCOUNT_CHECK_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [gate, userId]);
 
   useEffect(() => {
     const persistApi = useAppStore.persist;
@@ -44,10 +63,26 @@ export default function App() {
     );
   }
 
+  if (gate === "checking") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-cream px-6">
+        <p className="text-base text-slate-600" role="status">
+          Checking your account…
+        </p>
+      </div>
+    );
+  }
+
   if (onboardingComplete !== true) {
     return (
       <div className="min-h-dvh bg-cream">
         <AddToHomeScreenBanner />
+        {gate === "onboardingOffline" && (
+          <p className="mx-auto max-w-lg px-4 pt-4 text-sm text-slate-600" role="status">
+            Couldn't reach your account. If you've used DailyPlate elsewhere, you'll be asked which data to
+            keep once you're back online.
+          </p>
+        )}
         <OnboardingFlow onLogin={accountsAvailable() ? () => setShowLogin(true) : undefined} />
         <AccountSheets />
       </div>

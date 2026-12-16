@@ -133,6 +133,12 @@ The list covers only what still needs buying for the days selected.
 - **G6. Pantry items** stay visible, shown pre-checked, never hidden. *Live*
 - **G7. Pantry amounts:** each pantry item can carry an amount (e.g., about 500 g of rice left), and the grocery list subtracts it so only the shortfall is bought. *Live*
 
+## Accounts and sync
+
+Signing in links a device to the user's account so their data follows them between devices. Sync never loses data the user entered.
+
+- **A1. Account data is never silently replaced.** A device with nothing to sync doesn't change the account. A device that hasn't been set up takes the account's data instead of starting over. When a device and the account both have data, the user chooses which to keep, and the replaced copy is downloaded first. A device that's out of date catches up before its changes are saved. *Proposed*
+
 ## Scenario log
 
 Each scenario that shaped a rule, newest first; each becomes an automated test.
@@ -147,6 +153,8 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-006 | Nov 23 | Seared chicken thighs at a small calorie target | Over target even at 0.5× (fatty cut) | Leave it to Swap or Keep; generation picks other meals | F2, F3 | Live |
 | S-007 | Dec 15 | Lunch prep, 3 servings, cooked Monday | Weekly prep spread the portions across the week (e.g., Mon, Thu, Sun) | Monday lunch, then Tuesday and Wednesday lunch; the user can move them | S10 | Live |
 | S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Live |
+| S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Proposed |
+| S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Proposed |
 
 ## Open questions
 
