@@ -11,7 +11,7 @@
  *       rules re-size today's and future meals.
  *   (b) First sign-in on that phone, into a new empty account, keeps the data and uploads it.
  */
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fixture from "./__fixtures__/mainSavedState.json";
 import { fakeRemote, memoryStorage } from "@/sync/__tests__/helpers";
 
@@ -30,11 +30,19 @@ const withoutPortion = (plans: Record<string, unknown[]>) =>
   );
 
 beforeAll(async () => {
+  // The fixture was saved on its todayDateKey; load it on that day so the test passes on any date.
+  // Only Date is faked, so promises and timers still run normally.
+  const [y, m, d] = String(saved.todayDateKey).split("-").map(Number);
+  vi.useFakeTimers({ now: new Date(y, m - 1, d, 12), toFake: ["Date"] });
   storage.setItem("dailyplate-storage", JSON.stringify(fixture));
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", { localStorage: storage });
   ({ useAppStore } = await import("@/store/useAppStore"));
   await useAppStore.persist.rehydrate();
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 describe("(a) data saved by the live app (main) loads with nothing lost", () => {
