@@ -10,6 +10,8 @@ import { getSupabase, supabaseRemote } from "./supabase";
 import { createSyncEngine, useSyncUi, type SyncEngine } from "./syncEngine";
 
 export const MIN_PASSWORD_LENGTH = 8;
+/** How often an open, visible tab checks the account for changes from other devices. */
+const CATCH_UP_INTERVAL_MS = 2 * 60_000;
 
 export type AuthResult =
   | "ok"
@@ -93,12 +95,17 @@ export function initAccounts(): void {
   });
 
   window.addEventListener("online", () => engine?.wake());
+  // A1: a tab that stays open catches up with the account before the user edits in it, so it
+  // doesn't save over another device's newer changes with an old copy.
   let lastWake = 0;
-  document.addEventListener("visibilitychange", () => {
+  const catchUp = () => {
     if (document.visibilityState !== "visible" || Date.now() - lastWake < 30_000) return;
     lastWake = Date.now();
     engine?.wake();
-  });
+  };
+  document.addEventListener("visibilitychange", catchUp);
+  window.addEventListener("focus", catchUp);
+  setInterval(catchUp, CATCH_UP_INTERVAL_MS);
 }
 
 export async function signUp(email: string, password: string): Promise<AuthResult> {

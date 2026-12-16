@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDoc, mergeDocs, stampChanges, emptyMeta, metaFromDoc } from "@/sync/merge";
+import { baseFromDoc, localDoc, mergeDocs, stampChanges, emptyMeta, metaFromDoc } from "@/sync/merge";
 import { fromUnits, liveValues, toUnits, SYNCED_FIELDS, type SyncDoc } from "@/sync/syncDoc";
 import { defaults, log, meal, profile, TODAY } from "./helpers";
 
@@ -65,10 +65,56 @@ describe("merge rules", () => {
     expect(result.dinner?.calories).toBe(700);
   });
 
-  it("same day plan changed on both devices: the later edit wins for that day", () => {
-    const a = deviceDoc({ dailyPlans: { [TODAY]: [meal("lunch", "Soup")] } }, T2);
-    const b = deviceDoc({ dailyPlans: { [TODAY]: [meal("lunch", "Bowl")] } }, T1);
-    expect(merged(mergeDocs(a, b).doc).dailyPlans[TODAY][0].recipe.name).toBe("Soup");
+  it("same day plan changed on both devices: merged meal by meal; the later edit wins only for the same meal", () => {
+    const day = (meals: unknown[]) => ({ dailyPlans: { [TODAY]: meals } });
+    const base = deviceDoc(day([meal("breakfast", "Oats"), meal("lunch", "Bowl")]), T1);
+    // Device A changes breakfast at T3; device B changes lunch and adds dinner at T2.
+    const a = deviceDoc(day([meal("breakfast", "Eggs"), meal("lunch", "Bowl")]), T3);
+    const b = deviceDoc(day([meal("breakfast", "Oats"), meal("lunch", "Soup"), meal("dinner", "Stew")]), T2);
+    const names = (doc: SyncDoc) => merged(doc).dailyPlans[TODAY].map((m) => `${m.slot}:${m.recipe.name}`);
+    const both = ["breakfast:Eggs", "lunch:Soup", "dinner:Stew"];
+    expect(names(mergeDocs(a, b, new Date(T3), baseFromDoc(base, TODAY)).doc)).toEqual(both);
+    expect(names(mergeDocs(b, a, new Date(T3), baseFromDoc(base, TODAY)).doc)).toEqual(both);
+
+    // Both changed lunch: the later edit wins for lunch; breakfast from A is still kept.
+    const a2 = deviceDoc(day([meal("breakfast", "Eggs"), meal("lunch", "Wrap")]), T3);
+    expect(names(mergeDocs(a2, b, new Date(T3), baseFromDoc(base, TODAY)).doc)).toEqual(["breakfast:Eggs", "lunch:Wrap", "dinner:Stew"]);
+  });
+
+  it("the base keeps values for sections and plan days from 14 days ago on; older days keep a fingerprint", () => {
+    const plan = [meal("lunch", "Bowl")];
+    const doc = deviceDoc({ dailyPlans: { "2026-11-29": plan, "2026-11-30": plan, [TODAY]: plan, "2026-12-20": plan } }, T1);
+    const base = baseFromDoc(doc, TODAY).units;
+    expect(base["plan|2026-11-29"]).toEqual({ h: expect.any(String) });
+    expect(base["plan|2026-11-30"].value).toBeDefined();
+    expect(base[`plan|${TODAY}`].value).toBeDefined();
+    expect(base["plan|2026-12-20"].value).toBeDefined();
+    expect(base["s|profile"].value).toBeDefined();
+
+    // An old day changed on both sides: the later edit wins for the day.
+    const day = (name: string) => ({ dailyPlans: { "2026-11-29": [meal("lunch", name), meal("dinner", "Stew")] } });
+    const old = deviceDoc(day("Bowl"), T1);
+    const a = deviceDoc({ dailyPlans: { "2026-11-29": [meal("lunch", "Soup"), meal("dinner", "Stew")] } }, T2);
+    const b = deviceDoc({ dailyPlans: { "2026-11-29": [meal("lunch", "Bowl"), meal("dinner", "Curry")] } }, T3);
+    const out = merged(mergeDocs(a, b, new Date(T3), baseFromDoc(old, TODAY)).doc).dailyPlans["2026-11-29"];
+    expect(out.map((m) => m.recipe.name)).toEqual(["Bowl", "Curry"]);
+  });
+
+  it("with a base, a unit changed on one side only takes that side, whatever the clocks say", () => {
+    const base = deviceDoc({ favoriteIds: ["a"] }, T2);
+    const stale = deviceDoc({ favoriteIds: ["a"] }, T3); // same value, newer clock
+    const changed = deviceDoc({ favoriteIds: ["a", "b"] }, T1); // real change, older clock
+    expect(merged(mergeDocs(stale, changed, new Date(T3), baseFromDoc(base, TODAY)).doc).favoriteIds).toEqual(["a", "b"]);
+    expect(merged(mergeDocs(changed, stale, new Date(T3), baseFromDoc(base, TODAY)).doc).favoriteIds).toEqual(["a", "b"]);
+  });
+
+  it("a section changed on both sides is merged field by field", () => {
+    const base = deviceDoc({ favoriteIds: ["a"], dislikedIds: [] }, T1);
+    const a = deviceDoc({ favoriteIds: ["a", "b"], dislikedIds: [] }, T3);
+    const b = deviceDoc({ favoriteIds: ["a"], dislikedIds: ["x"] }, T2);
+    const out = merged(mergeDocs(a, b, new Date(T3), baseFromDoc(base, TODAY)).doc);
+    expect(out.favoriteIds).toEqual(["a", "b"]);
+    expect(out.dislikedIds).toEqual(["x"]);
   });
 
   it("snacks logged on both devices are combined", () => {

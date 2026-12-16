@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSyncEngine, META_KEY, useSyncUi, type SyncEngine } from "@/sync/syncEngine";
+import { BASE_KEY, createSyncEngine, META_KEY, useSyncUi, type SyncEngine } from "@/sync/syncEngine";
 import { decideFirstSignIn } from "@/sync/firstSignIn";
-import { summarize, toUnits } from "@/sync/syncDoc";
+import { fromUnits, summarize, toUnits } from "@/sync/syncDoc";
 import { localDoc, stampAll } from "@/sync/merge";
 import { accountGate } from "@/sync/accountGate";
 import { clock, defaults, fakeRemote, log, makeStore, meal, memoryStorage, profile, TODAY } from "./helpers";
@@ -331,5 +331,105 @@ describe("A1: a device that hasn't been set up checks the account before onboard
     await fresh.engine.start(USER, "a@b.c");
     expect(accountGate(true, false, useSyncUi.getState(), false)).toBe("onboardingOffline");
     expect(fresh.meta()?.linkedUserId ?? null).toBeNull();
+  });
+});
+
+describe("S-010 (A1): PC tab left open and out of date while the phone saves changes", () => {
+  /** Phone signs in with data; the PC (its clock 10 minutes ahead) downloads it. */
+  async function phoneAndPc(phoneData: Record<string, unknown> = {}) {
+    const remote = fakeRemote();
+    const phone = device(onboarded("lose", phoneData), remote);
+    await phone.engine.start(USER, "a@b.c");
+    const pc = device({}, remote, clock("2026-12-14T08:10:00.000Z"));
+    await pc.engine.start(USER, "a@b.c");
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "lose" });
+    return { remote, phone, pc };
+  }
+  const account = (remote: ReturnType<typeof fakeRemote>) =>
+    fromUnits(
+      Object.fromEntries(
+        Object.entries(remote.rows.get(USER)!.doc.units).flatMap(([k, e]) => ("deleted" in e ? [] : [[k, e.value]])),
+      ),
+      defaults() as never,
+      TODAY,
+    );
+
+  it("the stale PC edits one setting: it catches up first and keeps both devices' changes", async () => {
+    const { remote, phone, pc } = await phoneAndPc();
+    phone.clock.advance(1);
+    phone.store.setState({ userProfile: profile("gain"), favoriteIds: ["oats"], lastBeverageBySlot: { breakfast: "coffee" } } as never);
+    await phone.engine.syncNow();
+    expect(remote.rows.get(USER)!.revision).toBe(2);
+
+    // The PC still has revision 1, and its clock says its edit is newest.
+    pc.store.setState({ dislikedIds: ["liver"], dismissedUsageNotes: { ...defaults().dismissedUsageNotes, today: true } } as never);
+    await pc.engine.syncNow();
+    const result = account(remote);
+    expect(result.userProfile).toMatchObject({ goal: "gain" }); // phone's profile, untouched by the PC
+    expect(result.favoriteIds).toEqual(["oats"]); // phone's taste field
+    expect(result.dislikedIds).toEqual(["liver"]); // PC's taste field, same section
+    expect(result.lastBeverageBySlot).toEqual({ breakfast: "coffee" }); // phone's settings field
+    expect(result.dismissedUsageNotes.today).toBe(true); // PC's settings field, same section
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "gain" });
+
+    await phone.engine.syncNow();
+    expect(phone.store.getState().dislikedIds).toEqual(["liver"]);
+  });
+
+  it("the stale PC changes nothing: it takes the phone's changes even with its clock ahead", async () => {
+    const { remote, phone, pc } = await phoneAndPc();
+    phone.clock.advance(1);
+    phone.store.setState({ userProfile: profile("gain") } as never);
+    await phone.engine.syncNow();
+    await pc.engine.syncNow();
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "gain" });
+    expect(account(remote).userProfile).toMatchObject({ goal: "gain" });
+  });
+
+  it("same day on both devices: breakfast changed and logged on the phone, dinner changed and a snack logged on the PC", async () => {
+    const day = { dailyPlans: { [TODAY]: [meal("breakfast", "Oats"), meal("dinner", "Stew")] } };
+    const { remote, phone, pc } = await phoneAndPc(day);
+    phone.clock.advance(1);
+    phone.store.setState({
+      dailyPlans: { [TODAY]: [meal("breakfast", "Eggs"), meal("dinner", "Stew")] },
+      mealTracking: { [TODAY]: { breakfast: log("2026-12-14T08:01:00.000Z", 400) } },
+    } as never);
+    await phone.engine.syncNow();
+
+    pc.store.setState({
+      dailyPlans: { [TODAY]: [meal("breakfast", "Oats"), meal("dinner", "Curry")] },
+      snackLogs: { [TODAY]: [log("2026-12-14T08:11:00.000Z", 150)] },
+    } as never);
+    await pc.engine.syncNow();
+    const result = account(remote);
+    expect(result.dailyPlans[TODAY].map((m) => m.recipe.name)).toEqual(["Eggs", "Curry"]);
+    expect(result.mealTracking[TODAY].breakfast?.calories).toBe(400);
+    expect(result.snackLogs[TODAY].map((e) => e.calories)).toEqual([150]);
+  });
+});
+
+describe("A1: the base copy never gets in the way of saving", () => {
+  it("storage full: the sync still finishes without a base, and later merges use the later-edit rule", async () => {
+    const remote = fakeRemote();
+    const phone = device(onboarded("lose"), remote);
+    await phone.engine.start(USER, "a@b.c");
+    const pc = device({}, remote);
+    const setItem = pc.storage.setItem.bind(pc.storage);
+    pc.storage.setItem = (k: string, v: string) => {
+      if (k === BASE_KEY) throw new DOMException("full", "QuotaExceededError");
+      setItem(k, v);
+    };
+    await pc.engine.start(USER, "a@b.c");
+    expect(useSyncUi.getState().status).toBe("synced");
+    expect(pc.storage.getItem(BASE_KEY)).toBeNull();
+    expect(pc.meta()).toMatchObject({ linkedUserId: USER, revision: 1 });
+
+    phone.clock.advance(1);
+    phone.store.setState({ userProfile: profile("gain") } as never);
+    await phone.engine.syncNow();
+    pc.clock.advance(2);
+    await pc.engine.syncNow();
+    expect(pc.store.getState().userProfile).toMatchObject({ goal: "gain" });
+    expect(useSyncUi.getState().status).toBe("synced");
   });
 });
