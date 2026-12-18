@@ -83,7 +83,10 @@ export default function App() {
             keep once you're back online.
           </p>
         )}
-        <OnboardingFlow onLogin={accountsAvailable() ? () => setShowLogin(true) : undefined} />
+        <OnboardingFlow
+          onLogin={accountsAvailable() ? () => setShowLogin(true) : undefined}
+          onFinish={(result) => useAppStore.getState().completeOnboarding(result)}
+        />
         <AccountSheets />
       </div>
     );
