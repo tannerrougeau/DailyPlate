@@ -104,6 +104,8 @@ export type NextStepProfileFields = Partial<
     | "minimumProteinGrams"
     | "minimumProteinCustom"
     | "customShares"
+    | "goal"
+    | "weightKg"
     | "customCaloriesKcal"
     | "customCaloriesBelowFloorOk"
     | "assumeMeals"

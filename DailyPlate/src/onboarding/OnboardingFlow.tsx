@@ -34,6 +34,7 @@ import {
   planningDefaultsForNewProfile,
 } from "@/utils/planningPrefs";
 import { goalLinkedProteinGrams } from "@/utils/proteinMinimum";
+import { GOAL_OPTIONS } from "@/utils/goals";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import {
   ChoiceScreen,
@@ -74,12 +75,6 @@ const BASIC_STEPS: Exclude<Step, "welcome" | "personalize">[] = [
 
 export const QUESTIONS_OPTIONAL_LINE = "Questions are always optional. Skip or pause them anytime.";
 
-const GOAL_OPTIONS: { id: MainGoal; label: string }[] = [
-  { id: "lose", label: "Lose weight" },
-  { id: "maintain", label: "Maintain weight" },
-  { id: "gain", label: "Gain muscle" },
-  { id: "health", label: "Improve energy & health" },
-];
 
 const SEX_OPTIONS = [
   { id: "male" as const, label: "Male" },

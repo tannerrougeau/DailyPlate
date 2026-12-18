@@ -28,6 +28,7 @@ import { MinimumProteinSettings } from "@/components/MinimumProteinSettings";
 import { MACRO_SPLIT_OPTIONS } from "@/utils/macroSplit";
 import { DisplaySettings } from "@/components/DisplaySettings";
 import { HowIEatSettings } from "@/components/HowIEatSettings";
+import { GoalWeightSettings } from "@/components/GoalWeightSettings";
 import { PersonalizationSettings } from "@/components/PersonalizationSettings";
 import { ScanSettings } from "@/components/ScanSettings";
 import { withMealSourcePlan } from "@/utils/fitYourLife";
@@ -238,6 +239,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        <GoalWeightSettings />
 
         <div className="border-b border-slate-100 pb-5">
           <AccountSection />
