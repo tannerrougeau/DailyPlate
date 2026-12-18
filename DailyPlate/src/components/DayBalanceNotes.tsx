@@ -69,19 +69,24 @@ export function RebalanceOffer({
   );
 }
 
-export function mealCeilingText(slot: MealSourceSlot, share: number): string {
-  return `${slot.charAt(0).toUpperCase()}${slot.slice(1)} is about ${Math.round(share * 100)}% of today's calories. Keep it that way, or spread some into a snack?`;
+/** D9 in kcal, not percent: "Dinner is about 1,300 of today's 2,000 kcal. …" */
+export function mealCeilingText(slot: MealSourceSlot, share: number, dailyKcal: number): string {
+  const meal = (Math.round((share * dailyKcal) / 10) * 10).toLocaleString();
+  const day = Math.round(dailyKcal).toLocaleString();
+  return `${slot.charAt(0).toUpperCase()}${slot.slice(1)} is about ${meal} of today's ${day} kcal. Keep it that way, or spread some into a snack?`;
 }
 
 /** D9: one meal above 60% of the day. Keep is remembered for this meal setup. */
 export function MealCeilingNotice({
   slot,
   share,
+  dailyKcal,
   onKeep,
   onSpread,
 }: {
   slot: MealSourceSlot;
   share: number;
+  dailyKcal: number;
   onKeep: () => void;
   onSpread: () => void;
 }) {
@@ -98,7 +103,7 @@ export function MealCeilingNotice({
         </>
       }
     >
-      {mealCeilingText(slot, share)}
+      {mealCeilingText(slot, share, dailyKcal)}
     </OfferCard>
   );
 }

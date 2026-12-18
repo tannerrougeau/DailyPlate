@@ -136,14 +136,14 @@ export function TodayScreen() {
   // D4: where freed calories went, with Decline; a Large-only setup keeps the plain note.
   // D2: with the user's own split, these notes about Light/Large and skipped meals don't apply.
   const freedNote = prefs && !prefs.custom
-    ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed)
+    ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed, prefs.pattern)
     : null;
   const shareNote = prefs && !prefs.custom && !freedNote ? mealShareNote(profileSlots, prefs.sizes) : null;
   // D9: one meal above 60% of the day.
   const overCeiling = prefs ? mealAboveCeiling(profileSlots, prefs, targets.calories) : null;
   const askCeiling =
     prefs != null &&
-    shouldAskMealCeiling(overCeiling, userProfile?.mealCeiling, mealSetupKey(profileSlots, prefs.sizes));
+    shouldAskMealCeiling(overCeiling, userProfile?.mealCeiling, mealSetupKey(profileSlots, prefs.sizes, prefs.pattern));
   // T8: said once.
   const showFloorNote =
     userProfile != null && !floorNoteDismissed && calorieFloorApplies(userProfile, targets.calories);
@@ -510,6 +510,7 @@ export function TodayScreen() {
           <MealCeilingNotice
             slot={overCeiling.slot}
             share={overCeiling.share}
+            dailyKcal={targets.calories}
             onKeep={() => chooseCeiling("keep")}
             onSpread={() => chooseCeiling("spread")}
           />
