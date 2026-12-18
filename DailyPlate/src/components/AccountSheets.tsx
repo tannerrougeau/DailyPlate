@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { goalLabel } from "@/utils/goals";
 import { useSyncUi } from "@/sync/syncEngine";
 import type { DataSummary } from "@/sync/syncDoc";
 import {
@@ -35,17 +36,11 @@ function Sheet({ labelledBy, children }: { labelledBy: string; children: React.R
   );
 }
 
-const GOAL_LABEL: Record<string, string> = {
-  lose: "Lose weight",
-  maintain: "Maintain",
-  gain: "Gain weight",
-  health: "Eat healthier",
-};
 
 export function summaryLines(s: DataSummary): string[] {
   const lines: string[] = [];
   if (s.goal || s.calories) {
-    const goal = s.goal ? (GOAL_LABEL[s.goal] ?? s.goal) : null;
+    const goal = s.goal ? goalLabel(s.goal) : null;
     lines.push([goal, s.calories ? `${s.calories.toLocaleString()} kcal a day` : null].filter(Boolean).join(" · "));
   } else {
     lines.push("No profile yet");

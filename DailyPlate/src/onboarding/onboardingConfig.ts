@@ -5,7 +5,7 @@
  * Q1: everyone answers STEPS; "Personalized" then asks PERSONALIZED_TOPICS one at a time, each
  * optional, and a topic with `when` is only asked when its rule holds.
  */
-import type { ActivityLevel, BiologicalSex, MainGoal } from "@/types/profile";
+import type { ActivityLevel, BiologicalSex } from "@/types/profile";
 
 // ── Steps everyone sees, in order ────────────────────────────────────────────────────────────────
 
@@ -80,12 +80,8 @@ export const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string; recommended?:
 
 export const DEFAULT_ACTIVITY: ActivityLevel = "moderate";
 
-export const GOAL_OPTIONS: { id: MainGoal; label: string }[] = [
-  { id: "lose", label: "Lose weight" },
-  { id: "maintain", label: "Maintain weight" },
-  { id: "gain", label: "Gain muscle" },
-  { id: "health", label: "Improve energy & health" },
-];
+/** The goal choices: one list, shared with Settings (src/utils/goals.ts). */
+export { GOAL_OPTIONS } from "@/utils/goals";
 
 export const CHOICE_TEXT = {
   title: "How should DailyPlate work for you?",

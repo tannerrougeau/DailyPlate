@@ -38,6 +38,7 @@ The day's calories and protein are set first; carbs and fat fill what's left.
 - **T6. Consistent misses get a follow-up.** If tracking shows targets missed on most days over a week, the app proposes an adjustment to the targets, the recipes or a hand-set value, aiming for a plan the user is satisfied with that still moves toward the goal. *Live*
 - **T7. Conflicts are flagged.** If a request (e.g., a recipe change) would clash with a hand-set value or the user's stated tastes, the app points out the trade-off and lets them choose. *Live*
 - **T8. Calorie floor:** plans don't go below 1,200 kcal a day for women or 1,500 for men; when the floor applies, the app says so once. If the user asks for a target below the floor, the app explains and asks them to confirm instead of blocking it. *Live*
+- **T9. Goal and weight can change any time.** Both are changed from the top of Settings. The app recalculates targets, shows the current and new calories and protein side by side, and applies them only with a Yes (P5). Hand-set values stay (T5), and the floor still applies (T8). Today and future days re-size; past days and logs don't change. *Proposed*
 
 ## Splitting the day across meals
 
@@ -99,7 +100,7 @@ A meal fits when it lands close to its target; when scaling can't get it there, 
 
 Plans get more personal only as fast as the user's own answers and actions take them.
 
-- **Q1. Basic or Personalized** is chosen at the end of onboarding and can be switched in Settings. Foods to avoid is asked of everyone. The questionnaire starts simple and adds questions based on earlier answers; check-ins work the same way. *Live (branching: Proposed, to be designed together and tested)*
+- **Q1. Basic or Personalized** is chosen at the end of onboarding and can be switched in Settings. Foods to avoid is asked of everyone. The questionnaire starts simple and adds questions based on earlier answers; check-ins work the same way. The amount of detail shown in Settings follows the questionnaire answers, and Goal and Current weight always sit at the top of Settings. *Live (branching and Settings detail: Proposed, to be designed together and tested)*
 - **Q2. Question pacing:** one at a time, at most every 3 days (up to two at the end of a check-in). After 3 skips in a row, every 7 days. Yes / Not now / No, where No waits 30 days. Questions can be paused anytime and never appear in Basic. *Live*
 - **Q3. Likes and dislikes** act on that recipe only. A conclusion about an ingredient or cuisine needs a pattern (3 recipes sharing it) and a Yes to a question. Applied conclusions are listed at the next check-in, where the user can undo or adjust them. *Live*
 - **Q4. Variety:** a swapped-away recipe is weighted down for 30 days. A recipe appears on at most 2 days in any 7 (favorites 3); one batch counts as one cook event; the limit loosens only when no other recipe fits. *Live*
