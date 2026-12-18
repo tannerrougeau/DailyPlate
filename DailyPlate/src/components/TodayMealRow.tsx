@@ -6,7 +6,8 @@ import { Check, ChevronDown, ChefHat, Heart, MoreHorizontal, ThumbsDown, X } fro
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
-import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
+import { AddMealSheet } from "@/components/AddMealSheet";
+import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
@@ -60,6 +61,7 @@ export function TodayMealRow({
   onLog,
   onMealPrep,
   onSized,
+  onAteSomethingElse,
 }: {
   meal: PlannedMeal;
   dateKey: string;
@@ -71,6 +73,8 @@ export function TodayMealRow({
   onMealPrep?: (recipe: PlannedMeal["recipe"], variationId?: string) => void;
   /** After "Size today" changes: a message and how to undo it. */
   onSized?: (message: string, undo: () => void) => void;
+  /** "I ate something else": logged in this meal's place; the rest of the day re-sizes. */
+  onAteSomethingElse?: (entry: MealTrackingEntry) => void;
 }) {
   const { recipe, slot } = meal;
   // D11: an assumed meal counts in the day's progress but isn't a log; its controls stay open.
@@ -84,6 +88,8 @@ export function TodayMealRow({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  // Q3: after a thumbs-down, offer a swap once.
+  const [askSwap, setAskSwap] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
     effectiveCarbVariationId(meal),
@@ -118,6 +124,7 @@ export function TodayMealRow({
   const keepMeal = useAppStore((s) => s.keepMeal);
   const setMealDaySize = useAppStore((s) => s.setMealDaySize);
   const mealLocked = useAppStore((s) => isMealLocked(s.lockedMeals, dateKey, slot));
+  const dayLocked = useAppStore((s) => s.lockedDays.includes(dateKey));
   // Eaten, kept or locked meals keep their amounts, so there's nothing to resize.
   const canSizeToday = !shownEntry && !meal.kept && !mealLocked;
   function chooseDaySize(size: DaySize | null) {
@@ -160,6 +167,19 @@ export function TodayMealRow({
   const servingLine = formatHouseholdServesLine(userProfile, householdCounts);
   const skipped = trackingEntry?.status === "skipped";
   const checked = Boolean(trackingEntry) && !skipped;
+  const actions = mealCardActions({
+    isToday: dateKey === todayDateKey,
+    isPast: dateKey < todayDateKey,
+    logged: Boolean(trackingEntry),
+    locked: mealLocked || dayLocked,
+    eatenInstead: isEatenInstead(recipe),
+  });
+  /** Q3: dislike this recipe only; a new dislike offers a swap. */
+  function thumbsDown() {
+    const adding = !dislike;
+    toggleDislike(recipe.id);
+    setAskSwap(adding && actions.swap);
+  }
 
   if (bought && isSourceSlot(slot)) {
     return (
@@ -286,6 +306,57 @@ export function TodayMealRow({
         </button>
       </div>
 
+      {(actions.ateIt || actions.swap || actions.ateSomethingElse || actions.dislike) && (
+        <div className="flex items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
+          {actions.ateIt && (
+            <button type="button" onClick={() => onLog(foodLogForServings(dateKey, meal, 1))} className={actionButton}>
+              Ate it
+            </button>
+          )}
+          {actions.swap && (
+            <button type="button" onClick={() => setSwapOpen(true)} className={actionButton}>
+              Swap
+            </button>
+          )}
+          {actions.ateSomethingElse && (
+            <button type="button" onClick={() => setElseOpen(true)} className={`${actionButton} min-w-0 flex-[1.6] truncate`}>
+              I ate something else
+            </button>
+          )}
+          {actions.dislike && (
+            <button
+              type="button"
+              onClick={thumbsDown}
+              aria-label={dislike ? "Undo dislike" : "Dislike this recipe"}
+              aria-pressed={dislike}
+              className={`ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                dislike ? "border-slate-400 bg-slate-100 text-slate-800" : "border-slate-200 text-slate-500"
+              }`}
+            >
+              <ThumbsDown className={`h-4 w-4 ${dislike ? "fill-current" : ""}`} />
+            </button>
+          )}
+        </div>
+      )}
+      {askSwap && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2" role="status">
+          <p className="min-w-0 flex-1 text-xs font-medium text-slate-700">Swap it for something else?</p>
+          <button
+            type="button"
+            onClick={() => {
+              setAskSwap(false);
+              setSwapOpen(true);
+            }}
+            className="rounded-lg bg-[#2563EB] px-3 py-1 text-xs font-semibold text-white"
+          >
+            Swap
+          </button>
+          <button type="button" onClick={() => setAskSwap(false)} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600">
+            Not now
+          </button>
+        </div>
+      )}
+
       {expanded && (
         <div className="border-t border-slate-100 px-3 pb-3 pt-2">
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
@@ -390,6 +461,7 @@ export function TodayMealRow({
             </select>
           </label>
           )}
+          {!isEatenInstead(recipe) && (
           <div className="mt-2 flex gap-1">
             <button
               type="button"
@@ -403,19 +475,8 @@ export function TodayMealRow({
               <Heart className={`h-3.5 w-3.5 ${fav ? "fill-current" : ""}`} />
               Like
             </button>
-            <button
-              type="button"
-              onClick={() => toggleDislike(recipe.id)}
-              className={`flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg border text-xs font-semibold ${
-                dislike
-                  ? "border-slate-400 bg-slate-100 text-slate-800"
-                  : "border-slate-200 text-slate-600"
-              }`}
-            >
-              <ThumbsDown className={`h-3.5 w-3.5 ${dislike ? "fill-current" : ""}`} />
-              Dislike
-            </button>
           </div>
+          )}
           {onMealPrep && !meal.mealPrep && variationIsMealPrep(recipe, variationId) && (
             <button
               type="button"
@@ -506,14 +567,19 @@ export function TodayMealRow({
         />
       )}
       {addOpen && createPortal(<AddToMealSheet dateKey={dateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
-      {elseOpen && (
-        <LogSomethingElseSheet
-          dateKey={dateKey}
-          meal={meal}
-          onClose={() => setElseOpen(false)}
-          onSave={onLog}
-        />
-      )}
+      {elseOpen &&
+        createPortal(
+          <AddMealSheet
+            dateKey={dateKey}
+            openSlots={[slot]}
+            fixedSlot={slot}
+            plannedName={mealDisplayName(meal)}
+            onLogSlot={(_slot, entry) => (onAteSomethingElse ? onAteSomethingElse(entry) : onLog(entry))}
+            onLogExtra={() => undefined}
+            onClose={() => setElseOpen(false)}
+          />,
+          document.body,
+        )}
       {swapOpen &&
         createPortal(
           <ReplaceMealSheet
@@ -596,8 +662,8 @@ function TodayLogMenu({
           <LogAction label="Skipped" hint="Don't count this meal" onClick={() => run(onSkip)} />
           <LogAction label="Adjust servings" hint="½, 1, 1½ or 2 servings, or grams eaten" onClick={() => run(onAdjust)} />
           <LogAction
-            label="Ate something else"
-            hint="Pick another recipe or enter kcal and protein"
+            label="I ate something else"
+            hint="Log it by ingredients or a quick estimate, in this meal's place"
             onClick={() => run(onSomethingElse)}
           />
           {onBuyToday && (
@@ -680,3 +746,6 @@ export function UndoToast({
     </div>
   );
 }
+
+const actionButton =
+  "min-h-[36px] flex-1 rounded-lg border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50";

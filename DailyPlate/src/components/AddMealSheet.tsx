@@ -26,6 +26,8 @@ export function AddMealSheet({
   onLogSlot,
   onLogExtra,
   onClose,
+  fixedSlot,
+  plannedName,
 }: {
   dateKey: string;
   /** Today's planned meals not logged yet. */
@@ -33,11 +35,17 @@ export function AddMealSheet({
   onLogSlot: (slot: MealSlotId, entry: MealTrackingEntry) => void;
   onLogExtra: (entry: MealTrackingEntry) => void;
   onClose: () => void;
+  /** "I ate something else" on a meal card: this meal only, no "Which meal" question. */
+  fixedSlot?: MealSlotId;
+  /** The planned meal it replaces, for the subtitle. */
+  plannedName?: string;
 }) {
   useOverlayBack(true, onClose);
   const addUserRecipe = useAppStore((s) => s.addUserRecipe);
   const userRecipes = useAppStore((s) => s.userRecipes);
-  const [slot, setSlot] = useState<MealSlotId | "extra" | null>(openSlots.length === 0 ? "extra" : null);
+  const [slot, setSlot] = useState<MealSlotId | "extra" | null>(
+    fixedSlot ?? (openSlots.length === 0 ? "extra" : null),
+  );
   const [tab, setTab] = useState<"ingredients" | "estimate">("ingredients");
   const [lines, setLines] = useState<AddedLine[]>([]);
   const [searching, setSearching] = useState(false);
@@ -77,14 +85,19 @@ export function AddMealSheet({
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <div>
-            <h2 id="add-meal-title" className="text-lg font-bold text-slate-900">Add meal</h2>
-            <p className="text-xs text-slate-500">Something you cooked yourself</p>
+            <h2 id="add-meal-title" className="text-lg font-bold text-slate-900">
+              {fixedSlot ? `I ate something else for ${SLOT_LABELS[fixedSlot].toLowerCase()}` : "Add meal"}
+            </h2>
+            <p className="text-xs text-slate-500">
+              {fixedSlot && plannedName ? `Instead of ${plannedName}` : "Something you cooked yourself"}
+            </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 text-slate-500">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+          {!fixedSlot && (
           <section className="space-y-2">
             <p className="text-sm font-semibold text-slate-800">Which meal was it?</p>
             <div className="flex flex-wrap gap-2">
@@ -98,6 +111,7 @@ export function AddMealSheet({
               </button>
             </div>
           </section>
+          )}
 
           {slot && (
             <>

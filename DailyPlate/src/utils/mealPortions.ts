@@ -1,4 +1,4 @@
-import type { DailyTargets, MealSlotId, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
+import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe, RecipeIngredient, RoleMultipliers } from "@/types";
 import { additionsNutrition, additionsSizingExtra } from "@/utils/freeAdditions";
 import { isBoneIn } from "@/utils/ingredientNutrition";
 import type { MealSizes, MealSourceSlot, MealTimingPreference } from "@/types/profile";
@@ -290,6 +290,11 @@ export function applyGoalPortions(
     autoAddSides?: boolean;
     /** D2: the user's own split. */
     customShares?: import("@/utils/mealTargets").CustomShares | null;
+    /**
+     * D1: what a logged meal actually came to, when it differs from the planned meal (something
+     * else, or another number of servings). Fixed slots without an entry here count at the plan.
+     */
+    fixedNutrition?: Map<MealSlotId, DailyTargets>;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -330,7 +335,8 @@ export function applyGoalPortions(
   const slotFor = (m: PlannedMeal, packaged?: Map<MealSlotId, PlannedMeal>): MealTargetSlot => {
     const pkg = packaged?.get(m.slot);
     if (isFixed(m) || pkg) {
-      return { slot: m.slot, kind: "fixed", nutrition: toTargets(mealFoodNutrition(pkg ?? m)) };
+      const logged = !pkg && opts.fixedSlots?.has(m.slot) ? opts.fixedNutrition?.get(m.slot) : undefined;
+      return { slot: m.slot, kind: "fixed", nutrition: logged ?? toTargets(mealFoodNutrition(pkg ?? m)) };
     }
     return { slot: m.slot, kind: "cooked", daySize: m.daySize };
   };
@@ -506,4 +512,34 @@ export function sideSuggestionFor(meal: PlannedMeal): SideSuggestion | null {
   const p = meal.portion;
   if (!p || p.fits || meal.kept || isPackagedRecipe(meal.recipe)) return null;
   return suggestSides(mealFoodNutrition(meal), p.target, meal.slot);
+}
+
+/**
+ * D1: what a logged meal counts as when the rest of the day is split, or null to count the planned
+ * meal as it is. Something else counts at what was logged; the planned recipe at another number of
+ * servings counts at that many. The meal's drink is counted separately, so it's left out here.
+ */
+export function loggedFixedNutrition(meal: PlannedMeal, entry: MealTrackingEntry | undefined): DailyTargets | null {
+  if (!entry || entry.status === "skipped" || entry.assumed) return null;
+  const planned = (entry.source ?? "recipe") === "recipe" && (entry.recipeId ?? meal.recipe.id) === meal.recipe.id;
+  if (planned) {
+    const mult = entry.portionMultiplier ?? 1;
+    if (!(mult > 0) || Math.abs(mult - 1) < 1e-9) return null;
+    const n = toTargets(mealFoodNutrition(meal));
+    return {
+      calories: n.calories * mult,
+      protein: n.protein * mult,
+      carbs: n.carbs * mult,
+      fat: n.fat * mult,
+      fiber: (n.fiber ?? 0) * mult,
+    };
+  }
+  if (typeof entry.calories !== "number") return null;
+  return {
+    calories: entry.calories,
+    protein: entry.protein ?? 0,
+    carbs: entry.carbs ?? 0,
+    fat: entry.fat ?? 0,
+    fiber: entry.fiber ?? 0,
+  };
 }
