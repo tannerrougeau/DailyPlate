@@ -38,7 +38,7 @@ The day's calories and protein are set first; carbs and fat fill what's left.
 - **T6. Consistent misses get a follow-up.** If tracking shows targets missed on most days over a week, the app proposes an adjustment to the targets, the recipes or a hand-set value, aiming for a plan the user is satisfied with that still moves toward the goal. *Live*
 - **T7. Conflicts are flagged.** If a request (e.g., a recipe change) would clash with a hand-set value or the user's stated tastes, the app points out the trade-off and lets them choose. *Live*
 - **T8. Calorie floor:** plans don't go below 1,200 kcal a day for women or 1,500 for men; when the floor applies, the app says so once. If the user asks for a target below the floor, the app explains and asks them to confirm instead of blocking it. *Live*
-- **T9. Goal and weight can change any time.** Both are changed from the top of Settings. The app recalculates targets, shows the current and new calories and protein side by side, and applies them only with a Yes (P5). Hand-set values stay (T5), and the floor still applies (T8). Today and future days re-size; past days and logs don't change. *Proposed*
+- **T9. Goal and weight can change any time.** Both are changed from the top of Settings. The app recalculates targets, shows the current and new calories and protein side by side, and applies them only with a Yes (P5). Hand-set values stay (T5), and the floor still applies (T8). Today and future days re-size; past days and logs don't change. *Live*
 
 ## Splitting the day across meals
 
