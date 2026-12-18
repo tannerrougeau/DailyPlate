@@ -38,7 +38,8 @@ import {
   applyLowComplexityFromDay,
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
-import { applyGoalPortions, samePortions } from "@/utils/mealPortions";
+import { applyGoalPortions, loggedFixedNutrition, samePortions } from "@/utils/mealPortions";
+import { recipeFromEaten } from "@/utils/mealActions";
 import {
   MAIN_MEALS,
   MEAL_CEILING_SHARE,
@@ -784,6 +785,16 @@ export interface AppState {
     | { ok: false };
   /** Put a day's meals and meal logs back (Undo for Regenerate today). */
   restoreDay: (dateKey: string, meals: PlannedMeal[], tracking: DayMealTracking | null) => void;
+  /**
+   * "I ate something else" for a planned meal, today only (D8): the slot shows what was eaten, the
+   * entry is logged, and the rest of the day re-sizes around it (D1). Returns the day before, for
+   * Undo (restoreDay), or null when refused.
+   */
+  ateSomethingElse: (
+    dateKey: string,
+    slot: MealSlotId,
+    entry: MealTrackingEntry,
+  ) => { meals: PlannedMeal[]; tracking: DayMealTracking | null } | null;
   /** Actual cooked batch weight (g) for a meal and every day of the same batch; null clears it. */
   setWeighedBatch: (dateKey: string, slot: MealSlotId, grams: number | null) => void;
   /** Add whole-food sides to a meal (from the "Add side" suggestion). */
@@ -1945,6 +1956,25 @@ export const useAppStore = create<AppState>()(
         });
       },
 
+      ateSomethingElse: (dateKey, slot, entry) => {
+        const state = get();
+        if (dateKey !== state.todayDateKey) return null;
+        const base = mealsForDate(state, dateKey);
+        const planned = base.find((m) => m.slot === slot);
+        if (!planned) return null;
+        const previous = {
+          meals: base,
+          tracking: state.mealTracking[dateKey] ? { ...state.mealTracking[dateKey] } : null,
+        };
+        // Logged at what was eaten, not as the planned recipe (D1).
+        const { recipeId: _r, variationId: _v, ...rest } = entry;
+        const logged: MealTrackingEntry = { ...rest, slot, date: dateKey, source: entry.source === "recipe" ? "manual" : entry.source };
+        const eaten: PlannedMeal = { slot, recipe: recipeFromEaten(logged, slot), scale: 1, beverageId: planned.beverageId };
+        set((s) => setDayMeals(s, dateKey, base.map((m) => (m.slot === slot ? eaten : m))));
+        get().setMealTracking(dateKey, slot, logged);
+        return previous;
+      },
+
       keepMeal: (dateKey, slot) => {
         patchMealInDay(set, get, dateKey, slot, { kept: true });
       },
@@ -2725,7 +2755,15 @@ function portionedPlans(
       meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
     );
     const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
+    // D1: a logged meal counts at what was eaten (something else, or more or fewer servings).
+    const fixedNutrition = new Map<MealSlotId, DailyTargets>();
+    for (const m of meals) {
+      if (!fixedSlots.has(m.slot)) continue;
+      const n = loggedFixedNutrition(m, day[m.slot]);
+      if (n) fixedNutrition.set(m.slot, n);
+    }
     return applyGoalPortions(meals, s.targets, {
+      fixedNutrition,
       sizes: prefs.sizes,
       declineFreed: prefs.declineFreed,
       spread: prefs.spread,

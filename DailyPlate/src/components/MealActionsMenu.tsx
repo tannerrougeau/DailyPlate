@@ -8,6 +8,8 @@ import {
   MessageSquarePlus,
   Plus,
   Shuffle,
+  Check,
+  ThumbsDown,
   Trash2,
   Utensils,
   X,
@@ -40,6 +42,15 @@ type MealActionsMenuProps = {
   /** S10: a leftover can move to these days (same meal, within 4 days of cooking). */
   moveTargets?: { dateKey: string; label: string }[];
   onMoveLeftover?: (toDateKey: string) => void;
+  /** Today only: log 1 serving (L1). */
+  onAteIt?: () => void;
+  /** Today only: log something else in this meal's place. */
+  onAteSomethingElse?: () => void;
+  /** Q3: dislike this recipe (or undo it); omitted for a one-off "eaten instead" meal. */
+  onDislike?: () => void;
+  disliked?: boolean;
+  /** Swap is offered (not for a logged or past meal). */
+  canSwap?: boolean;
 };
 
 export function MealActionsMenu({
@@ -61,6 +72,11 @@ export function MealActionsMenu({
   onDaySize,
   moveTargets,
   onMoveLeftover,
+  onAteIt,
+  onAteSomethingElse,
+  onDislike,
+  disliked = false,
+  canSwap = true,
 }: MealActionsMenuProps) {
   useOverlayBack(true, onClose);
   function run(action: () => void) {
@@ -101,13 +117,39 @@ export function MealActionsMenu({
         </div>
 
         <div className="space-y-1">
-          <MenuAction
-            icon={<ArrowLeftRight className="h-5 w-5" />}
-            label="Replace meal"
-            hint="Pick a recipe from your library"
-            disabled={actionsDisabled}
-            onClick={() => run(onReplace)}
-          />
+          {onAteIt && (
+            <MenuAction
+              icon={<Check className="h-5 w-5" />}
+              label="Ate it"
+              hint="Log 1 serving"
+              onClick={() => run(onAteIt)}
+            />
+          )}
+          {canSwap && (
+            <MenuAction
+              icon={<ArrowLeftRight className="h-5 w-5" />}
+              label="Swap"
+              hint="Pick another recipe from your library"
+              disabled={actionsDisabled}
+              onClick={() => run(onReplace)}
+            />
+          )}
+          {onAteSomethingElse && (
+            <MenuAction
+              icon={<Utensils className="h-5 w-5" />}
+              label="I ate something else"
+              hint="Log it by ingredients or a quick estimate"
+              onClick={() => run(onAteSomethingElse)}
+            />
+          )}
+          {onDislike && (
+            <MenuAction
+              icon={<ThumbsDown className={`h-5 w-5 ${disliked ? "fill-current" : ""}`} />}
+              label={disliked ? "Undo dislike" : "Dislike"}
+              hint="This recipe only"
+              onClick={() => run(onDislike)}
+            />
+          )}
           <MenuAction
             icon={<Shuffle className="h-5 w-5" />}
             label="Regenerate meal"
