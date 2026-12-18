@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealSlotId, PlannedMeal } from "@/types";
 import { toDateKey } from "@/utils/date";

@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LEGACY_ACCOUNTS_KEY, stripLegacyPasswords, takeLegacyState } from "@/sync/legacyAccounts";
 import { createSyncEngine, useSyncUi } from "@/sync/syncEngine";

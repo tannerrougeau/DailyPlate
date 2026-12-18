@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlannedMeal } from "@/types";
 import { recipeLibrary } from "@/recipes/recipeLibrary";

@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 /**
  * One test group per scenario in docs/planning-rules.md → "Scenario log". Each group is named by
  * the scenario ID and the rules it covers, so a failing test points straight at the rule.

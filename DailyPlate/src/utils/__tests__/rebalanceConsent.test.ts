@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { describe, expect, it } from "vitest";
 import type { DailyTargets, MealSlotId, PlannedMeal, Recipe } from "@/types";
 import type { UserProfile } from "@/types/profile";

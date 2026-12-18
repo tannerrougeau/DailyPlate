@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { resolveDisplayPrefs } from "@/utils/displayPrefs";
 

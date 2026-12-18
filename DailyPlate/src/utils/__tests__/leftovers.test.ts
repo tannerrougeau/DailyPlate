@@ -1,3 +1,4 @@
+import "@/test/pinnedClock";
 import { describe, expect, it } from "vitest";
 import type { MealSlotId, PlannedMeal, Recipe } from "@/types";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
@@ -252,9 +253,13 @@ describe("S10: a weekly-prep repeat count past 5 days is capped at 5", () => {
     const { batchLines } = await import("@/utils/batchPrep");
     const plans = weekOf(dinner(other));
     const keys = Object.keys(plans).sort();
-    const next = applyWeeklyMealPrepToPlans(keys, plans, profile(7), options, [], 2000);
+    // A fixed batch recipe (the pick is random): one whose main ingredient is weighed, not counted,
+    // so 5 portions come to more than 4× one portion. Counted items (tortillas, patties) round up
+    // per portion and can land on exactly 4×, which is right for shopping but not this check.
+    const next = applyWeeklyMealPrepToPlans(keys, plans, profile(7), options, [], 2000, [prepRecipe]);
     const prep = keys.filter((d) => next[d]!.some((m) => m.mealPrep));
     expect(prep).toEqual([day(0), day(1), day(2), day(3), day(4)]);
+    expect(next[day(0)]![0]!.recipe.id).toBe(prepRecipe.id);
     for (const d of [day(5), day(6)]) expect(next[d]![0]!).toMatchObject({ recipe: { id: other.id } });
     const cook = next[day(0)]![0]!;
     expect(cook.mealPrep!.portionsCooked).toBe(5);

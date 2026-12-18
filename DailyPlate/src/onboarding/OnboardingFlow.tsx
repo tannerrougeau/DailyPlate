@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { HouseholdPicker } from "@/components/HouseholdPicker";
 import { MealPatternSection } from "@/components/MealPatternSection";
 import { ProteinPreferenceSection } from "@/components/ProteinPreferenceSection";
-import { profilePatchFromRefine, type RefineCardValues } from "@/components/ProfileRefineCards";
+import type { RefineCardValues } from "@/components/ProfileRefineCards";
 import type { RecipeMealSlotId } from "@/types";
 import type {
   ActivityLevel,
@@ -11,18 +11,11 @@ import type {
   MainGoal,
   MealSizes,
   ProteinPreference,
-  UserProfile,
 } from "@/types/profile";
 import { computeDailyTargets } from "@/utils/tdee";
-import {
-  clampAdults,
-  clampChildren,
-  householdPresetFromCounts,
-  syncHouseholdMembers,
-} from "@/utils/household";
-import { mealsPerDayFromSelections, planningDefaultsForNewProfile } from "@/utils/planningPrefs";
+import { syncHouseholdMembers } from "@/utils/household";
 import { goalLinkedProteinGrams } from "@/utils/proteinMinimum";
-import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
+import type { FitAnswers } from "@/utils/fitYourLife";
 import {
   ChoiceScreen,
   PersonalizeQuestions,
@@ -44,6 +37,13 @@ import {
   type StepId,
 } from "@/onboarding/onboardingConfig";
 import {
+  bodyStatsFrom,
+  canFinishOnboarding,
+  onboardingBaseProfile,
+  onboardingProfile,
+  statsComplete,
+} from "@/onboarding/onboardingProfile";
+import {
   defaultOnboardingAnswers,
   type OnboardingAnswers,
   type OnboardingChoice,
@@ -51,11 +51,6 @@ import {
   type OnboardingStart,
 } from "@/onboarding/onboardingResult";
 import {
-  HEIGHT_CM_MAX,
-  HEIGHT_CM_MIN,
-  WEIGHT_KG_MAX,
-  WEIGHT_KG_MIN,
-  heightCmFromFeetInches,
   kgToDisplayWeight,
   weightKgFromInput,
   type WeightUnit,
@@ -142,33 +137,9 @@ export function OnboardingFlow({
   const progressIndex = COUNTED_STEPS.indexOf(step as StepId);
   const progress = progressIndex >= 0 ? (progressIndex + 1) / COUNTED_STEPS.length : 0;
 
-  const resolvedHeightCm = heightCmFromFeetInches(heightFeet, heightInches);
-  const resolvedWeightKg = weightKgFromInput(weightValue, weightUnit);
-
-  const parsedAge = (() => {
-    const n = Number(age);
-    return Number.isFinite(n) && n >= 13 && n <= 120 ? Math.round(n) : null;
-  })();
-
-  const canContinueStats =
-    parsedAge != null && resolvedHeightCm != null && resolvedWeightKg != null;
-
-  function resolvedBodyStats(): {
-    age: number;
-    sex: BiologicalSex;
-    heightCm: number;
-    weightKg: number;
-  } | null {
-    if (parsedAge == null || resolvedHeightCm == null || resolvedWeightKg == null) return null;
-    return {
-      age: parsedAge,
-      sex,
-      heightCm: Math.min(HEIGHT_CM_MAX, Math.max(HEIGHT_CM_MIN, resolvedHeightCm)),
-      weightKg: Math.min(WEIGHT_KG_MAX, Math.max(WEIGHT_KG_MIN, resolvedWeightKg)),
-    };
-  }
-
-  const bodyStats = resolvedBodyStats();
+  const answersSoFar = answersNow();
+  const canContinueStats = statsComplete(answersSoFar);
+  const bodyStats = bodyStatsFrom(answersSoFar);
   const derivedProteinGrams = goalLinkedProteinGrams({
     goal,
     preference: proteinPreference,
@@ -176,63 +147,11 @@ export function OnboardingFlow({
     heightCm: bodyStats?.heightCm ?? 0,
   });
 
-  function buildProfile(goalId: MainGoal): UserProfile {
-    const body = resolvedBodyStats();
-    if (!body) {
-      throw new Error("Body stats are required before building a plan.");
-    }
-    const meals = mealsPerDayFromSelections(eatenMeals, snacksPerDay);
-    const patch = profilePatchFromRefine(refine, {
-      weightKg: body.weightKg,
-      heightCm: body.heightCm,
-      goal: goalId,
-      proteinPreference,
-    });
-    return {
-      age: body.age,
-      sex: body.sex,
-      heightCm: body.heightCm,
-      weightKg: body.weightKg,
-      goal: goalId,
-      mealTiming: null,
-      ...planningDefaultsForNewProfile(),
-      ...patch,
-      favoriteFoodChips: patch.favoriteFoodChips ?? [],
-      dislikedFoodChips: patch.dislikedFoodChips ?? [],
-      proteinPreference,
-      eatenMeals,
-      snacksPerDay,
-      mealsPerDay: meals,
-      activityLevel: activity,
-      householdPreset: householdPresetFromCounts(householdAdults, householdChildren),
-      householdCustomCount: null,
-      householdAdults: clampAdults(householdAdults),
-      householdChildren: clampChildren(householdChildren),
-      householdMembers: syncHouseholdMembers(
-        householdAdults,
-        householdChildren,
-        householdMembers,
-      ),
-      householdFoodAvoidChips: householdAvoidChips,
-      householdFoodAvoidCustom: householdAvoidCustom,
-    };
-  }
-
-  /** The built profile with the "fit your life" answers and meal sizes applied, and the mode chosen. */
-  function buildFinalProfile(goalId: MainGoal, basic: boolean): UserProfile {
-    const withFit = applyFitAnswers(buildProfile(goalId), fitAnswers);
-    return {
-      ...withFit,
-      basicMode: basic,
-      ...(Object.keys(mealSizes).length > 0 ? { mealSizes } : {}),
-    };
-  }
-
-  const canFinish = Boolean(goal && eatenMeals.length >= 1 && householdAdults >= 1 && canContinueStats);
+  const canFinish = canFinishOnboarding(answersSoFar);
 
   const previewTargets =
     canFinish && goal && bodyStats
-      ? computeDailyTargets(buildProfile(goal))
+      ? computeDailyTargets(onboardingBaseProfile(answersSoFar, goal))
       : null;
 
   const householdPeople = householdAdults + householdChildren;
@@ -301,7 +220,7 @@ export function OnboardingFlow({
     const asked = (t: PersonalizeTopic) => personalizeTopics.includes(t);
     return {
       answers: answersNow(),
-      profile: canFinish && goal ? buildFinalProfile(goal, nextChoice !== "personalized") : null,
+      profile: onboardingProfile(answersNow(), nextChoice !== "personalized"),
       choice: nextChoice,
       topics: personalizeTopics,
       answered: [...answered].filter(asked),
