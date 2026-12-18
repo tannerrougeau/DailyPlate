@@ -8,9 +8,22 @@ import type { SyncDoc } from "./syncDoc";
 
 let client: SupabaseClient | null | undefined;
 
+/**
+ * The project URL as createClient wants it. A pasted endpoint URL (".../rest/v1/" or
+ * ".../auth/v1") or a trailing slash would otherwise make every request go to the wrong path.
+ */
+export function normalizeSupabaseUrl(raw: string | undefined): string | undefined {
+  if (!raw) return raw;
+  return raw
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/(rest|auth)\/v1$/i, "")
+    .replace(/\/+$/, "");
+}
+
 export function getSupabase(): SupabaseClient | null {
   if (client !== undefined) return client;
-  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const url = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL as string | undefined);
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   client =
     url && key && typeof window !== "undefined"
