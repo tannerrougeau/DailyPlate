@@ -18,6 +18,7 @@ export type AuthResult =
   | "check-email"
   | "exists"
   | "wrong-password"
+  | "not-authorized"
   | "unconfirmed"
   | "weak-password"
   | "invalid"
@@ -37,20 +38,26 @@ function redirectTo(): string | undefined {
   return typeof window !== "undefined" ? window.location.origin : undefined;
 }
 
-function mapError(error: AuthError | Error | null | undefined): AuthResult {
+/** Supabase's error (code, status, message) → a result we can explain in plain words. */
+export function mapError(error: AuthError | Error | null | undefined): AuthResult {
   if (!error) return "ok";
   if (isAuthRetryableFetchError(error) || (typeof navigator !== "undefined" && navigator.onLine === false)) {
     return "offline";
   }
   const code = (error as AuthError).code ?? "";
   const status = (error as AuthError).status ?? 0;
-  if (code === "invalid_credentials") return "wrong-password";
-  if (code === "email_not_confirmed") return "unconfirmed";
+  const text = error.message ?? "";
+  if (code === "invalid_credentials" || /invalid login credentials/i.test(text)) return "wrong-password";
+  if (code === "email_not_confirmed" || /email not confirmed/i.test(text)) return "unconfirmed";
+  // Supabase's built-in email sender only reaches the project's team members.
+  if (code === "email_address_not_authorized" || /email.*not authorized/i.test(text)) return "not-authorized";
   if (code === "weak_password") return "weak-password";
   if (code === "user_already_exists" || code === "email_exists") return "exists";
   if (code.startsWith("over_") || status === 429) return "rate-limited";
   if (code === "validation_failed" || code === "email_address_invalid") return "invalid";
-  if (status >= 500 || status === 0) return "offline";
+  if (status === 0 && !code) return "offline";
+  // Anything else: say so plainly, and leave the raw code for debugging (never the email or password).
+  console.warn(`DailyPlate account error: code=${code || "(none)"} status=${status || "(none)"}`);
   return "error";
 }
 
@@ -236,15 +243,17 @@ export function authMessage(result: AuthResult): string | null {
     case "exists":
       return "That email already has an account. Sign in instead.";
     case "wrong-password":
-      return "Email or password is incorrect.";
+      return "Email or password is incorrect. If you haven't created an account yet, sign up first.";
+    case "not-authorized":
+      return "This email can't receive sign-up emails yet.";
     case "unconfirmed":
-      return "Confirm your email first: open the link we sent you.";
+      return "Your email isn't confirmed yet. Open the link we sent you, or send a new one.";
     case "weak-password":
       return `Use a password with at least ${MIN_PASSWORD_LENGTH} characters.`;
     case "invalid":
       return "Enter a valid email and password.";
     case "rate-limited":
-      return "Too many tries. Wait a few minutes and try again.";
+      return "Too many tries. Please wait a bit and try again.";
     case "offline":
       return "Can't reach the server right now. Your data is safe on this device.";
     case "unavailable":
