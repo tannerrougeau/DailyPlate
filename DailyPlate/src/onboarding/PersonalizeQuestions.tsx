@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CHOICE_TEXT } from "@/onboarding/onboardingConfig";
 import type { RecipeMealSlotId } from "@/types";
 import type { MainGoal, MealSource, MealSourceSlot, ProteinPreference } from "@/types/profile";
-import { choiceChip } from "@/components/HowIEatSettings";
+import { choiceChip } from "@/components/choiceChip";
 import { CookingShoppingSection } from "@/components/CookingShoppingSection";
 import { CuisinePreferenceSection } from "@/components/CuisinePreferenceSection";
 import { FoodPreferenceSection } from "@/components/FoodPreferenceSection";
@@ -27,13 +28,12 @@ import {
   type TopicId,
 } from "@/utils/personalizeTopics";
 
-export const CHOICE_TITLE = "How should DailyPlate work for you?";
-export const BASIC_TEXT = "Straightforward plans sized to your goals. Minimal questions.";
-export const PERSONALIZED_TEXT =
-  "Plans adapt to your tastes, schedule and how you get food. This means more questions and input from you over time.";
-export const CHOICE_FOOTER =
-  "Either way, your meal plan, grocery list and tracking work fully. You can switch anytime in Settings.";
-export const FIRST_QUESTION_NOTE = "Skip anything. Your plan works either way.";
+// The wording lives in src/onboarding/onboardingConfig.ts.
+export const CHOICE_TITLE = CHOICE_TEXT.title;
+export const BASIC_TEXT = CHOICE_TEXT.basic;
+export const PERSONALIZED_TEXT = CHOICE_TEXT.personalized;
+export const CHOICE_FOOTER = CHOICE_TEXT.footer;
+export const FIRST_QUESTION_NOTE = CHOICE_TEXT.firstQuestionNote;
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const toggle = <T,>(list: T[], id: T) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -356,9 +356,17 @@ export function ChoiceScreen({
   );
 }
 
+/** Where the Personalized questions stand: answered with Next, skipped with Skip. */
+export type PersonalizeProgress = {
+  index: number;
+  answered: Set<PersonalizeTopic>;
+  skipped: Set<PersonalizeTopic>;
+};
+
 /**
  * Personalized: one question per screen, each with Skip, and "I'm done for now" to finish.
- * `onFinish` gets the topics answered with Next; the rest go to the question queue.
+ * `onFinish` gets the topics answered with Next and those skipped; the rest weren't reached. Topics
+ * not answered go to the question queue.
  */
 export function PersonalizeQuestions({
   topics,
@@ -367,24 +375,40 @@ export function PersonalizeQuestions({
   ctx,
   onFinish,
   onBack,
+  initial,
+  onProgress,
 }: {
   topics: PersonalizeTopic[];
   draft: PersonalizeDraft;
   onChange: (next: PersonalizeDraft) => void;
   ctx: TopicContext;
-  onFinish: (answered: Set<PersonalizeTopic>) => void;
+  onFinish: (answered: Set<PersonalizeTopic>, skipped: Set<PersonalizeTopic>) => void;
   onBack: () => void;
+  /** Start at this question with these answers (Onboarding lab: "Change an answer"). */
+  initial?: PersonalizeProgress;
+  onProgress?: (progress: PersonalizeProgress) => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const [answered, setAnswered] = useState<Set<PersonalizeTopic>>(() => new Set());
+  const [index, setIndex] = useState(() => Math.min(Math.max(0, initial?.index ?? 0), Math.max(0, topics.length - 1)));
+  const [answered, setAnswered] = useState<Set<PersonalizeTopic>>(() => new Set(initial?.answered ?? []));
+  const [skipped, setSkipped] = useState<Set<PersonalizeTopic>>(() => new Set(initial?.skipped ?? []));
   const topic = topics[index]!;
+  useEffect(() => {
+    onProgress?.({ index, answered, skipped });
+  }, [index, answered, skipped, onProgress]);
 
   function advance(markAnswered: boolean) {
     const next = new Set(answered);
-    if (markAnswered) next.add(topic);
-    else next.delete(topic);
+    const nextSkipped = new Set(skipped);
+    if (markAnswered) {
+      next.add(topic);
+      nextSkipped.delete(topic);
+    } else {
+      next.delete(topic);
+      nextSkipped.add(topic);
+    }
     setAnswered(next);
-    if (index + 1 >= topics.length) onFinish(next);
+    setSkipped(nextSkipped);
+    if (index + 1 >= topics.length) onFinish(next, nextSkipped);
     else {
       setIndex(index + 1);
       window.scrollTo(0, 0);
@@ -423,7 +447,7 @@ export function PersonalizeQuestions({
         </div>
         <button
           type="button"
-          onClick={() => onFinish(answered)}
+          onClick={() => onFinish(answered, skipped)}
           className="mt-1 min-h-[40px] w-full text-sm font-semibold text-[#2563EB]"
         >
           I&apos;m done for now

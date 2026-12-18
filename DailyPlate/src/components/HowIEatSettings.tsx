@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { choiceChip } from "@/components/choiceChip";
 import { useAppStore } from "@/store/useAppStore";
 import type { UserProfile } from "@/types/profile";
 import { ASSUMED_SLOTS, DEFAULT_ASSUME_TIMES, assumeOn } from "@/utils/assumedMeals";
@@ -12,10 +13,7 @@ import {
   type FitAnswers,
 } from "@/utils/fitYourLife";
 
-export const choiceChip = (on: boolean) =>
-  `min-h-[36px] rounded-xl border px-3 text-sm font-semibold ${
-    on ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
-  }`;
+export { choiceChip };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserProfile } from "@/types/profile";
 import { goalWeightChange } from "@/utils/goalWeight";
 import { GOAL_OPTIONS, goalLabel } from "@/utils/goals";
@@ -7,6 +7,11 @@ import { goalLinkedProteinGrams } from "@/utils/proteinMinimum";
 import { withPlanningDefaults } from "@/utils/planningPrefs";
 import { baseProfile, loadStore } from "@/store/__tests__/storeHelpers";
 import { addDays, fromDateKey, toDateKey } from "@/utils/date";
+
+// Pinned to 6 am, before any meal's set time: later in the day D11 counts earlier meals as eaten, so
+// they aren't re-sized and today's total no longer equals the new target.
+vi.hoisted(() => vi.useFakeTimers({ now: new Date(2026, 11, 14, 6, 0), toFake: ["Date"] }));
+afterAll(() => vi.useRealTimers());
 
 const addDaysToDateKey = (key: string, n: number) => toDateKey(addDays(fromDateKey(key), n));
 

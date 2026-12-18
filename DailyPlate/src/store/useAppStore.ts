@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { queuedTopics, startingDisplayFor, type OnboardingResult } from "@/onboarding/onboardingResult";
 import { persist } from "zustand/middleware";
 import type { BeverageId, DailyTargets, DayMealTracking, DaySize, MealSlotId, MealTrackingEntry, PantryAmount, PlannedMeal, Recipe, RecipeIngredient, RecipeMealSlotId } from "@/types";
 import type { UserProfile } from "@/types/profile";
@@ -670,6 +671,8 @@ export interface AppState {
   /** Set by src/sync/account.ts from the Supabase session. Signing out never clears local data. */
   setAuthSession: (session: AuthSession | null) => void;
   finishOnboarding: () => void;
+  /** Save what onboarding collected: profile, targets, starting display, questions for later. */
+  completeOnboarding: (result: OnboardingResult) => void;
   setTodayDateKey: (key: string) => void;
   ensureTodaySynced: () => void;
   setTodayHouseholdOverride: (override: HouseholdDayOverride | null) => void;
@@ -977,6 +980,18 @@ export const useAppStore = create<AppState>()(
       },
 
       setAuthSession: (session) => set({ authSession: session }),
+
+      completeOnboarding: (result) => {
+        if (!result.profile || !result.choice) return;
+        const s = get();
+        s.setUserProfile(result.profile);
+        s.setTargets(computeDailyTargets(result.profile));
+        s.setStartingDisplay(startingDisplayFor(result));
+        s.finishOnboarding();
+        const later = queuedTopics(result);
+        if (later.length > 0) get().queueTopicQuestions(later);
+        if (result.openSettingsAfter) get().requestOpenSettings();
+      },
 
       finishOnboarding: () => {
         set((s) => ({

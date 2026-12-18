@@ -8,68 +8,37 @@ import {
 } from "@/components/ProfileRefineCards";
 import { migrateProteinPreference } from "@/utils/proteinMinimum";
 
+import {
+  PERSONALIZED_TOPICS,
+  stepConfig,
+  topicsFor as topicsForContext,
+  type PersonalizeTopic,
+} from "@/onboarding/onboardingConfig";
+
 /**
- * Personalization questions, asked one at a time after "Personalized" in onboarding (most
- * plan-changing first). "avoid" is asked of everyone right after meals, so it's not in this list.
+ * Personalization questions, asked one at a time after "Personalized" in onboarding. Their order,
+ * wording and branching live in src/onboarding/onboardingConfig.ts; this file keeps the names other
+ * screens use. "avoid" is asked of everyone right after meals, so it's not in this list.
  */
-export type PersonalizeTopic =
-  | "sizes"
-  | "love"
-  | "mealSources"
-  | "cookingAmount"
-  | "cookingLimits"
-  | "budget"
-  | "cuisines"
-  | "rhythm"
-  | "household"
-  | "targets";
+export type { PersonalizeTopic };
 
 export type TopicId = PersonalizeTopic | "avoid";
 
-export const TOPIC_ORDER: PersonalizeTopic[] = [
-  "sizes",
-  "love",
-  "mealSources",
-  "cookingAmount",
-  "cookingLimits",
-  "budget",
-  "cuisines",
-  "rhythm",
-  "household",
-  "targets",
-];
+export const TOPIC_ORDER: PersonalizeTopic[] = PERSONALIZED_TOPICS.map((t) => t.id);
 
 export const TOPIC_TITLE: Record<TopicId, string> = {
-  avoid: "Any foods to avoid?",
-  sizes: "How big should each meal be?",
-  love: "Foods you love",
-  mealSources: "How do you usually get each meal?",
-  cookingAmount: "How much cooking works for you?",
-  cookingLimits: "Anything that limits cooking?",
-  budget: "Food budget?",
-  cuisines: "Cuisines you like",
-  rhythm: "How often do you shop and cook?",
-  household: "About the people you cook for",
-  targets: "Fine-tune your targets",
+  avoid: stepConfig("avoid").title!,
+  ...(Object.fromEntries(PERSONALIZED_TOPICS.map((t) => [t.id, t.title])) as Record<PersonalizeTopic, string>),
 };
 
 /** The question-queue card for a topic skipped or not reached in onboarding. */
-export const TOPIC_ASK: Record<PersonalizeTopic, string> = {
-  sizes: "Want to set Light, Normal or Large for each meal?",
-  love: "Want to tell DailyPlate which foods you love?",
-  mealSources: "Want to tell DailyPlate how you usually get each meal?",
-  cookingAmount: "Want to tell DailyPlate how much cooking works for you?",
-  cookingLimits: "Anything that limits your cooking? Want to tell DailyPlate?",
-  budget: "Want to set a food budget for your plans?",
-  cuisines: "Want to pick cuisines you like?",
-  rhythm: "Want to set how often you shop and cook?",
-  household: "Want to add details about the people you cook for?",
-  targets: "Want to fine-tune your calorie and protein targets?",
-};
+export const TOPIC_ASK: Record<PersonalizeTopic, string> = Object.fromEntries(
+  PERSONALIZED_TOPICS.map((t) => [t.id, t.ask]),
+) as Record<PersonalizeTopic, string>;
 
-/** The topics asked for this household (household details only when more than one person eats). */
+/** The topics asked for this household (branching from the config). */
 export function topicsFor(householdPeople: number): PersonalizeTopic[] {
-  return TOPIC_ORDER.filter((t) => t !== "household" || householdPeople > 1);
+  return topicsForContext({ householdPeople });
 }
 
 /** Skipped, or not reached before "I'm done for now". */

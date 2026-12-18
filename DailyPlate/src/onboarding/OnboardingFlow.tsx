@@ -1,13 +1,8 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { HouseholdPicker } from "@/components/HouseholdPicker";
 import { MealPatternSection } from "@/components/MealPatternSection";
 import { ProteinPreferenceSection } from "@/components/ProteinPreferenceSection";
-import {
-  defaultRefineValues,
-  profilePatchFromRefine,
-  type RefineCardValues,
-} from "@/components/ProfileRefineCards";
-import { applyProfileToTargets, useAppStore } from "@/store/useAppStore";
+import type { RefineCardValues } from "@/components/ProfileRefineCards";
 import type { RecipeMealSlotId } from "@/types";
 import type {
   ActivityLevel,
@@ -16,80 +11,63 @@ import type {
   MainGoal,
   MealSizes,
   ProteinPreference,
-  UserProfile,
 } from "@/types/profile";
 import { computeDailyTargets } from "@/utils/tdee";
-import {
-  clampAdults,
-  clampChildren,
-  householdPresetFromCounts,
-  HOUSEHOLD_ADULTS_DEFAULT,
-  syncHouseholdMembers,
-} from "@/utils/household";
-import {
-  DEFAULT_EATEN_MEALS,
-  DEFAULT_PROTEIN_PREFERENCE,
-  DEFAULT_SNACKS_PER_DAY,
-  mealsPerDayFromSelections,
-  planningDefaultsForNewProfile,
-} from "@/utils/planningPrefs";
+import { syncHouseholdMembers } from "@/utils/household";
 import { goalLinkedProteinGrams } from "@/utils/proteinMinimum";
-import { GOAL_OPTIONS } from "@/utils/goals";
-import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
+import type { FitAnswers } from "@/utils/fitYourLife";
 import {
   ChoiceScreen,
   PersonalizeQuestions,
   TopicBody,
+  type PersonalizeProgress,
   type TopicContext,
 } from "@/onboarding/PersonalizeQuestions";
+import { type PersonalizeDraft, type PersonalizeTopic } from "@/utils/personalizeTopics";
 import {
-  TOPIC_TITLE,
+  ACTIVITY_OPTIONS,
+  COUNTED_STEPS,
+  GOAL_OPTIONS,
+  nextStep,
+  prevStep,
+  SEX_OPTIONS,
+  STATS_FIELDS,
+  stepConfig,
   topicsFor,
-  unansweredTopics,
-  type PersonalizeDraft,
-  type PersonalizeTopic,
-} from "@/utils/personalizeTopics";
+  type StepId,
+} from "@/onboarding/onboardingConfig";
 import {
-  HEIGHT_CM_MAX,
-  HEIGHT_CM_MIN,
-  WEIGHT_KG_MAX,
-  WEIGHT_KG_MIN,
-  heightCmFromFeetInches,
+  bodyStatsFrom,
+  canFinishOnboarding,
+  onboardingBaseProfile,
+  onboardingProfile,
+  statsComplete,
+} from "@/onboarding/onboardingProfile";
+import {
+  defaultOnboardingAnswers,
+  type OnboardingAnswers,
+  type OnboardingChoice,
+  type OnboardingResult,
+  type OnboardingStart,
+} from "@/onboarding/onboardingResult";
+import {
   kgToDisplayWeight,
   weightKgFromInput,
   type WeightUnit,
 } from "@/utils/bodyMeasurements";
 
-type Step = "welcome" | "household" | "stats" | "goal" | "meals" | "avoid" | "summary" | "choice" | "personalize";
-
-/** Steps everyone sees; Personalized questions follow "choice" with their own counter. */
-const BASIC_STEPS: Exclude<Step, "welcome" | "personalize">[] = [
-  "household",
-  "stats",
-  "goal",
-  "meals",
-  "avoid",
-  "summary",
-  "choice",
-];
+type Step = StepId | "personalize";
 
 export const QUESTIONS_OPTIONAL_LINE = "Questions are always optional. Skip or pause them anytime.";
 
-
-const SEX_OPTIONS = [
-  { id: "male" as const, label: "Male" },
-  { id: "female" as const, label: "Female" },
-  { id: "unspecified" as const, label: "Prefer not to say" },
-];
-
-const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string; recommended?: boolean }[] = [
-  { id: "sedentary", label: "Sedentary" },
-  { id: "light", label: "Lightly active" },
-  { id: "moderate", label: "Moderately active", recommended: true },
-  { id: "very", label: "Very active" },
-];
-
-const DEFAULT_ACTIVITY: ActivityLevel = "moderate";
+/** The step a Back press goes to from `step` (welcome stays put). */
+function back(step: StepId): StepId {
+  return prevStep(step) ?? step;
+}
+/** The step Continue goes to from `step`. */
+function forward(step: StepId): StepId {
+  return nextStep(step) ?? step;
+}
 
 function motivationForGoal(goal: MainGoal, kcal: number, protein: number): string {
   switch (goal) {
@@ -104,70 +82,64 @@ function motivationForGoal(goal: MainGoal, kcal: number, protein: number): strin
   }
 }
 
-export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
-  const [step, setStep] = useState<Step>("welcome");
-  const [age, setAge] = useState("");
-  const [sex, setSex] = useState<BiologicalSex>("unspecified");
-  const [heightFeet, setHeightFeet] = useState("");
-  const [heightInches, setHeightInches] = useState("");
-  const [weightValue, setWeightValue] = useState("");
-  const [weightUnit, setWeightUnit] = useState<WeightUnit>("lbs");
-  const [goal, setGoal] = useState<MainGoal | null>(null);
-  const [activity, setActivity] = useState<ActivityLevel>(DEFAULT_ACTIVITY);
-  const [proteinPreference, setProteinPreference] =
-    useState<ProteinPreference>(DEFAULT_PROTEIN_PREFERENCE);
-  const [eatenMeals, setEatenMeals] = useState<RecipeMealSlotId[]>(() => [...DEFAULT_EATEN_MEALS]);
-  const [snacksPerDay, setSnacksPerDay] = useState(DEFAULT_SNACKS_PER_DAY);
-  const [householdAdults, setHouseholdAdults] = useState(HOUSEHOLD_ADULTS_DEFAULT);
-  const [householdChildren, setHouseholdChildren] = useState(0);
-  const [householdMembers, setHouseholdMembers] = useState<HouseholdMember[]>(() =>
-    syncHouseholdMembers(HOUSEHOLD_ADULTS_DEFAULT, 0),
-  );
-  const [refine, setRefine] = useState<RefineCardValues>(() => defaultRefineValues());
-  const [householdAvoidChips, setHouseholdAvoidChips] = useState<string[]>([]);
-  const [householdAvoidCustom, setHouseholdAvoidCustom] = useState("");
+/**
+ * Onboarding. It never saves anything itself: `onFinish` gets the result (the app saves it; the
+ * Onboarding lab only shows it). Questions, order and branching come from onboardingConfig.ts.
+ */
+export function OnboardingFlow({
+  onLogin,
+  onFinish,
+  start,
+  onLabSnapshot,
+}: {
+  onLogin?: () => void;
+  onFinish: (result: OnboardingResult) => void;
+  /** Onboarding lab: start at a question with earlier answers kept. */
+  start?: OnboardingStart;
+  /** Onboarding lab: shows "Back to summary", which hands back the answers so far. */
+  onLabSnapshot?: (result: OnboardingResult) => void;
+}) {
+  const a0 = start?.answers ?? defaultOnboardingAnswers();
+  const [step, setStep] = useState<Step>(start?.step ?? "welcome");
+  const [age, setAge] = useState(a0.age);
+  const [sex, setSex] = useState<BiologicalSex>(a0.sex);
+  const [heightFeet, setHeightFeet] = useState(a0.heightFeet);
+  const [heightInches, setHeightInches] = useState(a0.heightInches);
+  const [weightValue, setWeightValue] = useState(a0.weightValue);
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(a0.weightUnit);
+  const [goal, setGoal] = useState<MainGoal | null>(a0.goal);
+  const [activity, setActivity] = useState<ActivityLevel>(a0.activity);
+  const [proteinPreference, setProteinPreference] = useState<ProteinPreference>(a0.proteinPreference);
+  const [eatenMeals, setEatenMeals] = useState<RecipeMealSlotId[]>(() => [...a0.eatenMeals]);
+  const [snacksPerDay, setSnacksPerDay] = useState(a0.snacksPerDay);
+  const [householdAdults, setHouseholdAdults] = useState(a0.householdAdults);
+  const [householdChildren, setHouseholdChildren] = useState(a0.householdChildren);
+  const [householdMembers, setHouseholdMembers] = useState<HouseholdMember[]>(() => a0.householdMembers);
+  const [refine, setRefine] = useState<RefineCardValues>(() => a0.refine);
+  const [householdAvoidChips, setHouseholdAvoidChips] = useState<string[]>(a0.householdAvoidChips);
+  const [householdAvoidCustom, setHouseholdAvoidCustom] = useState(a0.householdAvoidCustom);
   // Personalized answers ("fit your life" and meal sizes); Basic leaves them unset.
-  const [fitAnswers, setFitAnswers] = useState<FitAnswers>({});
-  const [mealSizes, setMealSizes] = useState<MealSizes>({});
+  const [fitAnswers, setFitAnswers] = useState<FitAnswers>(a0.fitAnswers);
+  const [mealSizes, setMealSizes] = useState<MealSizes>(a0.mealSizes);
   // "Save your account" on the summary: open Settings once onboarding finishes.
-  const [openSettingsAfter, setOpenSettingsAfter] = useState(false);
+  const [openSettingsAfter, setOpenSettingsAfter] = useState(a0.openSettingsAfter);
+  // Basic or Personalized, once chosen; and where the Personalized questions stand.
+  const [choice, setChoice] = useState<OnboardingChoice | null>(start?.choice ?? null);
+  const progressRef = useRef<PersonalizeProgress>({
+    index: start?.topicIndex ?? 0,
+    answered: new Set(start?.answered ?? []),
+    skipped: new Set(start?.skipped ?? []),
+  });
+  const onProgress = useCallback((p: PersonalizeProgress) => {
+    progressRef.current = p;
+  }, []);
 
-  const setUserProfile = useAppStore((s) => s.setUserProfile);
-  const setTargets = useAppStore((s) => s.setTargets);
-  const finishOnboarding = useAppStore((s) => s.finishOnboarding);
-  const requestOpenSettings = useAppStore((s) => s.requestOpenSettings);
-  const queueTopicQuestions = useAppStore((s) => s.queueTopicQuestions);
+  const progressIndex = COUNTED_STEPS.indexOf(step as StepId);
+  const progress = progressIndex >= 0 ? (progressIndex + 1) / COUNTED_STEPS.length : 0;
 
-  const progressIndex = BASIC_STEPS.indexOf(step as (typeof BASIC_STEPS)[number]);
-  const progress = progressIndex >= 0 ? (progressIndex + 1) / BASIC_STEPS.length : 0;
-
-  const resolvedHeightCm = heightCmFromFeetInches(heightFeet, heightInches);
-  const resolvedWeightKg = weightKgFromInput(weightValue, weightUnit);
-
-  const parsedAge = (() => {
-    const n = Number(age);
-    return Number.isFinite(n) && n >= 13 && n <= 120 ? Math.round(n) : null;
-  })();
-
-  const canContinueStats =
-    parsedAge != null && resolvedHeightCm != null && resolvedWeightKg != null;
-
-  function resolvedBodyStats(): {
-    age: number;
-    sex: BiologicalSex;
-    heightCm: number;
-    weightKg: number;
-  } | null {
-    if (parsedAge == null || resolvedHeightCm == null || resolvedWeightKg == null) return null;
-    return {
-      age: parsedAge,
-      sex,
-      heightCm: Math.min(HEIGHT_CM_MAX, Math.max(HEIGHT_CM_MIN, resolvedHeightCm)),
-      weightKg: Math.min(WEIGHT_KG_MAX, Math.max(WEIGHT_KG_MIN, resolvedWeightKg)),
-    };
-  }
-
-  const bodyStats = resolvedBodyStats();
+  const answersSoFar = answersNow();
+  const canContinueStats = statsComplete(answersSoFar);
+  const bodyStats = bodyStatsFrom(answersSoFar);
   const derivedProteinGrams = goalLinkedProteinGrams({
     goal,
     preference: proteinPreference,
@@ -175,69 +147,15 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
     heightCm: bodyStats?.heightCm ?? 0,
   });
 
-  function buildProfile(goalId: MainGoal): UserProfile {
-    const body = resolvedBodyStats();
-    if (!body) {
-      throw new Error("Body stats are required before building a plan.");
-    }
-    const meals = mealsPerDayFromSelections(eatenMeals, snacksPerDay);
-    const patch = profilePatchFromRefine(refine, {
-      weightKg: body.weightKg,
-      heightCm: body.heightCm,
-      goal: goalId,
-      proteinPreference,
-    });
-    return {
-      age: body.age,
-      sex: body.sex,
-      heightCm: body.heightCm,
-      weightKg: body.weightKg,
-      goal: goalId,
-      mealTiming: null,
-      ...planningDefaultsForNewProfile(),
-      ...patch,
-      favoriteFoodChips: patch.favoriteFoodChips ?? [],
-      dislikedFoodChips: patch.dislikedFoodChips ?? [],
-      proteinPreference,
-      eatenMeals,
-      snacksPerDay,
-      mealsPerDay: meals,
-      activityLevel: activity,
-      householdPreset: householdPresetFromCounts(householdAdults, householdChildren),
-      householdCustomCount: null,
-      householdAdults: clampAdults(householdAdults),
-      householdChildren: clampChildren(householdChildren),
-      householdMembers: syncHouseholdMembers(
-        householdAdults,
-        householdChildren,
-        householdMembers,
-      ),
-      householdFoodAvoidChips: householdAvoidChips,
-      householdFoodAvoidCustom: householdAvoidCustom,
-    };
-  }
-
-  /** The built profile with the "fit your life" answers and meal sizes applied, and the mode chosen. */
-  function buildFinalProfile(goalId: MainGoal, basic: boolean): UserProfile {
-    const withFit = applyFitAnswers(buildProfile(goalId), fitAnswers);
-    return {
-      ...withFit,
-      basicMode: basic,
-      ...(Object.keys(mealSizes).length > 0 ? { mealSizes } : {}),
-    };
-  }
-
-  const canFinish = Boolean(goal && eatenMeals.length >= 1 && householdAdults >= 1 && canContinueStats);
+  const canFinish = canFinishOnboarding(answersSoFar);
 
   const previewTargets =
     canFinish && goal && bodyStats
-      ? computeDailyTargets(buildProfile(goal))
+      ? computeDailyTargets(onboardingBaseProfile(answersSoFar, goal))
       : null;
 
-  const setStartingDisplay = useAppStore((st) => st.setStartingDisplay);
-
   const householdPeople = householdAdults + householdChildren;
-  const personalizeTopics = topicsFor(householdPeople);
+  const personalizeTopics = topicsFor({ householdPeople });
   const draft: PersonalizeDraft = {
     refine,
     fit: fitAnswers,
@@ -269,29 +187,86 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
     derivedProteinGrams,
   };
 
+  function answersNow(): OnboardingAnswers {
+    return {
+      age,
+      sex,
+      heightFeet,
+      heightInches,
+      weightValue,
+      weightUnit,
+      goal,
+      activity,
+      proteinPreference,
+      eatenMeals,
+      snacksPerDay,
+      householdAdults,
+      householdChildren,
+      householdMembers,
+      refine,
+      householdAvoidChips,
+      householdAvoidCustom,
+      fitAnswers,
+      mealSizes,
+      openSettingsAfter,
+    };
+  }
+
+  function result(
+    nextChoice: OnboardingChoice | null,
+    answered: Set<PersonalizeTopic>,
+    skipped: Set<PersonalizeTopic>,
+  ): OnboardingResult {
+    const asked = (t: PersonalizeTopic) => personalizeTopics.includes(t);
+    return {
+      answers: answersNow(),
+      profile: onboardingProfile(answersNow(), nextChoice !== "personalized"),
+      choice: nextChoice,
+      topics: personalizeTopics,
+      answered: [...answered].filter(asked),
+      skipped: [...skipped].filter(asked),
+      openSettingsAfter,
+    };
+  }
+
   /**
    * Basic: Basic mode on, done. Personalized: questions answered so far are saved; the ones skipped
-   * or not reached go to the question queue for later.
+   * or not reached go to the question queue for later (the app does the saving, see onFinish).
    */
-  function finish(basic: boolean, answered: Set<PersonalizeTopic> = new Set()) {
+  function finish(
+    basic: boolean,
+    answered: Set<PersonalizeTopic> = new Set(),
+    skipped: Set<PersonalizeTopic> = new Set(),
+  ) {
     if (!canFinish || !goal) return;
-    const profile = buildFinalProfile(goal, basic);
-    setUserProfile(profile);
-    setTargets(applyProfileToTargets(profile));
-    setStartingDisplay(!basic && answered.size > 0 ? "detailed" : "basic");
-    finishOnboarding();
-    if (!basic) queueTopicQuestions(unansweredTopics(personalizeTopics, answered));
-    if (openSettingsAfter) requestOpenSettings();
+    const c: OnboardingChoice = basic ? "basic" : "personalized";
+    setChoice(c);
+    onFinish(result(c, answered, skipped));
+  }
+
+  function labSnapshot() {
+    if (!onLabSnapshot) return;
+    const p = progressRef.current;
+    onLabSnapshot(result(choice, choice === "personalized" ? p.answered : new Set(), choice === "personalized" ? p.skipped : new Set()));
   }
 
   return (
     <div className="min-h-dvh bg-[#f5f5f4] px-4 pb-10 pt-8">
       <div className="mx-auto max-w-lg">
+        {onLabSnapshot && (
+          <button
+            type="button"
+            onClick={labSnapshot}
+            className="mb-4 min-h-[40px] w-full rounded-xl border-2 border-dashed border-amber-300 bg-amber-50 text-sm font-semibold text-amber-900"
+          >
+            Lab: back to summary
+          </button>
+        )}
         {progressIndex >= 0 && (
           <div className="mb-6">
             <div className="mb-2 flex justify-between text-xs font-medium text-slate-500">
               <span>
-                {progressIndex + 1} of {BASIC_STEPS.length}
+                {progressIndex + 1} of {COUNTED_STEPS.length}
               </span>
               <span>{Math.round(progress * 100)}%</span>
             </div>
@@ -302,12 +277,12 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
         )}
 
         {step === "welcome" && (
-          <WelcomeStep onNext={() => setStep("household")} onLogin={onLogin} />
+          <WelcomeStep onNext={() => setStep(forward("welcome"))} onLogin={onLogin} />
         )}
 
         {step === "household" && (
           <div className="space-y-4">
-            <h2 className="text-2xl font-bold text-slate-900">Who is this food for?</h2>
+            <h2 className="text-2xl font-bold text-slate-900">{stepConfig("household").title}</h2>
             <HouseholdPicker
               adults={householdAdults}
               childrenCount={householdChildren}
@@ -320,21 +295,19 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
                 setHouseholdMembers(syncHouseholdMembers(householdAdults, n, householdMembers));
               }}
             />
-            <StickyNav onBack={() => setStep("welcome")} onNext={() => setStep("stats")} />
+            <StickyNav onBack={() => setStep(back("household"))} onNext={() => setStep(forward("household"))} />
           </div>
         )}
 
         {step === "stats" && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">Your stats</h2>
-              <p className="mt-2 leading-relaxed text-slate-600">
-                These set your calorie and protein targets. Gender is optional.
-              </p>
+              <h2 className="text-2xl font-bold text-slate-900">{stepConfig("stats").title}</h2>
+              <p className="mt-2 leading-relaxed text-slate-600">{stepConfig("stats").hint}</p>
             </div>
             <NumberStep
-              title="Age"
-              hint="Used only for your calorie target."
+              title={STATS_FIELDS.age.title}
+              hint={STATS_FIELDS.age.hint}
               value={age}
               onChange={setAge}
               min={13}
@@ -343,8 +316,8 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
               embedded
             />
             <ChoiceStep
-              title="Gender"
-              hint="Used in the energy equation if you share it."
+              title={STATS_FIELDS.sex.title}
+              hint={STATS_FIELDS.sex.hint}
               options={SEX_OPTIONS}
               value={sex}
               onChange={setSex}
@@ -365,16 +338,16 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
               embedded
             />
             <ChoiceStep
-              title="Activity level"
-              hint="How active is a typical week?"
+              title={STATS_FIELDS.activity.title}
+              hint={STATS_FIELDS.activity.hint}
               options={ACTIVITY_OPTIONS}
               value={activity}
               onChange={setActivity}
               embedded
             />
             <StickyNav
-              onBack={() => setStep("household")}
-              onNext={() => setStep("goal")}
+              onBack={() => setStep(back("stats"))}
+              onNext={() => setStep(forward("stats"))}
               nextDisabled={!canContinueStats}
             />
           </div>
@@ -382,8 +355,8 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
 
         {step === "goal" && (
           <div className="space-y-4">
-            <h2 className="text-2xl font-bold text-slate-900">Main goal</h2>
-            <p className="text-slate-600">What matters most right now?</p>
+            <h2 className="text-2xl font-bold text-slate-900">{stepConfig("goal").title}</h2>
+            <p className="text-slate-600">{stepConfig("goal").hint}</p>
             <div className="flex flex-col gap-3">
               {GOAL_OPTIONS.map((o) => (
                 <button
@@ -391,7 +364,7 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
                   type="button"
                   onClick={() => {
                     setGoal(o.id);
-                    setStep("meals");
+                    setStep(forward("goal"));
                   }}
                   className={`min-h-[56px] rounded-2xl border-2 px-4 py-3 text-left text-base font-semibold ${
                     goal === o.id
@@ -403,7 +376,7 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
                 </button>
               ))}
             </div>
-            <StickyNav onBack={() => setStep("stats")} />
+            <StickyNav onBack={() => setStep(back("goal"))} />
           </div>
         )}
 
@@ -425,8 +398,8 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
               snacksPerDay={snacksPerDay}
             />
             <StickyNav
-              onBack={() => setStep("goal")}
-              onNext={() => setStep("avoid")}
+              onBack={() => setStep(back("meals"))}
+              onNext={() => setStep(forward("meals"))}
               nextDisabled={eatenMeals.length === 0}
             />
           </div>
@@ -435,18 +408,18 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
         {step === "avoid" && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">{TOPIC_TITLE.avoid}</h2>
-              <p className="mt-1 text-sm text-slate-500">Optional. Skip if there&apos;s nothing.</p>
+              <h2 className="text-2xl font-bold text-slate-900">{stepConfig("avoid").title}</h2>
+              <p className="mt-1 text-sm text-slate-500">{stepConfig("avoid").hint}</p>
             </div>
             <TopicBody topic="avoid" draft={draft} onChange={setDraft} ctx={topicCtx} />
-            <StickyNav onBack={() => setStep("meals")} onNext={() => setStep("summary")} />
+            <StickyNav onBack={() => setStep(back("avoid"))} onNext={() => setStep(forward("avoid"))} />
           </div>
         )}
 
         {step === "summary" && previewTargets && goal && bodyStats && (
           <div className="space-y-5 pb-8">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">Your targets</h2>
+              <h2 className="text-2xl font-bold text-slate-900">{stepConfig("summary").title}</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
                 The more you like, dislike, or rate meals, the smarter and more personalized your
                 plans become over time.
@@ -468,7 +441,7 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
               <button
                 type="button"
                 disabled={!canFinish}
-                onClick={() => setStep("choice")}
+                onClick={() => setStep(forward("summary"))}
                 className="mt-5 min-h-[56px] w-full rounded-2xl bg-[#2563EB] py-3 text-lg font-semibold text-white disabled:opacity-40"
               >
                 Looks good
@@ -477,7 +450,7 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
                 type="button"
                 onClick={() => {
                   setOpenSettingsAfter(true);
-                  setStep("choice");
+                  setStep(forward("summary"));
                 }}
                 className="mt-3 w-full text-sm font-semibold text-[#2563EB] underline-offset-2 hover:underline"
               >
@@ -485,15 +458,18 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
               </button>
             </section>
 
-            <StickyNav onBack={() => setStep("avoid")} />
+            <StickyNav onBack={() => setStep(back("summary"))} />
           </div>
         )}
 
         {step === "choice" && (
           <ChoiceScreen
             onBasic={() => finish(true)}
-            onPersonalized={() => setStep("personalize")}
-            onBack={() => setStep("summary")}
+            onPersonalized={() => {
+              setChoice("personalized");
+              setStep("personalize");
+            }}
+            onBack={() => setStep(back("choice"))}
           />
         )}
 
@@ -503,8 +479,10 @@ export function OnboardingFlow({ onLogin }: { onLogin?: () => void }) {
             draft={draft}
             onChange={setDraft}
             ctx={topicCtx}
-            onFinish={(answered) => finish(false, answered)}
+            onFinish={(answered, skipped) => finish(false, answered, skipped)}
             onBack={() => setStep("choice")}
+            initial={start?.step === "personalize" ? progressRef.current : undefined}
+            onProgress={onProgress}
           />
         )}
       </div>
@@ -517,7 +495,7 @@ function WelcomeStep({ onNext, onLogin }: { onNext: () => void; onLogin?: () => 
   return (
     <div className="space-y-4">
       <div className="rounded-3xl border border-slate-200/80 bg-white px-5 py-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Welcome to DailyPlate</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{stepConfig("welcome").title}</h1>
         <div className="mt-3 space-y-3 text-[15px] leading-snug text-slate-600">
           <p>
             DailyPlate builds a meal plan around your goals and sizes each meal to fit your targets.
