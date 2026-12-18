@@ -1,5 +1,5 @@
 import type { DailyTargets, MealSlotId } from "@/types";
-import type { MealCeilingChoice, MealSize, MealSizes, MealSourceSlot, MealTimingPreference, UserProfile } from "@/types/profile";
+import type { DayPattern, MealCeilingChoice, MealSize, MealSizes, MealSourceSlot, MealTimingPreference, UserProfile } from "@/types/profile";
 
 /** Default share of the day per slot when every meal is eaten (adds to 1 with one snack). */
 const BASE_SHARES: Record<MealSlotId, number> = {
@@ -12,6 +12,25 @@ const BASE_SHARES: Record<MealSlotId, number> = {
 };
 
 export const MAIN_MEALS: MealSourceSlot[] = ["breakfast", "lunch", "dinner"];
+
+/** D2: day patterns, as each main meal's start share (snacks keep their base share). */
+export const DAY_PATTERNS: { id: DayPattern; label: string; shares: Record<MealSourceSlot, number> }[] = [
+  { id: "standard", label: "Standard", shares: { breakfast: 0.25, lunch: 0.325, dinner: 0.325 } },
+  { id: "even", label: "Even", shares: { breakfast: 0.3, lunch: 0.3, dinner: 0.3 } },
+  { id: "bigger_breakfast", label: "Bigger breakfast", shares: { breakfast: 0.4, lunch: 0.25, dinner: 0.25 } },
+  { id: "bigger_lunch", label: "Bigger lunch", shares: { breakfast: 0.25, lunch: 0.4, dinner: 0.25 } },
+  { id: "bigger_dinner", label: "Bigger dinner", shares: { breakfast: 0.25, lunch: 0.25, dinner: 0.4 } },
+];
+
+/** D2: the pattern in use; anything unknown or missing is Standard. */
+export function dayPatternOf(profile: Pick<UserProfile, "dayPattern"> | null | undefined): DayPattern {
+  const p = profile?.dayPattern;
+  return DAY_PATTERNS.some((d) => d.id === p) ? (p as DayPattern) : "standard";
+}
+
+export function dayPatternLabel(pattern: DayPattern): string {
+  return DAY_PATTERNS.find((d) => d.id === pattern)?.label ?? "Standard";
+}
 export const SIZE_MULTIPLIER: Record<MealSize, number> = { light: 0.6, normal: 1, large: 1.4 };
 /** When a main meal is skipped, each snack is filled up to this before the main meals get the rest. */
 export const SNACK_FILL_KCAL = 400;
@@ -61,14 +80,25 @@ export type ShareOptions = {
   spread?: MealSourceSlot | null;
   /** D2: the user's own shares (whole percents, adding to 100), used instead of base × Light/Large. */
   custom?: CustomShares | null;
+  /** D2: day pattern for the main meals' start shares. Missing = standard. */
+  pattern?: DayPattern | null;
 };
 
 export type CustomShares = Partial<Record<MealSlotId, number>>;
 
-/** D2: the share a slot starts from: the user's own, or the base share. */
-function startShare(slot: MealSlotId, custom: CustomShares | null | undefined): number {
+/** D2: the share a slot starts from: the user's own, the day pattern's, or the base share. */
+function startShare(
+  slot: MealSlotId,
+  custom: CustomShares | null | undefined,
+  pattern?: DayPattern | null,
+): number {
   const c = custom?.[slot];
-  return c != null && c > 0 ? c / 100 : (BASE_SHARES[slot] ?? 0.1);
+  if (c != null && c > 0) return c / 100;
+  if (pattern && pattern !== "standard" && isMain(slot)) {
+    const p = DAY_PATTERNS.find((d) => d.id === pattern);
+    if (p) return p.shares[slot];
+  }
+  return BASE_SHARES[slot] ?? 0.1;
 }
 
 /**
@@ -89,12 +119,12 @@ export function customSharesFor(
 
 /** D2: the split in use now (the user's own, or the default with Light/Large), as whole percents adding to 100. */
 export function currentSplit(
-  profile: Pick<UserProfile, "customShares" | "mealSizes" | "mealTiming"> | null | undefined,
+  profile: Pick<UserProfile, "customShares" | "mealSizes" | "mealTiming" | "dayPattern"> | null | undefined,
   slots: MealSlotId[],
 ): CustomShares {
   const custom = customSharesFor(profile, slots);
   if (custom) return { ...custom };
-  const shares = slotShares(slots, { sizes: effectiveMealSizes(profile) });
+  const shares = slotShares(slots, { sizes: effectiveMealSizes(profile), pattern: dayPatternOf(profile) });
   const pct: CustomShares = {};
   for (const s of slots) pct[s] = (shares[s] ?? 0) * 100;
   return balanceShares(pct, slots);
@@ -133,10 +163,11 @@ export function slotShares(
   const custom = opts.custom && slots.every((s) => (opts.custom![s] ?? 0) > 0) ? opts.custom : null;
   // D2: the user's own split replaces Light/Large.
   const sizes = custom ? {} : (opts.sizes ?? {});
+  const pattern = custom ? null : (opts.pattern ?? null);
   const share: Partial<Record<MealSlotId, number>> = {};
   for (const slot of slots) {
     const mult = isMain(slot) ? SIZE_MULTIPLIER[sizes[slot] ?? "normal"] : 1;
-    share[slot] = startShare(slot, custom) * mult;
+    share[slot] = startShare(slot, custom, pattern) * mult;
   }
   let sum = slots.reduce((a, s) => a + share[s]!, 0);
   if (!(sum > 0)) return share;
@@ -148,7 +179,7 @@ export function slotShares(
     // D3: the Large extra comes out of the other main meals first.
     const largeExtra = mains
       .filter((m) => sizes[m] === "large")
-      .reduce((a, m) => a + BASE_SHARES[m] * (SIZE_MULTIPLIER.large - 1), 0);
+      .reduce((a, m) => a + startShare(m, null, pattern) * (SIZE_MULTIPLIER.large - 1), 0);
     const donors = mains.filter((m) => sizes[m] !== "large");
     const donorRoom = donors.reduce((a, m) => a + share[m]! * (1 - DONOR_MIN_FRACTION), 0);
     const take = Math.min(sum - 1, largeExtra, donorRoom);
@@ -199,17 +230,23 @@ export type SplitPrefs = {
   spread: MealSourceSlot | null;
   /** D2: the user's own split for this setup, if any. */
   custom?: CustomShares | null;
+  /** D2: day pattern (standard when missing). */
+  pattern?: DayPattern;
 };
 
-/** "breakfast,dinner,snack|breakfast:light,dinner:normal": the meal setup a D9 answer belongs to. */
-export function mealSetupKey(slots: MealSlotId[], sizes: MealSizes): string {
+/**
+ * "breakfast,dinner,snack|breakfast:light,dinner:normal": the meal setup a D9 answer belongs to.
+ * A day pattern other than Standard is appended, so keys saved before patterns existed still match.
+ */
+export function mealSetupKey(slots: MealSlotId[], sizes: MealSizes, pattern?: DayPattern | null): string {
   const mains = MAIN_MEALS.filter((m) => slots.includes(m)).map((m) => `${m}:${sizes[m] ?? "normal"}`);
-  return `${slots.join(",")}|${mains.join(",")}`;
+  const base = `${slots.join(",")}|${mains.join(",")}`;
+  return pattern && pattern !== "standard" ? `${base}|${pattern}` : base;
 }
 
 export function splitPrefs(
   profile:
-    | Pick<UserProfile, "mealSizes" | "mealTiming" | "declineFreedShare" | "mealCeiling" | "customShares">
+    | Pick<UserProfile, "mealSizes" | "mealTiming" | "declineFreedShare" | "mealCeiling" | "customShares" | "dayPattern">
     | null
     | undefined,
   /** The profile's meal slots (slotsForMealsPerDay). */
@@ -217,21 +254,28 @@ export function splitPrefs(
 ): SplitPrefs {
   const sizes = effectiveMealSizes(profile);
   const custom = customSharesFor(profile, slots);
+  const pattern = dayPatternOf(profile);
   const c = profile?.mealCeiling;
   // A split the user set counts as kept for the ceiling (D2/D9), so Spread out doesn't apply to it.
-  const spread = !custom && c && c.choice === "spread" && c.setup === mealSetupKey(slots, sizes) ? c.slot : null;
-  return { sizes, declineFreed: profile?.declineFreedShare === true, spread, custom };
+  const spread =
+    !custom && c && c.choice === "spread" && c.setup === mealSetupKey(slots, sizes, pattern) ? c.slot : null;
+  return { sizes, declineFreed: profile?.declineFreedShare === true, spread, custom, pattern };
 }
 
 /** D9: the main meal above 60% of the day for this setup (before Spread out), if any. */
 export function mealAboveCeiling(
   slots: MealSlotId[],
-  prefs: Pick<SplitPrefs, "sizes" | "declineFreed" | "custom">,
+  prefs: Pick<SplitPrefs, "sizes" | "declineFreed" | "custom" | "pattern">,
   dailyKcal: number,
 ): { slot: MealSourceSlot; share: number } | null {
   // D2/D9: a share the user set counts as kept, so the ceiling note doesn't fire for it.
   if (prefs.custom) return null;
-  const shares = slotShares(slots, { sizes: prefs.sizes, dailyKcal, declineFreed: prefs.declineFreed });
+  const shares = slotShares(slots, {
+    sizes: prefs.sizes,
+    dailyKcal,
+    declineFreed: prefs.declineFreed,
+    pattern: prefs.pattern,
+  });
   let top: { slot: MealSourceSlot; share: number } | null = null;
   for (const m of MAIN_MEALS) {
     const s = shares[m];
@@ -262,9 +306,10 @@ export function freedShareMoves(
   slots: MealSlotId[],
   sizes: MealSizes,
   dailyKcal: number,
+  pattern?: DayPattern | null,
 ): { moves: { slot: MealSlotId; kcal: number }[]; total: number } {
-  const moved = slotShares(slots, { sizes, dailyKcal });
-  const kept = slotShares(slots, { sizes, dailyKcal, declineFreed: true });
+  const moved = slotShares(slots, { sizes, dailyKcal, pattern });
+  const kept = slotShares(slots, { sizes, dailyKcal, declineFreed: true, pattern });
   const keptSum = slots.reduce((a, s) => a + kept[s]!, 0);
   if (keptSum >= 1 - 1e-9) return { moves: [], total: 0 };
   const moves = slots
@@ -333,6 +378,8 @@ export function splitMealTargets(input: {
   movedSlots?: MealSlotId[];
   /** D2: the user's own split. */
   custom?: CustomShares | null;
+  /** D2: day pattern. */
+  pattern?: DayPattern | null;
 }): Partial<Record<MealSlotId, DailyTargets>> {
   const cooked = input.slots.filter((s) => s.kind === "cooked");
   const out: Partial<Record<MealSlotId, DailyTargets>> = {};
@@ -347,13 +394,14 @@ export function splitMealTargets(input: {
     declineFreed: decline,
     spread: input.spread,
     custom: input.custom,
+    pattern: input.pattern,
   });
   const weights = cooked.map((s) => shares[s.slot] ?? 0);
   const hasCookedMain = cooked.some((c) => isMain(c.slot));
   const pinned = cooked.map(
     (c) =>
       decline ||
-      (hasCookedMain && isSnack(c.slot) && (shares[c.slot] ?? 0) > startShare(c.slot, input.custom) + 1e-9),
+      (hasCookedMain && isSnack(c.slot) && (shares[c.slot] ?? 0) > startShare(c.slot, input.custom, input.pattern) + 1e-9),
   );
   // Declined: the share of a meal skipped today with a Yes still goes to the open meals (mains first).
   const pinnedShare = [...weights];
@@ -502,8 +550,9 @@ export function freedShareNote(
   sizes: MealSizes,
   dailyKcal: number,
   declined: boolean,
+  pattern?: DayPattern | null,
 ): string | null {
-  const { moves, total } = freedShareMoves(slots, sizes, dailyKcal);
+  const { moves, total } = freedShareMoves(slots, sizes, dailyKcal, pattern);
   if (total <= 0) return null;
   const causes: string[] = [];
   for (const m of MAIN_MEALS) {
@@ -519,4 +568,69 @@ export function freedShareNote(
   }
   const where = joinWords(moves.map((m) => `${slotName(m.slot)} (+${kcal(m.kcal).toLocaleString()})`));
   return `${lead}: about ${kcal(total).toLocaleString()} kcal moved to your ${where}.`;
+}
+
+/** D2: about how many kcal each meal gets with this split (rounded to 10), and a meal above 60%. */
+export function splitPreview(
+  profile:
+    | Pick<UserProfile, "mealSizes" | "mealTiming" | "declineFreedShare" | "mealCeiling" | "customShares" | "dayPattern">
+    | null
+    | undefined,
+  slots: MealSlotId[],
+  dailyKcal: number,
+): { kcal: Partial<Record<MealSlotId, number>>; over: { slot: MealSourceSlot; share: number; kcal: number } | null } {
+  const prefs = splitPrefs(profile, slots);
+  const shares = slotShares(slots, {
+    sizes: prefs.sizes,
+    dailyKcal,
+    declineFreed: prefs.declineFreed,
+    custom: prefs.custom,
+    pattern: prefs.pattern,
+  });
+  const kcal: Partial<Record<MealSlotId, number>> = {};
+  for (const s of slots) kcal[s] = Math.round(((shares[s] ?? 0) * dailyKcal) / 10) * 10;
+  let over: { slot: MealSourceSlot; share: number; kcal: number } | null = null;
+  for (const m of MAIN_MEALS) {
+    const sh = shares[m];
+    if (sh != null && sh > MEAL_CEILING_SHARE && (!over || sh > over.share)) over = { slot: m, share: sh, kcal: kcal[m]! };
+  }
+  return { kcal, over };
+}
+
+/**
+ * D2: the profile fields Settings → Meal split saves for a day pattern and meal sizes. A pattern
+ * replaces fine-tuned shares. A split the user picks counts as kept for the meal ceiling (D9): with
+ * a meal above 60% it is saved as Keep for this setup, so the note returns only if the setup changes
+ * or the meal rises more than 10 points.
+ */
+export function splitSaveFields(
+  profile: Pick<UserProfile, "declineFreedShare" | "mealCeiling"> | null | undefined,
+  slots: MealSlotId[],
+  dailyKcal: number,
+  choice: { pattern: DayPattern; sizes: MealSizes },
+): Pick<UserProfile, "dayPattern" | "mealSizes" | "mealTiming" | "customShares"> & {
+  mealCeiling?: MealCeilingChoice | null;
+} {
+  const fields = {
+    dayPattern: choice.pattern === "standard" ? null : choice.pattern,
+    mealSizes: choice.sizes,
+    mealTiming: null,
+    customShares: null,
+  };
+  const { over } = splitPreview({ ...profile, ...fields, mealCeiling: null }, slots, dailyKcal);
+  if (!over) return fields;
+  return {
+    ...fields,
+    mealCeiling: { setup: mealSetupKey(slots, choice.sizes, choice.pattern), slot: over.slot, share: over.share, choice: "keep" },
+  };
+}
+
+/** D2: "Bigger dinner, light breakfast" — the split in words, for history and undo. */
+export function splitInWords(pattern: DayPattern, sizes: MealSizes): string {
+  const parts = [dayPatternLabel(pattern)];
+  for (const m of MAIN_MEALS) {
+    const size = sizes[m];
+    if (size === "light" || size === "large") parts.push(`${size} ${m}`);
+  }
+  return parts.join(", ");
 }

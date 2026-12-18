@@ -549,6 +549,7 @@ function buildGenerateOptions(
         declineFreed: prefs.declineFreed,
         spread: prefs.spread,
         custom: prefs.custom,
+        pattern: prefs.pattern,
       });
     })(),
   };
@@ -1654,6 +1655,7 @@ export const useAppStore = create<AppState>()(
           profile: s.userProfile,
           slots: slotsForMealsPerDay(s.userProfile),
           now,
+          dailyKcal: s.targets.calories,
         });
         if (split) candidates.push(split);
         let queue = s.questionQueue;
@@ -1994,7 +1996,12 @@ export const useAppStore = create<AppState>()(
         let addedSnack: MealSlotId | null = null;
         if (choice === "spread") {
           // Room left in the snacks (up to 400 kcal each); not enough: add one snack.
-          const shares = slotShares(slots, { sizes: prefs.sizes, dailyKcal: kcal, declineFreed: prefs.declineFreed });
+          const shares = slotShares(slots, {
+            sizes: prefs.sizes,
+            dailyKcal: kcal,
+            declineFreed: prefs.declineFreed,
+            pattern: prefs.pattern,
+          });
           const room = slots
             .filter((x) => !(MAIN_MEALS as MealSlotId[]).includes(x))
             .reduce((a, x) => a + Math.max(0, SNACK_FILL_KCAL - (shares[x] ?? 0) * kcal), 0);
@@ -2014,7 +2021,7 @@ export const useAppStore = create<AppState>()(
         const share = mealAboveCeiling(nextSlots, prefs, kcal)?.share ?? over.share;
         next = {
           ...next,
-          mealCeiling: { setup: mealSetupKey(nextSlots, prefs.sizes), slot: over.slot, share, choice },
+          mealCeiling: { setup: mealSetupKey(nextSlots, prefs.sizes, prefs.pattern), slot: over.slot, share, choice },
         };
         set({ userProfile: next });
         const addedDays: string[] = [];
@@ -2715,6 +2722,7 @@ function portionedPlans(
       declineFreed: prefs.declineFreed,
       spread: prefs.spread,
       customShares: prefs.custom,
+      pattern: prefs.pattern,
       lockedSlots,
       fixedSlots,
       movedSlots,
