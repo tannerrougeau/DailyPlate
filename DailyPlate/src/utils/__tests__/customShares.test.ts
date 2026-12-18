@@ -98,9 +98,13 @@ describe("D2: offered from feedback", () => {
 
   it("a consistent shift (dinner bigger, lunch smaller) on most days → a proposal adding to 100", () => {
     const days = [1, 2, 3, 4, 5].map((o) => day(o, { breakfast: 500, lunch: 400, dinner: 900 }));
-    const q = splitFollowUp({ days, todayKey, profile, slots: mains, now: new Date(`${todayKey}T08:00:00Z`) })!;
+    const q = splitFollowUp({ days, todayKey, profile, slots: mains, now: new Date(`${todayKey}T08:00:00Z`), dailyKcal: 2000 })!;
     expect(q.text).toMatch(/^Your dinners have been bigger and lunches smaller than planned most days this week\. Plan /);
     expect(q.text).not.toMatch(/\d+ of \d+|\d+ days/);
+    // D2 in words: kcal, never percentages.
+    expect(q.text).toMatch(/dinner at about [\d,]+ kcal/);
+    expect(q.text).not.toContain("%");
+    expect((q.change as { what: string }).what).not.toContain("%");
     const set = (q.change as { set: { customShares: Partial<Record<MealSlotId, number>> } }).set.customShares;
     expect(sum(set)).toBe(100);
     expect(set.dinner!).toBeGreaterThan(36);
@@ -112,9 +116,9 @@ describe("D2: offered from feedback", () => {
       ...[1, 2, 3].map((o) => day(o, { breakfast: 500, lunch: 400, dinner: 900 })),
       ...[4, 5].map((o) => day(o, { breakfast: 500, lunch: 650, dinner: 650 })),
     ];
-    expect(splitFollowUp({ days: mixed, todayKey, profile, slots: mains, now: new Date() })).toBeNull();
+    expect(splitFollowUp({ days: mixed, todayKey, profile, slots: mains, now: new Date(), dailyKcal: 2000 })).toBeNull();
     const few = [1, 2, 3].map((o) => day(o, { breakfast: 500, lunch: 400, dinner: 900 }));
-    expect(splitFollowUp({ days: few, todayKey, profile, slots: mains, now: new Date() })).toBeNull();
+    expect(splitFollowUp({ days: few, todayKey, profile, slots: mains, now: new Date(), dailyKcal: 2000 })).toBeNull();
   });
 
   describe("Yes and Undo", () => {

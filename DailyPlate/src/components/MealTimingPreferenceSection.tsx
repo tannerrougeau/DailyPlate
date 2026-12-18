@@ -3,7 +3,7 @@ import type { MealSize, MealSizes, MealSourceSlot } from "@/types/profile";
 
 const SIZE_OPTIONS: { id: MealSize; label: string }[] = [
   { id: "light", label: "Light" },
-  { id: "normal", label: "Normal" },
+  { id: "normal", label: "Regular" },
   { id: "large", label: "Large" },
 ];
 

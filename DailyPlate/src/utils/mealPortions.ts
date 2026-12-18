@@ -295,6 +295,8 @@ export function applyGoalPortions(
      * else, or another number of servings). Fixed slots without an entry here count at the plan.
      */
     fixedNutrition?: Map<MealSlotId, DailyTargets>;
+    /** D2: day pattern. */
+    pattern?: import("@/types/profile").DayPattern | null;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -331,6 +333,7 @@ export function applyGoalPortions(
     spread: opts.spread,
     movedSlots: movedList,
     custom: opts.customShares,
+    pattern: opts.pattern,
   };
   const slotFor = (m: PlannedMeal, packaged?: Map<MealSlotId, PlannedMeal>): MealTargetSlot => {
     const pkg = packaged?.get(m.slot);
