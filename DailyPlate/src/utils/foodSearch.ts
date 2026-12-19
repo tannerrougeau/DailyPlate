@@ -1,21 +1,28 @@
 import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
+import { foodWords } from "@/utils/foodWords";
 
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
-const CACHE_PREFIX = "dailyplate-food-search:";
+/** v2: Item 56 changed the ranking, so results cached in the old order are not reused. */
+export const CACHE_PREFIX = "dailyplate-food-search-v2:";
+/** Sent with each search so a CDN copy of the old ranking isn't served either. */
+export const RANKING_VERSION = "2";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 
-/** Saved foods and recent snacks whose name or brand contains every word typed. */
+/**
+ * Saved foods and recent snacks whose name or brand contains every word typed. Singular and plural
+ * match ("eggs" finds a saved "Egg"), and a partly typed word still matches ("hoag" → "hoagie").
+ */
 export function searchLocal(query: string, myFoods: FoodItem[], recent: SnackItem[] = []): FoodItem[] {
-  const words = norm(query).split(" ").filter(Boolean);
+  const words = foodWords(query);
   if (words.length === 0) return [];
   const matches = (text: string) => {
-    const t = norm(text);
+    const t = foodWords(text).join(" ");
     return words.every((w) => t.includes(w));
   };
   const saved = myFoods.filter((f) => matches(`${f.name} ${f.brand ?? ""}`));
@@ -100,7 +107,7 @@ export async function searchFoods(
   const online = deps.online ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
   if (!online) return { local, remote: [], offline: true };
   try {
-    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}`);
+    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}&v=${RANKING_VERSION}`);
     if (!res.ok) return { local, remote: [], offline: false, failed: true };
     const body = (await res.json()) as { results?: FoodItem[] };
     const results = body.results ?? [];

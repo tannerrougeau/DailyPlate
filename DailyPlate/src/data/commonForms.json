@@ -1,0 +1,138 @@
+{
+  "queries": {
+    "egg": [
+      172187,
+      173423,
+      173424,
+      2707152
+    ],
+    "toast": [
+      2707599,
+      2707710
+    ],
+    "bread": [
+      2707599,
+      2707710
+    ],
+    "chicken breast": [
+      2705968,
+      2705956,
+      2646170
+    ],
+    "banana": [
+      2709224
+    ]
+  },
+  "foods": {
+    "172187": {
+      "fdcId": 172187,
+      "description": "Egg, whole, cooked, scrambled",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 149,
+        "protein": 9.99,
+        "carbs": 1.61,
+        "fat": 11
+      }
+    },
+    "173423": {
+      "fdcId": 173423,
+      "description": "Egg, whole, cooked, fried",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 196,
+        "protein": 13.6,
+        "carbs": 0.83,
+        "fat": 14.8
+      }
+    },
+    "173424": {
+      "fdcId": 173424,
+      "description": "Egg, whole, cooked, hard-boiled",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 155,
+        "protein": 12.6,
+        "carbs": 1.12,
+        "fat": 10.6
+      }
+    },
+    "2646170": {
+      "fdcId": 2646170,
+      "description": "Chicken, breast, boneless, skinless, raw",
+      "dataType": "Foundation",
+      "per100g": {
+        "calories": 106,
+        "protein": 22.5,
+        "carbs": 0,
+        "fat": 1.93
+      }
+    },
+    "2705956": {
+      "fdcId": 2705956,
+      "description": "Chicken breast, baked, broiled, or roasted, skin not eaten, from raw",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 161,
+        "protein": 30.22,
+        "carbs": 0,
+        "fat": 3.52
+      }
+    },
+    "2705968": {
+      "fdcId": 2705968,
+      "description": "Chicken breast, grilled without sauce, skin not eaten",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 176,
+        "protein": 29.62,
+        "carbs": 0,
+        "fat": 5.45
+      }
+    },
+    "2707152": {
+      "fdcId": 2707152,
+      "description": "Egg, whole, raw",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 143,
+        "protein": 12.4,
+        "carbs": 0.96,
+        "fat": 9.96
+      }
+    },
+    "2707599": {
+      "fdcId": 2707599,
+      "description": "Bread, white, toasted",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 293,
+        "protein": 10.36,
+        "carbs": 54.07,
+        "fat": 3.94
+      }
+    },
+    "2707710": {
+      "fdcId": 2707710,
+      "description": "Bread, whole wheat, toasted",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 279,
+        "protein": 13.52,
+        "carbs": 47.36,
+        "fat": 3.9
+      }
+    },
+    "2709224": {
+      "fdcId": 2709224,
+      "description": "Banana, raw",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 97,
+        "protein": 0.74,
+        "carbs": 22.71,
+        "fat": 0.28
+      }
+    }
+  }
+}

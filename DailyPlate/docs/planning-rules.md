@@ -156,6 +156,7 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Live |
 | S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Proposed |
 | S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Proposed |
+| S-011 | Dec 19 | Searching "eggs" to log breakfast | Candy eggs (Milky Way, Snickers) were listed first | Generic eggs first, with scrambled, fried and hard-boiled at the top; a brand search still shows the brand first | L3 | Proposed |
 
 ## Open questions
 
