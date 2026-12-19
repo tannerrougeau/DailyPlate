@@ -9,7 +9,7 @@ import { normalizeGtin, sameGtin } from "../utils/gtin";
 import commonForms from "../data/commonForms.json";
 
 /** Open Food Facts contact when OFF_CONTACT_EMAIL isn't set on the server. */
-export const OFF_DEFAULT_CONTACT = "DailyPlate (https://imaginative-starburst-a960e7.netlify.app)";
+export const OFF_DEFAULT_CONTACT = "https://imaginative-starburst-a960e7.netlify.app";
 /**
  * The Open Food Facts User-Agent. The contact comes from the server's OFF_CONTACT_EMAIL
  * environment variable, so no address lives in the code.

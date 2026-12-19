@@ -100,7 +100,7 @@ describe("server sources", () => {
     expect(offUserAgent({ OFF_CONTACT_EMAIL: "contact@example.com" })).toBe("DailyPlate/1.0 (contact@example.com)");
     expect(offUserAgent({})).toBe(`DailyPlate/1.0 (${OFF_DEFAULT_CONTACT})`);
     expect(offUserAgent({ OFF_CONTACT_EMAIL: "  " })).toBe(`DailyPlate/1.0 (${OFF_DEFAULT_CONTACT})`);
-    expect(OFF_DEFAULT_CONTACT).toBe("DailyPlate (https://imaginative-starburst-a960e7.netlify.app)");
+    expect(offUserAgent({})).toBe("DailyPlate/1.0 (https://imaginative-starburst-a960e7.netlify.app)");
   });
 
   it("without a key, only Open Food Facts is searched (the key is never sent to the client)", async () => {
