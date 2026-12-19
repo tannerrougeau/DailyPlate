@@ -38,7 +38,7 @@ The day's calories and protein are set first; carbs and fat fill what's left.
 - **T6. Consistent misses get a follow-up.** If tracking shows targets missed on most days over a week, the app proposes an adjustment to the targets, the recipes or a hand-set value, aiming for a plan the user is satisfied with that still moves toward the goal. *Live*
 - **T7. Conflicts are flagged.** If a request (e.g., a recipe change) would clash with a hand-set value or the user's stated tastes, the app points out the trade-off and lets them choose. *Live*
 - **T8. Calorie floor:** plans don't go below 1,200 kcal a day for women or 1,500 for men; when the floor applies, the app says so once. If the user asks for a target below the floor, the app explains and asks them to confirm instead of blocking it. *Live*
-- **T9. Goal and weight can change any time.** Both are changed from the top of Settings. The app recalculates targets, shows the current and new calories and protein side by side, and applies them only with a Yes (P5). Hand-set values stay (T5), and the floor still applies (T8). Today and future days re-size; past days and logs don't change. *Proposed*
+- **T9. Goal and weight can change any time.** Both are changed from the top of Settings. The app recalculates targets, shows the current and new calories and protein side by side, and applies them only with a Yes (P5). Hand-set values stay (T5), and the floor still applies (T8). Today and future days re-size; past days and logs don't change. *Live*
 
 ## Splitting the day across meals
 
@@ -156,6 +156,7 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Live |
 | S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Proposed |
 | S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Proposed |
+| S-011 | Dec 19 | Searching "eggs" to log breakfast | Candy eggs (Milky Way, Snickers) were listed first | Generic eggs first, with scrambled, fried and hard-boiled at the top; a brand search still shows the brand first | L3 | Proposed |
 
 ## Open questions
 
