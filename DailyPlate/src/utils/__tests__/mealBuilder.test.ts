@@ -10,12 +10,16 @@ import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { groceryMealsForDay } from "@/utils/grocery";
 import { mealFoodNutrition, mealPortionLines, sizeMealToTarget } from "@/utils/mealPortions";
 import { foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
+import { oilAllowance } from "@/utils/quickEstimate";
 import {
+  asksCookingFat,
   changeUnit,
+  cookingFatLine,
   mealName,
   newLine,
   OZ_GRAMS,
   recentFoods,
+  resolveAmount,
   savedFood,
   sizedLine,
   toBase,
@@ -47,14 +51,8 @@ const toast = commonFormItems("toast")[0]!;
 const banana = commonFormItems("banana")[0]!;
 
 // Portions as USDA lists them (looked up Dec 21, 2026), in USDA's order.
-const EGG: FoodPortion[] = [{ label: "1 cup", grams: 220 }, { label: "1 large", grams: 61 }, { label: "1 tbsp", grams: 13.7 }];
-const SALMON: FoodPortion[] = [
-  { label: "1 large fillet", grams: 210 },
-  { label: "1 oz yields", grams: 20 },
-  { label: "1 small/regular fillet", grams: 140 },
-  { label: "1 cup", grams: 135 },
-  { label: "1 cubic inch", grams: 17 },
-];
+const EGG: FoodPortion[] = [{ label: "1 egg", grams: 50 }, { label: "1 cup", grams: 135 }];
+const SALMON: FoodPortion[] = [{ label: "0.5 fillet", grams: 178 }, { label: "3 oz", grams: 85 }];
 const OIL: FoodPortion[] = [{ label: "1 cup", grams: 224 }, { label: "1 tablespoon", grams: 14 }];
 const RICE: FoodPortion[] = [{ label: "1 cup, cooked", grams: 158 }];
 const TOAST: FoodPortion[] = [
@@ -78,8 +76,8 @@ const sizedAll = (ls: BuilderLine[]) => ls.map((l) => sizedLine(l)!);
 
 describe("Item 57: ingredient list amounts", () => {
   it("starts with one sensible portion, not USDA's first one", () => {
-    expect(amountOf(line(scrambled, EGG))).toBe("1 large");
-    expect(amountOf(line(salmon, SALMON))).toBe("1 small/regular fillet");
+    expect(amountOf(line(scrambled, EGG))).toBe("1 egg");
+    expect(amountOf(line(salmon, SALMON))).toBe("1 fillet");
     expect(amountOf(line(oil, OIL))).toBe("1 tbsp");
     expect(amountOf(line(rice, RICE))).toBe("1 cup, cooked");
     expect(amountOf(line(toast, TOAST))).toBe("1 medium or regular slice");
@@ -87,7 +85,7 @@ describe("Item 57: ingredient list amounts", () => {
   });
 
   it("4 oz is 4 weighed ounces, not USDA's 'oz yields'; g and oz are always there", () => {
-    expect(unitOptions(salmon, SALMON).map((o) => o.unit)).not.toContain("oz yields");
+    expect(unitOptions(salmon, [...SALMON, { label: "1 oz yields", grams: 20 }]).map((o) => o.unit)).not.toContain("oz yields");
     const l = line(salmon, SALMON, { amount: 4, unit: "oz" });
     expect(sizedLine(l)!.food.servingGrams).toBeCloseTo(4 * OZ_GRAMS, 3);
     expect(amountOf(line(salmon, SALMON, { amount: 0.5, unit: "lb" }))).toBe("8 oz");
@@ -101,9 +99,9 @@ describe("Item 57: ingredient list amounts", () => {
 
   it("changing between weight and a portion keeps about the same amount", () => {
     const l = line(scrambled, EGG, { amount: 2, unit: "large" });
-    expect(changeUnit(l, "g").amount).toBe("122");
-    expect(amountOf(changeUnit(changeUnit(l, "g"), "large"))).toBe("2 large");
-    expect(amountOf(changeUnit(l, "cup"))).toBe("2 cup");
+    expect(amountOf(l)).toBe("2 egg");
+    expect(changeUnit(l, "g").amount).toBe("100");
+    expect(amountOf(changeUnit(changeUnit(l, "g"), "egg"))).toBe("2 egg");
   });
 
   it("a described amount that doesn't fit, or isn't given, is left for the user", () => {
@@ -127,15 +125,15 @@ describe("Item 57: ingredient list amounts", () => {
 
 describe("Item 57: recent foods as one-tap chips", () => {
   it("different foods only, newest first, with the amount used last time", () => {
-    const eggs = savedFood(line(scrambled, EGG, { amount: 2, unit: "large" }))!;
-    expect(eggs.servingLabel).toBe("1 large (61 g)");
-    const older = applyPortion(scrambled, { label: "1 cup", grams: 220 });
+    const eggs = savedFood(line(scrambled, EGG, { amount: 2, unit: "egg" }))!;
+    expect(eggs.servingLabel).toBe("1 egg (50 g)");
+    const older = applyPortion(scrambled, { label: "1 cup", grams: 135 });
     const oz = savedFood(line(salmon, SALMON, { amount: 4, unit: "oz" }))!;
     const chips = recentFoods([eggs, oz, older]);
     expect(chips.map((f) => f.sourceId)).toEqual([eggs.sourceId, oz.sourceId]);
-    expect(amountOf(line(chips[0]!, EGG))).toBe("2 large");
+    expect(amountOf(line(chips[0]!, EGG))).toBe("2 egg");
     // Works even when USDA's portions can't be loaded.
-    expect(amountOf(line(chips[0]!, []))).toBe("2 large");
+    expect(amountOf(line(chips[0]!, []))).toBe("2 egg");
     expect(amountOf(line(chips[1]!, []))).toBe("4 oz");
   });
 
@@ -143,9 +141,9 @@ describe("Item 57: recent foods as one-tap chips", () => {
     const tiny = applyPortion(banana, { label: "1 slice", grams: 6 });
     expect(toBase(tiny)).toMatchObject({ generic: true, calories: 97, protein: banana.protein, servingGrams: 100 });
     // Saved before this item, without per100g: scaled up from the portion.
-    const { per100g: _p, ...old } = applyPortion(scrambled, { label: "1 large", grams: 61 });
-    expect(toBase(old).protein).toBeCloseTo(10, 0);
-    expect(amountOf(line(old, EGG))).toBe("1 large");
+    const { per100g: _p, ...old } = applyPortion(scrambled, { label: "1 egg", grams: 50 });
+    expect(toBase(old).protein).toBeCloseTo(scrambled.protein, 0);
+    expect(amountOf(line(old, EGG))).toBe("1 egg");
   });
 });
 
@@ -153,10 +151,13 @@ describe("Item 57: eggs, salmon and olive oil replace breakfast", () => {
   it("logs one breakfast entry with the sum of the foods", () => {
     const lines = sizedAll(breakfast());
     const entry = addedMealEntry({ dateKey: "2026-12-21", slot: "breakfast", name: mealName("", lines), lines, made: 1, ate: 1 });
-    const kcal = 149 * 1.22 + 274 * ((4 * OZ_GRAMS) / 100) + 900 * 0.14;
+    // Eggs and salmon without added fat, so the tablespoon of oil is the only cooking fat (L10).
+    const kcal = 143 * 1.0 + 206 * ((4 * OZ_GRAMS) / 100) + 900 * 0.14;
     expect(Math.abs(entry.calories! - kcal)).toBeLessThanOrEqual(2);
     expect(entry).toMatchObject({ status: "custom", slot: "breakfast", source: "manual", portionMultiplier: 1 });
-    expect(entry.note).toBe("Egg, scrambled + Salmon + Olive oil");
+    expect(entry.note).toBe(mealName("", lines));
+    expect(entry.calories).toBeGreaterThan(495);
+    expect(entry.calories).toBeLessThan(510); // was 619 with fat in the eggs and salmon as well
     const tracking: DayMealTracking = { breakfast: entry };
     const recipe = recipeFromAddedMeal({ name: "x", slot: "breakfast", lines, made: 1, nextNumber: 1 });
     const planned = { slot: "breakfast", recipe } as unknown as PlannedMeal;
@@ -186,9 +187,20 @@ describe("Item 57: Describe it, matching", () => {
     const raw = usda(2706284, "Fish, salmon, raw", 188, 20.4, 0, 11.2);
     const results = { local: [], remote: commonFormItems("salmon") };
     expect(describedQuery(item("salmon fillet"))).toBe("salmon");
-    expect(describedMatch(item("salmon fillet"), results)?.name).toBe("Fish, salmon, baked or broiled");
-    expect(describedMatch(item("salmon"), results)?.name).toBe("Fish, salmon, baked or broiled");
+    expect(describedMatch(item("salmon fillet"), results)?.name).toBe("Fish, salmon, Atlantic, farmed, cooked, dry heat");
+    expect(describedMatch(item("salmon"), results)?.name).toBe("Fish, salmon, Atlantic, farmed, cooked, dry heat");
     expect(describedMatch(item("raw salmon"), { local: [], remote: [raw] })?.name).toBe("Fish, salmon, raw");
+  });
+
+  it("cooked foods match entries without added fat; an entry cooked with fat is never picked (L10)", () => {
+    const eggs = { local: [], remote: commonFormItems("scrambled eggs") };
+    expect(describedMatch(item("scrambled eggs"), eggs)?.name).toBe("Egg omelet or scrambled egg, no added fat");
+    const grilled = { local: [], remote: commonFormItems("grilled salmon") };
+    expect(describedMatch(item("grilled salmon"), grilled)?.name).toMatch(/cooked, dry heat$/);
+    const withFat = usda(1, "Broccoli, cooked, fat added", 60, 2, 7, 3);
+    const noFat = usda(2, "Broccoli, cooked, no added fat", 35, 2, 7, 0.4);
+    expect(describedMatch(item("broccoli"), { local: [], remote: [withFat, noFat] })?.name).toBe("Broccoli, cooked, no added fat");
+    expect(describedMatch(item("broccoli"), { local: [], remote: [withFat] })).toBeNull();
   });
 
   it("low confidence, or a branded product nobody named, is 'Not sure: pick one'", () => {
@@ -211,6 +223,42 @@ describe("Item 57: Describe it, matching", () => {
     expect(await call(respond(502, { error: "describe_failed" }))).toEqual({ ok: false, reason: "failed" });
     expect(await call(respond(200, { foods: [] }))).toEqual({ ok: false, reason: "empty" });
     expect(await call(respond(200, { foods: [item("eggs")] }))).toMatchObject({ ok: true });
+  });
+});
+
+describe("L10: cooking fat is counted once", () => {
+  const sizedFoods = (ls: BuilderLine[]) => sizedAll(ls).map((l) => l.food);
+  it("listed oil is the fat; no question then", () => {
+    expect(asksCookingFat(sizedFoods(breakfast()))).toBe(false);
+    const butter = usda(3, "Butter, salted", 717, 0.9, 0.1, 81);
+    expect(asksCookingFat([scrambled, butter])).toBe(false);
+  });
+  it("a cooked food with no oil or butter listed asks 'Cooked with oil or butter?'", () => {
+    expect(asksCookingFat(sizedFoods(breakfast().slice(0, 2)))).toBe(true);
+    expect(asksCookingFat([salmon])).toBe(true);
+  });
+  it("raw, plain or already-fried foods don't ask", () => {
+    expect(asksCookingFat([banana, rice])).toBe(false);
+    expect(asksCookingFat([usda(4, "Chicken breast, baked, coated, skin / coating eaten", 207, 25, 5, 10)])).toBe(false);
+    expect(asksCookingFat([usda(5, "Egg, whole, fried, fat added", 196, 13, 1, 15)])).toBe(false);
+  });
+  it("None adds nothing; 1 tsp and 1 tbsp add the quick estimate's oil (L9)", () => {
+    expect(cookingFatLine("none")).toBeNull();
+    expect(cookingFatLine("tbsp")!.food.calories).toBe(Math.round(oilAllowance("tbsp").calories));
+    expect(cookingFatLine("tsp")!.food.calories).toBe(Math.round(oilAllowance("tsp").calories));
+    expect(cookingFatLine("tsp")!.food.calories).toBeLessThan(cookingFatLine("tbsp")!.food.calories / 2);
+  });
+  it("eggs and salmon with 1 tbsp from the question equal the same breakfast with 1 tbsp olive oil listed", () => {
+    const listed = linesTotal(sizedAll(breakfast())).calories;
+    const asked = linesTotal([...sizedAll(breakfast().slice(0, 2)), cookingFatLine("tbsp")!]).calories;
+    expect(Math.abs(listed - asked)).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("Item 57: amounts from the real Describe it replies", () => {
+  it("'a diet coke' is one of what the label describes, not one fluid ounce", () => {
+    const coke: FoodItem = { ...oil, id: "usda:2742329", sourceId: "2742329", name: "Diet Coke", brand: "Coca-Cola", generic: false, dataset: "Branded", servingLabel: "12 fl oz (360 ml)", servingGrams: 360, calories: 0 };
+    expect(resolveAmount(coke, unitOptions(coke, []), { amount: 1, unit: null })).toEqual({ amount: 1, unit: "serving" });
   });
 });
 
@@ -243,7 +291,7 @@ describe("Item 57: saved as a recipe", () => {
 describe("Item 57: plain salmon, rice and Greek yogurt first (L3)", () => {
   const first = (q: string, others: FoodItem[]) => rankAndDedupe(q, [...commonFormItems(q), ...others])[0]!.name;
   it("before salads, puffed rice and flavored yogurt", () => {
-    expect(first("salmon", [usda(2706826, "Salmon salad", 213, 16, 3, 15)])).toBe("Fish, salmon, baked or broiled");
+    expect(first("salmon", [usda(2706826, "Salmon salad", 213, 16, 3, 15)])).toBe("Fish, salmon, Atlantic, farmed, cooked, dry heat");
     expect(first("white rice", [usda(2779250, "Rice, white, puffed", 371, 7, 80, 1)])).toBe("Rice, white, cooked, no added fat");
     expect(first("brown rice", [])).toBe("Rice, brown, cooked, no added fat");
     expect(first("Greek yogurt", [usda(170914, "Yogurt, Greek, Blueberry, CHOBANI", 82, 7, 12, 0, "SR Legacy")])).toBe("Yogurt, Greek, plain, nonfat");

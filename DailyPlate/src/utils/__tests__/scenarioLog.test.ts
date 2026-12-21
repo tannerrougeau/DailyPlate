@@ -367,8 +367,8 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
   it("eggs: scrambled, fried and hard-boiled first; no candy or other Branded eggs in the top 5", async () => {
     const r = await search("eggs");
     expect(top(r, 3).map((f) => f.name)).toEqual([
-      "Egg, whole, cooked, scrambled",
-      "Egg, whole, cooked, fried",
+      "Egg omelet or scrambled egg, no added fat",
+      "Egg, whole, fried no added fat",
       "Egg, whole, cooked, hard-boiled",
     ]);
     expect(top(r).every((f) => f.dataset !== "Branded" && f.generic)).toBe(true);
@@ -425,8 +425,8 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ results: remote }), { status: 200 })) as unknown as typeof fetch;
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
-    expect(out.remote[0]!.name).toBe("Egg, whole, cooked, scrambled");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=3");
+    expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=4");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -449,7 +449,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     expect(genericDown.results.some((f) => f.dataset === "Branded")).toBe(true);
     expect(genericDown.errors).toEqual(["USDA search failed (HTTP 500)"]);
     // Common forms are saved USDA data, so they still lead.
-    expect(genericDown.results[0]!.name).toBe("Egg, whole, cooked, scrambled");
+    expect(genericDown.results[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
     const brandedDown = await searchRemote("banana", "KEY", usdaReplay("banana", "branded"));
     expect(brandedDown.failed).toBe(false);
     expect(brandedDown.results[0]!.name).toBe("Banana, raw");

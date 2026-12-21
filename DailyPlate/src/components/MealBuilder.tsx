@@ -10,8 +10,11 @@ import { describedMatch, describedQuery } from "@/utils/describeMatch";
 import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
+import { HOME_OIL_CHOICES, type HomeOil } from "@/utils/quickEstimate";
 import {
+  asksCookingFat,
   changeUnit,
+  cookingFatLine,
   mealName,
   newLine,
   recentFoods,
@@ -64,6 +67,7 @@ export function MealBuilder({
   // L9 offers to save it; off until the user ticks it.
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
+  const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
   const nextKey = useRef(0);
   const newKey = () => `row${nextKey.current++}`;
   const listRef = useRef<HTMLUListElement>(null);
@@ -117,11 +121,15 @@ export function MealBuilder({
 
   const foodRows = rows.flatMap((r) => (r.kind === "food" ? [r.line] : []));
   const sized = foodRows.map((line) => ({ line, food: sizedLine(line) }));
-  const lines: AddedLine[] = sized.flatMap((s) => (s.food ? [s.food] : []));
+  const foodLines: AddedLine[] = sized.flatMap((s) => (s.food ? [s.food] : []));
+  const asksFat = asksCookingFat(foodLines.map((l) => l.food));
+  const fatLine = asksFat && cookingFat ? cookingFatLine(cookingFat) : null;
+  const lines: AddedLine[] = fatLine ? [...foodLines, fatLine] : foodLines;
   const busy = foodRows.some((l) => l.loading) || rows.some((r) => r.kind === "unsure" && r.results === null);
-  const left = rows.length - lines.length;
+  const left = rows.length - foodLines.length;
   const total = mode === "recipe" ? eatenFromPot(lines, made, 1) : eatenFromPot(lines, made, ate);
-  const canSave = lines.length > 0 && !busy && (mode === "log" || name.trim() !== "");
+  const canSave =
+    foodLines.length > 0 && !busy && (!asksFat || cookingFat != null) && (mode === "log" || name.trim() !== "");
 
   function makeRecipe(): Recipe {
     const recipe = recipeFromAddedMeal({
@@ -147,6 +155,7 @@ export function MealBuilder({
     if (!canSave) return;
     rememberFoods();
     if (saveRecipe) makeRecipe();
+    // The oil or butter isn't kept in My foods; it's part of this meal only.
     onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made, ate }));
   }
 
@@ -221,6 +230,28 @@ export function MealBuilder({
         </ul>
       )}
 
+      {asksFat && (
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-slate-800">Cooked with oil or butter?</p>
+          <div className="flex flex-wrap gap-2">
+            {HOME_OIL_CHOICES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={cookingFat === c.id}
+                onClick={() => setCookingFat(c.id)}
+                className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
+                  cookingFat === c.id ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          {fatLine && <p className="text-xs text-slate-600">Includes about {Math.round(fatLine.food.calories / 5) * 5} kcal of oil or butter.</p>}
+        </div>
+      )}
+
       {rows.length > 0 && (
         <>
           {servingsOpen ? (
@@ -269,6 +300,9 @@ export function MealBuilder({
             </p>
             {mode === "log" && target && lines.length > 0 && !busy && (
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(total, target, forLabel ?? "")}</p>
+            )}
+            {asksFat && cookingFat == null && !busy && (
+              <p className="mt-0.5 text-xs text-amber-800">Answer &ldquo;Cooked with oil or butter?&rdquo; to log.</p>
             )}
             {!busy && notIncluded && (
               <p role="status" className="mt-0.5 text-xs text-amber-800">

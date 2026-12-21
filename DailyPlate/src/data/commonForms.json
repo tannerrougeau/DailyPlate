@@ -1,10 +1,19 @@
 {
   "queries": {
     "egg": [
-      172187,
-      173423,
+      2707205,
+      2707156,
       173424,
       2707152
+    ],
+    "scrambled egg": [
+      2707205
+    ],
+    "fried egg": [
+      2707156
+    ],
+    "hard boiled egg": [
+      173424
     ],
     "toast": [
       2707599,
@@ -23,12 +32,30 @@
       2709224
     ],
     "salmon": [
-      2706286,
+      175168,
+      171998,
       2706284
     ],
     "cooked salmon": [
-      2706286,
+      175168,
+      171998,
       2706284
+    ],
+    "baked salmon": [
+      175168,
+      171998
+    ],
+    "grilled salmon": [
+      175168,
+      171998
+    ],
+    "broiled salmon": [
+      175168,
+      171998
+    ],
+    "roasted salmon": [
+      175168,
+      171998
     ],
     "rice": [
       2708408,
@@ -61,26 +88,15 @@
         "fat": 1.92
       }
     },
-    "172187": {
-      "fdcId": 172187,
-      "description": "Egg, whole, cooked, scrambled",
+    "171998": {
+      "fdcId": 171998,
+      "description": "Fish, salmon, Atlantic, wild, cooked, dry heat",
       "dataType": "SR Legacy",
       "per100g": {
-        "calories": 149,
-        "protein": 9.99,
-        "carbs": 1.61,
-        "fat": 11
-      }
-    },
-    "173423": {
-      "fdcId": 173423,
-      "description": "Egg, whole, cooked, fried",
-      "dataType": "SR Legacy",
-      "per100g": {
-        "calories": 196,
-        "protein": 13.6,
-        "carbs": 0.83,
-        "fat": 14.8
+        "calories": 182,
+        "protein": 25.44,
+        "carbs": 0,
+        "fat": 8.13
       }
     },
     "173424": {
@@ -92,6 +108,17 @@
         "protein": 12.6,
         "carbs": 1.12,
         "fat": 10.6
+      }
+    },
+    "175168": {
+      "fdcId": 175168,
+      "description": "Fish, salmon, Atlantic, farmed, cooked, dry heat",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 206,
+        "protein": 22.1,
+        "carbs": 0,
+        "fat": 12.35
       }
     },
     "330137": {
@@ -149,17 +176,6 @@
         "fat": 11.2
       }
     },
-    "2706286": {
-      "fdcId": 2706286,
-      "description": "Fish, salmon, baked or broiled",
-      "dataType": "Survey (FNDDS)",
-      "per100g": {
-        "calories": 274,
-        "protein": 25.4,
-        "carbs": 0.01,
-        "fat": 18.4
-      }
-    },
     "2707152": {
       "fdcId": 2707152,
       "description": "Egg, whole, raw",
@@ -169,6 +185,28 @@
         "protein": 12.4,
         "carbs": 0.96,
         "fat": 9.96
+      }
+    },
+    "2707156": {
+      "fdcId": 2707156,
+      "description": "Egg, whole, fried no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 143,
+        "protein": 12.4,
+        "carbs": 0.96,
+        "fat": 9.93
+      }
+    },
+    "2707205": {
+      "fdcId": 2707205,
+      "description": "Egg omelet or scrambled egg, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 143,
+        "protein": 12.4,
+        "carbs": 0.96,
+        "fat": 9.93
       }
     },
     "2707599": {

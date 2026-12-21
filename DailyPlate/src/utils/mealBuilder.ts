@@ -8,6 +8,7 @@ import { applyPortion } from "@/utils/foodSearch";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
+import { oilAllowance, type HomeOil } from "@/utils/quickEstimate";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
@@ -41,7 +42,7 @@ const volumeOf = (unit: string): string | null => {
   return first in TSP_PER ? first : null;
 };
 const isCount = (o: UnitOption) =>
-  o.grams != null && !isWeight(o.unit) && o.unit !== SERVING && !volumeOf(o.unit) && !/\binch\b/i.test(o.unit);
+  o.grams != null && !isWeight(o.unit) && o.unit !== SERVING && !volumeOf(o.unit) && !/\b(inch|fl oz|ml)\b/i.test(o.unit);
 
 /** "1 cup, cooked" → 1 × "cup, cooked"; "0.5 fillet" → 0.5 × "fillet". */
 function parseLabel(label: string): { amount: number; unit: string } | null {
@@ -142,12 +143,16 @@ export function resolveAmount(
       : null;
   }
   if (/^servings?$/.test(unit)) return has(SERVING) ? { amount, unit: SERVING } : null;
+  // "a diet coke": one of what the label describes, not one fluid ounce.
+  if (!unit && !food.generic && has(SERVING)) return { amount, unit: SERVING };
   const counts = units.filter(isCount);
   const words = foodWords(unit).filter((w) => !["whole", "piece", "each"].includes(w));
   const named = words.length > 0 ? counts.filter((o) => words.every((w) => foodWords(o.unit).includes(w))) : [];
   if (named.length > 0) return { amount, unit: pickRegular(named)!.unit };
-  // "2 eggs": no unit, or the unit is the food itself.
+  // "2 eggs": no unit, or the unit is the food itself. "2 large" eggs, when USDA lists only "1 egg", is 2 eggs.
   const itself = foodWords(food.name);
+  const sizeOnly = words.length > 0 && words.every((w) => /^(small|medium|large|extra|jumbo|regular)$/.test(w));
+  if (sizeOnly && counts.length > 0) return { amount, unit: pickRegular(counts)!.unit };
   if (words.every((w) => itself.includes(w))) {
     if (counts.length > 0) return { amount, unit: pickRegular(counts)!.unit };
     if (!food.generic) return { amount, unit: SERVING };
@@ -214,6 +219,39 @@ export function sizedLine(line: BuilderLine): AddedLine | null {
   return food ? { food, servings: 1 } : null;
 }
 
+/** Cooked in a way that can take oil or butter: the entry itself has none (L10). */
+const COOKED_WITH_FAT = /\b(scrambled|fried|omelet|baked|broiled|grilled|roasted|dry heat|saut[eé]ed|pan)\b/i;
+const COOKING_FAT = /\b(oil|butter|ghee|margarine|lard|shortening|cooking spray)\b/i;
+
+/**
+ * L10 (as L9's quick estimate): ask "Cooked with oil or butter?" when the list has a cooked food and
+ * no oil or butter of its own. Breaded or restaurant entries already carry their fat and don't ask.
+ */
+export function asksCookingFat(foods: Pick<FoodItem, "name">[]): boolean {
+  if (foods.some((f) => COOKING_FAT.test(f.name))) return false;
+  return foods.some((f) => COOKED_WITH_FAT.test(f.name) && !/\b(fat added|breaded|coated|fast foods?|restaurant)\b/i.test(f.name));
+}
+
+/** The answer as a line of the meal: 1 tsp or 1 tbsp of oil, valued like L9's quick estimate. */
+export function cookingFatLine(choice: HomeOil): AddedLine | null {
+  if (choice === "none") return null;
+  const n = oilAllowance(choice);
+  const food: FoodItem = {
+    id: `manual:cooking-fat-${choice}`,
+    name: "Oil or butter",
+    servingLabel: `1 ${choice}`,
+    servingGrams: null,
+    calories: Math.round(n.calories),
+    protein: n.protein,
+    carbs: n.carbs,
+    fat: n.fat,
+    fiber: n.fiber,
+    source: "manual",
+    sourceId: `cooking-fat-${choice}`,
+  };
+  return { food, servings: 1 };
+}
+
 /** What My foods keeps: one portion ("1 large (61 g)"), and the amount used, for the one-tap chips. */
 export function savedFood(line: BuilderLine): FoodItem | null {
   const sized = sizedLine(line);
@@ -240,13 +278,15 @@ export function recentFoods(myFoods: FoodItem[], limit = 8): FoodItem[] {
 }
 
 const PLAIN_PART =
-  /^(whole|cooked|raw|nfs|dry heat|no added fat|skin not eaten|from raw|baked|broiled|or roasted|baked or broiled|as ingredient|salad or cooking|boneless|skinless)$/i;
+  /^(whole|cooked|raw|nfs|dry heat|no added fat|skin not eaten|from raw|baked|broiled|or roasted|baked or broiled|as ingredient|salad or cooking|boneless|skinless|atlantic|pacific|farmed|wild|fat not added)$/i;
 
 /** "Egg, whole, cooked, scrambled" → "Egg, scrambled"; "Fish, salmon, baked or broiled" → "Salmon". */
 export function shortName(name: string): string {
   const parts = name.split(/,\s*/).filter(Boolean);
   let kept = parts.filter((p, i) => i === 0 || !PLAIN_PART.test(p.trim()));
   if (kept.length > 1 && /^fish$/i.test(kept[0]!)) kept = kept.slice(1);
+  // "Egg omelet or scrambled egg" (USDA, no added fat) reads as "Scrambled egg".
+  if (/^egg omelet or scrambled egg$/i.test(kept[0]!)) kept[0] = "Scrambled egg";
   const s = kept.slice(0, 2).join(", ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

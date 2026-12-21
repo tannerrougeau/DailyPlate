@@ -26,6 +26,10 @@ export function describedQuery(item: Pick<DescribedFood, "name" | "brand">): str
   return itemQuery({ ...item, name });
 }
 
+/** Cooking fat is counted once (L10): entries cooked with fat are never picked for the user. */
+const FAT_ADDED = /\b(fat added|made with (oil|butter|margarine)|with (oil|butter))\b/i;
+const NO_FAT_ADDED = /\b(no added fat|fat not added|without added fat|dry heat)\b/i;
+
 /** The name has every word typed and adds no other food: "Salmon salad" isn't plain "salmon". */
 export function isPlainMatch(query: string, name: string): boolean {
   const q = foodWords(query);
@@ -54,5 +58,6 @@ export function describedMatch(
   const forms = (FORMS[queryKey(item.name)] ?? []).map(String);
   const form = results.remote.find((f) => f.source === "usda" && forms.includes(f.sourceId));
   if (form) return form;
-  return results.remote.find((f) => f.generic && isPlainMatch(item.name, f.name)) ?? null;
+  const plain = results.remote.filter((f) => f.generic && isPlainMatch(item.name, f.name) && !FAT_ADDED.test(f.name));
+  return plain.find((f) => NO_FAT_ADDED.test(f.name)) ?? plain[0] ?? null;
 }
