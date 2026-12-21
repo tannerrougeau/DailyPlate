@@ -15,6 +15,7 @@ import { foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
 import { oilAllowance } from "@/utils/quickEstimate";
 import {
   asksCookingFat,
+  isCookedMeatOrFish,
   changeUnit,
   cookingFatLine,
   mealName,
@@ -109,14 +110,15 @@ describe("Item 57: ingredient list amounts", () => {
   it("a described amount that's missing or doesn't fit gets USDA's usual portion, marked typical (L10)", () => {
     for (const wanted of [{ amount: null, unit: null }, { amount: 2, unit: "scoop" }]) {
       const l = line(salmon, SALMON, wanted);
-      expect(amountOf(l)).toBe("1 fillet");
+      expect(amountOf(l)).toBe("4 oz");
       expect(l.typical).toBe(true);
       expect(sizedLine(l)).not.toBeNull();
     }
     expect(amountOf(line(rice, RICE, { amount: null, unit: null }))).toBe("1 cup, cooked");
     const fits = line(salmon, SALMON, { amount: 4, unit: "oz" });
     expect(fits.typical).toBe(false);
-    // Picked by hand, not described: never marked.
+    // Picked by hand, not described: USDA's usual portion, never marked.
+    expect(amountOf(line(salmon, SALMON))).toBe("1 fillet");
     expect(line(salmon, SALMON).typical).toBe(false);
     expect(amountOf(line(banana, [{ label: "1 cup", grams: 150 }, { label: "1 banana", grams: 126 }], { amount: 2, unit: "banana" }))).toBe("2 banana");
     expect(amountOf(line(toast, TOAST, { amount: 2, unit: "slices" }))).toBe("2 medium or regular slice");
@@ -250,6 +252,18 @@ describe("L10: cooking fat is counted once", () => {
     expect(asksCookingFat([usda(4, "Chicken breast, baked, coated, skin / coating eaten", 207, 25, 5, 10)])).toBe(false);
     expect(asksCookingFat([usda(5, "Egg, whole, fried, fat added", 196, 13, 1, 15)])).toBe(false);
   });
+  it("asked once per meal: several cooked foods add one oil line", () => {
+    const CHICKEN: FoodPortion[] = [{ label: "1 breast, bone and skin removed", grams: 172 }];
+    const foods = sizedAll([
+      line(commonFormItems("chicken")[0]!, CHICKEN, { amount: 4, unit: "oz" }),
+      line(rice, RICE, { amount: 1, unit: "cup" }),
+      line(salmon, SALMON, { amount: 4, unit: "oz" }),
+    ]);
+    expect(asksCookingFat(foods.map((l) => l.food))).toBe(true);
+    const meal = [...foods, cookingFatLine("tbsp")!];
+    expect(meal.filter((l) => l.food.name === "Oil or butter")).toHaveLength(1);
+    expect(linesTotal(meal).calories - linesTotal(foods).calories).toBeCloseTo(cookingFatLine("tbsp")!.food.calories, 0);
+  });
   it("None adds nothing; 1 tsp and 1 tbsp add the quick estimate's oil (L9)", () => {
     expect(cookingFatLine("none")).toBeNull();
     expect(cookingFatLine("tbsp")!.food.calories).toBe(Math.round(oilAllowance("tbsp").calories));
@@ -260,6 +274,34 @@ describe("L10: cooking fat is counted once", () => {
     const listed = linesTotal(sizedAll(breakfast())).calories;
     const asked = linesTotal([...sizedAll(breakfast().slice(0, 2)), cookingFatLine("tbsp")!]).calories;
     expect(Math.abs(listed - asked)).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("L10: cooked meat and fish without an amount start at 4 oz cooked weight", () => {
+  const CHICKEN: FoodPortion[] = [{ label: "1 breast, bone and skin removed", grams: 172 }, { label: "1 cup, chopped or diced", grams: 140 }];
+  const chicken = commonFormItems("chicken")[0]!;
+  it("4 oz, marked typical; picked by hand it's still USDA's usual portion", () => {
+    const l = line(chicken, CHICKEN, { amount: null, unit: null });
+    expect(amountOf(l)).toBe("4 oz");
+    expect(l.typical).toBe(true);
+    expect(sizedLine(l)!.food.servingGrams).toBeCloseTo(4 * OZ_GRAMS, 3);
+    expect(amountOf(line(chicken, CHICKEN))).toBe("1 breast, bone and skin removed");
+  });
+  it("a stated amount is kept", () => {
+    expect(amountOf(line(chicken, CHICKEN, { amount: 1, unit: "breast" }))).toBe("1 breast, bone and skin removed");
+  });
+  it("meat and fish entries count; raw, dishes and other foods don't", () => {
+    for (const q of ["chicken", "grilled chicken", "steak", "ground beef", "pork chop", "turkey breast", "shrimp", "cod", "salmon", "chicken thigh"]) {
+      expect(isCookedMeatOrFish(commonFormItems(q)[0]!), q).toBe(true);
+    }
+    expect(isCookedMeatOrFish({ name: "Fish, salmon, raw" })).toBe(false);
+    expect(isCookedMeatOrFish({ name: "Burrito bowl, chicken" })).toBe(false);
+    expect(isCookedMeatOrFish({ name: "Pizza with pepperoni, from restaurant or fast food,  medium crust" })).toBe(false);
+    expect(isCookedMeatOrFish({ name: "Rice, white, cooked, no added fat" })).toBe(false);
+    expect(isCookedMeatOrFish({ name: "Egg omelet or scrambled egg, no added fat" })).toBe(false);
+  });
+  it("other foods keep USDA's usual portion", () => {
+    expect(amountOf(line(rice, RICE, { amount: null, unit: null }))).toBe("1 cup, cooked");
   });
 });
 

@@ -171,10 +171,26 @@ export function resolveAmount(
 function settle(line: BuilderLine): BuilderLine {
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
   const fit = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
-  const chosen = fit ?? defaultAmount(line.food, line.units);
+  const chosen = fit ?? (line.described ? typicalAmount(line.food, line.units) : defaultAmount(line.food, line.units));
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;
   return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
+}
+
+const MEAT_OR_FISH =
+  /\b(chicken|beef|steak|pork|turkey|lamb|veal|bison|ham|duck|fish|salmon|cod|tilapia|tuna|halibut|trout|haddock|catfish|shrimp|crustaceans|scallops?)\b/i;
+const COOKED_ENTRY = /\b(cooked|roasted|grilled|broiled|baked|braised|dry heat|pan-broiled|steamed|poached)\b/i;
+
+/** Cooked meat or fish as a USDA entry names it: "Chicken, …, breast, meat only, cooked, roasted". Not raw, not a dish. */
+export function isCookedMeatOrFish(food: Pick<FoodItem, "name">): boolean {
+  const first = food.name.split(",")[0]!;
+  return MEAT_OR_FISH.test(first) && COOKED_ENTRY.test(food.name) && !/\braw\b/i.test(food.name);
+}
+
+/** A described food without a usable amount (L10): cooked meat and fish 4 oz cooked weight, other foods USDA's usual portion. */
+export function typicalAmount(food: FoodItem, units: UnitOption[]): { amount: number; unit: string } {
+  if (isCookedMeatOrFish(food) && units.some((o) => o.unit === "oz")) return { amount: 4, unit: "oz" };
+  return defaultAmount(food, units);
 }
 
 /** "2 tbsp" of milk, which USDA lists by the cup: add the spoon to the menu rather than show 0.13 cup. */
