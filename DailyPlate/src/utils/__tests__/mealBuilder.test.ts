@@ -3,7 +3,7 @@ import { commonFormItems, normalizeUsda, rankAndDedupe, searchUsda, setOffRetryM
 import type { DescribedFood } from "@/server/describe/types";
 import type { DayMealTracking, PlannedMeal } from "@/types";
 import { addedMealEntry, linesTotal, recipeFromAddedMeal, roleOfFood } from "@/utils/addedMeal";
-import { describedMatch, isPlainMatch } from "@/utils/describeMatch";
+import { describedMatch, describedQuery, isPlainMatch } from "@/utils/describeMatch";
 import { describeMeal } from "@/utils/describeClient";
 import { applyPortion, manualFood } from "@/utils/foodSearch";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
@@ -180,6 +180,15 @@ describe("Item 57: Describe it, matching", () => {
     expect(isPlainMatch("salmon", "Fish, salmon, fried")).toBe(false);
     expect(describedMatch(item("salmon"), { local: [], remote: [salad, fried] })).toBeNull();
     expect(describedMatch(item("salmon"), { local: [], remote: [salad, salmon] })?.id).toBe(salmon.id);
+  });
+
+  it("salmon is plated, so cooked unless raw is written; 'fillet' doesn't change the food", () => {
+    const raw = usda(2706284, "Fish, salmon, raw", 188, 20.4, 0, 11.2);
+    const results = { local: [], remote: commonFormItems("salmon") };
+    expect(describedQuery(item("salmon fillet"))).toBe("salmon");
+    expect(describedMatch(item("salmon fillet"), results)?.name).toBe("Fish, salmon, baked or broiled");
+    expect(describedMatch(item("salmon"), results)?.name).toBe("Fish, salmon, baked or broiled");
+    expect(describedMatch(item("raw salmon"), { local: [], remote: [raw] })?.name).toBe("Fish, salmon, raw");
   });
 
   it("low confidence, or a branded product nobody named, is 'Not sure: pick one'", () => {

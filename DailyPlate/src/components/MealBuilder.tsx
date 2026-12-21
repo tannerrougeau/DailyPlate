@@ -6,7 +6,7 @@ import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import { describedMatch } from "@/utils/describeMatch";
+import { describedMatch, describedQuery } from "@/utils/describeMatch";
 import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
@@ -104,7 +104,7 @@ export function MealBuilder({
     ]);
     await Promise.all(
       added.map(async ({ key, item }) => {
-        const out = await searchFoods(itemQuery(item), { myFoods });
+        const out = await searchFoods(describedQuery(item), { myFoods });
         const match = describedMatch(item, out);
         if (match) await place(key, match, { amount: item.amount, unit: item.unit });
         else {
@@ -522,7 +522,7 @@ function UnsureRow({
       )}
       {searching && (
         <div className="mt-2">
-          <FoodSearchPanel initialQuery={itemQuery(item)} onPick={onPick} />
+          <FoodSearchPanel initialQuery={describedQuery(item)} onPick={onPick} />
         </div>
       )}
     </li>

@@ -6,7 +6,7 @@ import commonForms from "@/data/commonForms.json";
 import type { DescribedFood } from "@/server/describe/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords, queryKey } from "@/utils/foodWords";
-import { FOOD_ITEM_MIN_CONFIDENCE } from "@/utils/scan/scanFlow";
+import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
 const FORMS = commonForms.queries as Record<string, number[]>;
 
@@ -16,6 +16,15 @@ const PLAIN_WORDS = new Set(
     "whole cooked raw fresh fish nfs plain baked broiled or roasted dry heat no not added fat skin eaten from boneless skinless without sauce ns as to",
   ),
 );
+
+/** How a food is cut or served, not which food: "salmon fillet" is plated salmon, cooked unless "raw" is written. */
+const SERVED_AS = /\b(fillets?|filets?|portions?|pieces?)\b/gi;
+
+/** The search words for a described food: "salmon fillet" → "salmon". */
+export function describedQuery(item: Pick<DescribedFood, "name" | "brand">): string {
+  const name = item.name.replace(SERVED_AS, " ").replace(/\s+/g, " ").trim() || item.name;
+  return itemQuery({ ...item, name });
+}
 
 /** The name has every word typed and adds no other food: "Salmon salad" isn't plain "salmon". */
 export function isPlainMatch(query: string, name: string): boolean {
@@ -30,6 +39,7 @@ export function describedMatch(
   results: { local: FoodItem[]; remote: FoodItem[] },
 ): FoodItem | null {
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
+  item = { ...item, name: describedQuery({ name: item.name, brand: null }) };
   if (item.brand?.trim()) {
     const brand = foodWords(item.brand);
     const wanted = [...brand, ...foodWords(item.name)];
