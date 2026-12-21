@@ -1,0 +1,257 @@
+/**
+ * The ingredient list behind "Log what you ate", "Add meal" and "Create a new recipe" (L9): foods
+ * with amounts in natural units ("2 large", "4 oz", "1 tbsp"). Weights and nutrition come from USDA
+ * or the label, never from the AI (P1).
+ */
+import type { AddedLine } from "@/utils/addedMeal";
+import { applyPortion } from "@/utils/foodSearch";
+import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
+import { foodWords } from "@/utils/foodWords";
+import { normalizeUnit } from "@/utils/ingredientNutrition";
+import { sizeFood } from "@/utils/scan/scanFlow";
+
+/** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
+export type UnitOption = { unit: string; grams: number | null };
+export type WantedAmount = { amount: number | null; unit: string | null };
+
+export type BuilderLine = {
+  key: string;
+  /** Per 100 g for generic USDA foods (generic: true), else per label serving. */
+  food: FoodItem;
+  /** Waiting for USDA portions. */
+  loading: boolean;
+  units: UnitOption[];
+  /** As typed; "" means the user still has to set it. */
+  amount: string;
+  unit: string;
+  /** What to set once the portions arrive (from a description, or the amount used last time). */
+  wanted: WantedAmount | null;
+  /** The amount came from a description: if it doesn't fit, the user sets it. */
+  described: boolean;
+};
+
+export const OZ_GRAMS = 28.3495;
+const SERVING = "serving";
+const TSP_PER: Record<string, number> = { tsp: 1, tbsp: 3, cup: 48 };
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const isWeight = (unit: string) => unit === "g" || unit === "oz";
+/** "cup, cooked" → "cup". */
+const volumeOf = (unit: string): string | null => {
+  const first = normalizeUnit(unit.split(",")[0]!);
+  return first in TSP_PER ? first : null;
+};
+const isCount = (o: UnitOption) =>
+  o.grams != null && !isWeight(o.unit) && o.unit !== SERVING && !volumeOf(o.unit) && !/\binch\b/i.test(o.unit);
+
+/** "1 cup, cooked" → 1 × "cup, cooked"; "0.5 fillet" → 0.5 × "fillet". */
+function parseLabel(label: string): { amount: number; unit: string } | null {
+  const m = label.trim().match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+  if (!m || !(Number(m[1]) > 0)) return null;
+  return { amount: Number(m[1]), unit: m[2]!.trim() };
+}
+const withoutWeight = (label: string) => label.replace(/\s*\([^)]*\)\s*$/, "");
+
+/** A saved, already sized USDA food back to its per-100 g values, so any amount can be chosen. */
+export function toBase(food: FoodItem): FoodItem {
+  const g = food.servingGrams;
+  if (food.generic || food.source !== "usda" || food.dataset === "Branded" || food.kcalPer100g == null || !g) return food;
+  const up = (v: number | undefined) => (v == null ? undefined : (v * 100) / g);
+  const per = food.per100g ?? { protein: up(food.protein)!, carbs: up(food.carbs), fat: up(food.fat), fiber: up(food.fiber) };
+  const { per100g: _per100g, ...rest } = food;
+  return {
+    ...rest,
+    ...per,
+    id: `usda:${food.sourceId}`,
+    generic: true,
+    calories: food.kcalPer100g,
+    servingLabel: "100 g",
+    servingGrams: 100,
+  };
+}
+
+/** The unit menu: USDA portions (or the label serving), spoons and cups, then g and oz. */
+export function unitOptions(food: FoodItem, portions: FoodPortion[]): UnitOption[] {
+  const out: UnitOption[] = [];
+  const add = (unit: string, grams: number | null) => {
+    if (!out.some((o) => o.unit === unit)) out.push({ unit, grams });
+  };
+  if (food.generic) {
+    for (const p of portions) {
+      const parsed = parseLabel(p.label);
+      // "1 oz yields" is the cooked weight of a raw ounce, and "RACC" is a labeling term.
+      if (!parsed || /\b(yields?|RACC|milliliters?)\b/i.test(parsed.unit)) continue;
+      if (isWeight(normalizeUnit(parsed.unit.split(",")[0]!))) continue;
+      add(normalizeUnit(parsed.unit), p.grams / parsed.amount);
+    }
+    const spoon = out.find((o) => o.unit === "tbsp" || o.unit === "tsp");
+    const volume = spoon ?? (out.some(isCount) ? undefined : out.find((o) => volumeOf(o.unit)));
+    if (volume) {
+      const perTsp = volume.grams! / TSP_PER[volumeOf(volume.unit)!]!;
+      for (const u of ["cup", "tbsp", "tsp"]) {
+        if (!out.some((o) => volumeOf(o.unit) === u)) add(u, perTsp * TSP_PER[u]!);
+      }
+    }
+  } else {
+    const g = food.servingGrams && food.servingGrams > 0 ? food.servingGrams : null;
+    add(SERVING, g);
+    if (!g) return out;
+    const parsed = parseLabel(withoutWeight(food.servingLabel));
+    if (parsed) {
+      const unit = normalizeUnit(parsed.unit);
+      if (!isWeight(unit) && unit !== "ml" && !/^servings?$/.test(unit)) add(unit, g / parsed.amount);
+    }
+  }
+  add("g", 1);
+  add("oz", OZ_GRAMS);
+  return out;
+}
+
+const pickRegular = (options: UnitOption[]) => options.find((o) => /\b(medium|regular)\b/i.test(o.unit)) ?? options[0];
+
+/** The amount a food starts with: one egg, slice or container; a spoon of oil; a cup; else 100 g. */
+export function defaultAmount(food: FoodItem, units: UnitOption[]): { amount: number; unit: string } {
+  if (!food.generic) return { amount: 1, unit: SERVING };
+  const mostlyFat = food.calories >= 500 && (food.fat ?? 0) * 9 >= food.calories * 0.8;
+  if (mostlyFat && units.some((o) => o.unit === "tbsp")) return { amount: 1, unit: "tbsp" };
+  const pick = pickRegular(units.filter(isCount)) ?? units.find((o) => volumeOf(o.unit) === "cup");
+  return pick ? { amount: 1, unit: pick.unit } : { amount: 100, unit: "g" };
+}
+
+/** "2 eggs", "4 oz", "1 tbsp" as a unit this food has, or null when it doesn't fit (then the user sets it). */
+export function resolveAmount(
+  food: FoodItem,
+  units: UnitOption[],
+  wanted: WantedAmount,
+): { amount: number; unit: string } | null {
+  const { amount } = wanted;
+  if (amount == null || !(amount > 0)) return null;
+  const raw = (wanted.unit ?? "").trim();
+  if (units.some((o) => o.unit === raw)) return { amount, unit: raw };
+  const unit = normalizeUnit(raw);
+  const has = (u: string) => units.some((o) => o.unit === u);
+  if (/^(lbs?|pounds?)$/.test(unit)) return has("oz") ? { amount: amount * 16, unit: "oz" } : null;
+  if (/^(kg|kilograms?|kilos?)$/.test(unit)) return has("g") ? { amount: amount * 1000, unit: "g" } : null;
+  if (isWeight(unit)) return has(unit) ? { amount, unit } : null;
+  if (unit in TSP_PER) {
+    const same = units.find((o) => volumeOf(o.unit) === unit);
+    if (same) return { amount, unit: same.unit };
+    // Spoons of a food USDA lists by the cup (or the other way around).
+    const other = units.find((o) => volumeOf(o.unit));
+    return other
+      ? { amount: round2((amount * TSP_PER[unit]!) / TSP_PER[volumeOf(other.unit)!]!), unit: other.unit }
+      : null;
+  }
+  if (/^servings?$/.test(unit)) return has(SERVING) ? { amount, unit: SERVING } : null;
+  const counts = units.filter(isCount);
+  const words = foodWords(unit).filter((w) => !["whole", "piece", "each"].includes(w));
+  const named = words.length > 0 ? counts.filter((o) => words.every((w) => foodWords(o.unit).includes(w))) : [];
+  if (named.length > 0) return { amount, unit: pickRegular(named)!.unit };
+  // "2 eggs": no unit, or the unit is the food itself.
+  const itself = foodWords(food.name);
+  if (words.every((w) => itself.includes(w))) {
+    if (counts.length > 0) return { amount, unit: pickRegular(counts)!.unit };
+    if (!food.generic) return { amount, unit: SERVING };
+  }
+  return null;
+}
+
+/** Described amounts that don't fit are left for the user; otherwise the default is used. */
+function settle(line: BuilderLine): BuilderLine {
+  const fit = line.wanted ? resolveAmount(line.food, line.units, line.wanted) : null;
+  const start = defaultAmount(line.food, line.units);
+  const chosen = fit ?? start;
+  const amount = !fit && line.described ? "" : String(round2(chosen.amount));
+  return { ...line, loading: false, wanted: null, amount, unit: chosen.unit };
+}
+
+/**
+ * A new row. Generic USDA foods wait for their portions (`withPortions`); others are ready at once.
+ * described: the amount from "Describe it"; without it, the amount used last time, else a default.
+ */
+export function newLine(key: string, picked: FoodItem, described: WantedAmount | null = null): BuilderLine {
+  const food = toBase(picked);
+  // A saved food keeps the portion it was logged with, so it works even without USDA details.
+  const saved = food !== picked ? parseLabel(withoutWeight(picked.servingLabel)) : null;
+  const line: BuilderLine = {
+    key,
+    food,
+    loading: Boolean(food.generic),
+    units: unitOptions(food, saved ? [{ label: `${saved.amount} ${saved.unit}`, grams: picked.servingGrams! }] : []),
+    amount: "",
+    unit: "",
+    wanted: described ?? picked.last ?? saved,
+    described: described != null,
+  };
+  return line.loading ? line : settle(line);
+}
+
+/** The row once USDA portions arrived ([] when there are none or the request failed). */
+export function withPortions(line: BuilderLine, portions: FoodPortion[]): BuilderLine {
+  const fromUsda = unitOptions(line.food, portions);
+  const extra = line.units.filter((o) => !fromUsda.some((u) => u.unit === o.unit));
+  return settle({ ...line, units: [...extra, ...fromUsda] });
+}
+
+/** Changing between weight and a portion keeps about the same amount of food; other changes keep the number. */
+export function changeUnit(line: BuilderLine, unit: string): BuilderLine {
+  const from = line.units.find((o) => o.unit === line.unit)?.grams;
+  const to = line.units.find((o) => o.unit === unit)?.grams;
+  const n = Number(line.amount);
+  if (!from || !to || !(n > 0) || (!isWeight(line.unit) && !isWeight(unit))) return { ...line, unit };
+  const v = (n * from) / to;
+  const amount =
+    unit === "g" ? Math.max(1, Math.round(v)) : unit === "oz" ? Math.max(0.1, Math.round(v * 10) / 10) : Math.max(0.5, Math.round(v * 2) / 2);
+  return { ...line, unit, amount: String(amount) };
+}
+
+/** The row as eaten, or null while it's loading or has no amount. */
+export function sizedLine(line: BuilderLine): AddedLine | null {
+  const n = Number(line.amount);
+  const option = line.units.find((o) => o.unit === line.unit);
+  if (line.loading || !option || line.amount.trim() === "" || !(n > 0) || !Number.isFinite(n)) return null;
+  if (option.unit === SERVING) return { food: line.food, servings: n };
+  const food = sizeFood(line.food, n * option.grams!, `${n} ${option.unit}`);
+  return food ? { food, servings: 1 } : null;
+}
+
+/** What My foods keeps: one portion ("1 large (61 g)"), and the amount used, for the one-tap chips. */
+export function savedFood(line: BuilderLine): FoodItem | null {
+  const sized = sizedLine(line);
+  if (!sized) return null;
+  const last = { amount: Number(line.amount), unit: line.unit };
+  if (!line.food.generic) return { ...line.food, last };
+  if (isWeight(line.unit)) return { ...sized.food, last };
+  const grams = line.units.find((o) => o.unit === line.unit)!.grams!;
+  return { ...applyPortion(line.food, { label: `1 ${line.unit}`, grams }), last };
+}
+
+/** The last different foods logged, newest first; the same food in two portions counts once. */
+export function recentFoods(myFoods: FoodItem[], limit = 8): FoodItem[] {
+  const seen = new Set<string>();
+  const out: FoodItem[] = [];
+  for (const f of myFoods) {
+    const id = `${f.source}:${f.sourceId}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(f);
+    if (out.length === limit) break;
+  }
+  return out;
+}
+
+const PLAIN_PART =
+  /^(whole|cooked|raw|nfs|dry heat|no added fat|skin not eaten|from raw|baked|broiled|or roasted|baked or broiled|as ingredient|salad or cooking|boneless|skinless)$/i;
+
+/** "Egg, whole, cooked, scrambled" → "Egg, scrambled"; "Fish, salmon, baked or broiled" → "Salmon". */
+export function shortName(name: string): string {
+  const parts = name.split(/,\s*/).filter(Boolean);
+  let kept = parts.filter((p, i) => i === 0 || !PLAIN_PART.test(p.trim()));
+  if (kept.length > 1 && /^fish$/i.test(kept[0]!)) kept = kept.slice(1);
+  const s = kept.slice(0, 2).join(", ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** The log's name when none is typed: "Egg, scrambled + Salmon + Olive oil". */
+export function mealName(typed: string, lines: AddedLine[]): string {
+  return typed.trim() || lines.map((l) => shortName(l.food.name)).join(" + ");
+}

@@ -21,6 +21,16 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   "chicken breast": [2705968, 2705956, 2646170],
   // raw (FNDDS)
   banana: [2709224],
+  // baked or broiled, raw (FNDDS)
+  salmon: [2706286, 2706284],
+  "cooked salmon": [2706286, 2706284],
+  // white, then brown, cooked without added fat (FNDDS)
+  rice: [2708408, 2708414],
+  "cooked rice": [2708408, 2708414],
+  "white rice": [2708408],
+  "brown rice": [2708414],
+  // plain nonfat (Foundation), plain lowfat (SR Legacy)
+  "greek yogurt": [330137, 170903],
 };
 
 const dataPath = path.join(root, "src", "data", "commonForms.json");

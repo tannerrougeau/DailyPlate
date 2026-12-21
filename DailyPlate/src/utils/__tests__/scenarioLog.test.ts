@@ -426,7 +426,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg, whole, cooked, scrambled");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=2");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=3");
   });
 
   it("names that start with the term rank above names that only contain it", () => {

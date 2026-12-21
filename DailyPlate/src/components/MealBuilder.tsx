@@ -1,0 +1,571 @@
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { FoodSearchPanel } from "@/components/FoodSearchPanel";
+import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
+import { useAppStore } from "@/store/useAppStore";
+import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
+import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
+import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
+import { describedMatch } from "@/utils/describeMatch";
+import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
+import type { FoodItem } from "@/utils/foodTypes";
+import { foodLogFromRecipe } from "@/utils/mealTracking";
+import {
+  changeUnit,
+  mealName,
+  newLine,
+  recentFoods,
+  savedFood,
+  shortName,
+  sizedLine,
+  withPortions,
+  type BuilderLine,
+  type WantedAmount,
+} from "@/utils/mealBuilder";
+import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
+
+type Row =
+  | { kind: "food"; key: string; line: BuilderLine }
+  /** A described food without a sure match: results null while searching. */
+  | { kind: "unsure"; key: string; item: DescribedFood; results: FoodItem[] | null; searching: boolean };
+
+/**
+ * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
+ * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
+ */
+export function MealBuilder({
+  mode = "log",
+  dateKey,
+  slot,
+  target,
+  forLabel,
+  onLog,
+  onRecipeSaved,
+}: {
+  mode?: "log" | "recipe";
+  dateKey: string;
+  /** undefined = an extra meal on the day. */
+  slot: MealSlotId | undefined;
+  target?: Pick<DailyTargets, "calories" | "protein"> | null;
+  forLabel?: string;
+  onLog: (entry: MealTrackingEntry) => void;
+  /** recipe mode, "Save only". */
+  onRecipeSaved?: (recipe: Recipe) => void;
+}) {
+  const myFoods = useAppStore((s) => s.myFoods);
+  const saveMyFood = useAppStore((s) => s.saveMyFood);
+  const addUserRecipe = useAppStore((s) => s.addUserRecipe);
+  const userRecipes = useAppStore((s) => s.userRecipes);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [name, setName] = useState("");
+  const [made, setMade] = useState(1);
+  const [ate, setAte] = useState(1);
+  const [servingsOpen, setServingsOpen] = useState(mode === "recipe");
+  // L9 offers to save it; off until the user ticks it.
+  const [saveRecipe, setSaveRecipe] = useState(false);
+  const [searchKey, setSearchKey] = useState(0);
+  const nextKey = useRef(0);
+  const newKey = () => `row${nextKey.current++}`;
+  const listRef = useRef<HTMLUListElement>(null);
+  const [showFrom, setShowFrom] = useState<number | null>(null);
+
+  // Described foods are there to be checked, so bring them into view.
+  useEffect(() => {
+    if (showFrom == null) return;
+    listRef.current?.children[showFrom]?.scrollIntoView({ block: "start" });
+    setShowFrom(null);
+  }, [showFrom]);
+
+  const updateLine = (key: string, change: (line: BuilderLine) => BuilderLine) =>
+    setRows((rs) => rs.map((r) => (r.key === key && r.kind === "food" ? { ...r, line: change(r.line) } : r)));
+  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
+
+  /** Put a food in the row `key` (replacing an unsure one) and fetch its USDA portions. */
+  async function place(key: string, food: FoodItem, described: WantedAmount | null) {
+    const line = newLine(key, food, described);
+    const row: Row = { kind: "food", key, line };
+    setRows((rs) => (rs.some((r) => r.key === key) ? rs.map((r) => (r.key === key ? row : r)) : [...rs, row]));
+    if (!line.loading) return;
+    const portions = await fetchPortions(line.food);
+    updateLine(key, (l) => (l.loading ? withPortions(l, portions) : l));
+  }
+
+  function addFood(food: FoodItem) {
+    void place(newKey(), food, null);
+    setSearchKey((k) => k + 1);
+  }
+
+  async function addDescribed(items: DescribedFood[]) {
+    const added = items.map((item) => ({ key: newKey(), item }));
+    setShowFrom(rows.length);
+    setRows((rs) => [
+      ...rs,
+      ...added.map(({ key, item }): Row => ({ kind: "unsure", key, item, results: null, searching: false })),
+    ]);
+    await Promise.all(
+      added.map(async ({ key, item }) => {
+        const out = await searchFoods(itemQuery(item), { myFoods });
+        const match = describedMatch(item, out);
+        if (match) await place(key, match, { amount: item.amount, unit: item.unit });
+        else {
+          const results = [...out.local, ...out.remote];
+          setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
+        }
+      }),
+    );
+  }
+
+  const foodRows = rows.flatMap((r) => (r.kind === "food" ? [r.line] : []));
+  const sized = foodRows.map((line) => ({ line, food: sizedLine(line) }));
+  const lines: AddedLine[] = sized.flatMap((s) => (s.food ? [s.food] : []));
+  const busy = foodRows.some((l) => l.loading) || rows.some((r) => r.kind === "unsure" && r.results === null);
+  const left = rows.length - lines.length;
+  const total = mode === "recipe" ? eatenFromPot(lines, made, 1) : eatenFromPot(lines, made, ate);
+  const canSave = lines.length > 0 && !busy && (mode === "log" || name.trim() !== "");
+
+  function makeRecipe(): Recipe {
+    const recipe = recipeFromAddedMeal({
+      name: mealName(name, lines),
+      slot: slot ?? "dinner",
+      lines,
+      made,
+      nextNumber: 10_000 + userRecipes.length + 1,
+    });
+    addUserRecipe(recipe);
+    return recipe;
+  }
+
+  /** My foods is newest first, so save in reverse to keep the list's order in the chips. */
+  function rememberFoods() {
+    for (const { line } of [...sized].reverse()) {
+      const food = savedFood(line);
+      if (food) saveMyFood(food);
+    }
+  }
+
+  function log() {
+    if (!canSave) return;
+    rememberFoods();
+    if (saveRecipe) makeRecipe();
+    onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made, ate }));
+  }
+
+  function saveNewRecipe(andLog: boolean) {
+    if (!canSave) return;
+    rememberFoods();
+    const recipe = makeRecipe();
+    if (andLog) onLog(foodLogFromRecipe(dateKey, slot ?? "dinner", recipe));
+    else onRecipeSaved?.(recipe);
+  }
+
+  const recent = recentFoods(myFoods);
+  const notIncluded = unsureNotIncluded(left);
+
+  return (
+    <div className="space-y-3">
+      {mode === "recipe" && (
+        <label className="block text-sm font-medium text-slate-700">
+          Recipe name
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Salmon and eggs"
+            className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-base"
+          />
+        </label>
+      )}
+
+      {recent.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recent foods</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {recent.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => addFood(f)}
+                className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                + {shortName(f.name)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <FoodSearchPanel key={searchKey} onPick={addFood} />
+      <DescribeBox onFoods={addDescribed} />
+
+      {rows.length > 0 && (
+        <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
+          {rows.map((r) =>
+            r.kind === "food" ? (
+              <FoodRow
+                key={r.key}
+                line={r.line}
+                onChange={(change) => updateLine(r.key, change)}
+                onRemove={() => remove(r.key)}
+              />
+            ) : (
+              <UnsureRow
+                key={r.key}
+                item={r.item}
+                results={r.results}
+                searching={r.searching}
+                onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
+                onPick={(f) => void place(r.key, f, { amount: r.item.amount, unit: r.item.unit })}
+                onRemove={() => remove(r.key)}
+              />
+            ),
+          )}
+        </ul>
+      )}
+
+      {rows.length > 0 && (
+        <>
+          {servingsOpen ? (
+            <div className="flex flex-wrap gap-4">
+              <Stepper
+                label="This made"
+                value={made}
+                onChange={(n) => {
+                  setMade(n);
+                  setAte((a) => Math.min(a, n));
+                }}
+                min={1}
+                suffix={made === 1 ? "serving" : "servings"}
+              />
+              {mode === "log" && <Stepper label="I ate" value={ate} onChange={setAte} min={0.5} step={0.5} max={made} suffix="" />}
+            </div>
+          ) : (
+            <button type="button" onClick={() => setServingsOpen(true)} className="text-sm font-semibold text-[#2563EB]">
+              Made more than one serving?
+            </button>
+          )}
+          {mode === "log" && (
+            <>
+              <label className="flex min-h-[40px] items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={saveRecipe} onChange={(e) => setSaveRecipe(e.target.checked)} />
+                Save as a recipe
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={lines.length > 0 ? mealName("", lines) : "Name"}
+                aria-label="Name (optional)"
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-base"
+              />
+            </>
+          )}
+
+          <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
+            <p className="text-sm font-semibold tabular-nums text-slate-900">
+              {Math.round(total.calories)} kcal · {Math.round(total.protein)} g protein
+              {(mode === "recipe" || made > 1) && (
+                <span className="font-normal text-slate-500">
+                  {mode === "recipe" ? " per serving" : ` for you (${Math.round(linesTotal(lines).calories)} kcal in all)`}
+                </span>
+              )}
+            </p>
+            {mode === "log" && target && lines.length > 0 && !busy && (
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(total, target, forLabel ?? "")}</p>
+            )}
+            {!busy && notIncluded && (
+              <p role="status" className="mt-0.5 text-xs text-amber-800">
+                {notIncluded}
+              </p>
+            )}
+            <div className="mt-2 flex gap-2">
+              {mode === "log" ? (
+                <button
+                  type="button"
+                  disabled={!canSave}
+                  onClick={log}
+                  className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  Log
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canSave}
+                    onClick={() => saveNewRecipe(true)}
+                    className="min-h-[48px] flex-1 rounded-xl bg-[#2563EB] px-2 text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    Save and log 1 serving
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canSave}
+                    onClick={() => saveNewRecipe(false)}
+                    className="min-h-[48px] rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-40"
+                  >
+                    Save only
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
+function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[]) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function submit() {
+    if (busy || text.trim().length < 2) return;
+    setBusy(true);
+    setMessage(null);
+    const out = await describeMeal(text);
+    setBusy(false);
+    if (!out.ok) {
+      setMessage(DESCRIBE_MESSAGES[out.reason]);
+      return;
+    }
+    setText("");
+    setOpen(false);
+    void onFoods(out.foods);
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="min-h-[44px] w-full rounded-xl border border-slate-200 text-sm font-semibold text-[#2563EB]"
+      >
+        Describe it instead
+      </button>
+    );
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      className="rounded-2xl border border-slate-200 p-3"
+    >
+      <label className="block text-sm font-semibold text-slate-900">
+        Describe it
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={DESCRIBE_MAX_CHARS}
+          rows={2}
+          autoFocus
+          placeholder="2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"
+          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
+        />
+      </label>
+      {message && (
+        <p role="status" className="mt-1 text-xs text-amber-800">
+          {message}
+        </p>
+      )}
+      <div className="mt-2 flex gap-2">
+        <button
+          type="submit"
+          disabled={busy || text.trim().length < 2}
+          className="min-h-[44px] flex-1 rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
+        >
+          {busy ? "Finding the foods…" : "Add these foods"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] px-2 text-sm font-semibold text-slate-500">
+          Cancel
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+        Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA.
+      </p>
+    </form>
+  );
+}
+
+function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Remove ${name}`}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  );
+}
+
+function FoodRow({
+  line,
+  onChange,
+  onRemove,
+}: {
+  line: BuilderLine;
+  onChange: (change: (line: BuilderLine) => BuilderLine) => void;
+  onRemove: () => void;
+}) {
+  const sized = sizedLine(line);
+  const n = sized ? linesTotal([sized]) : null;
+  const { food } = line;
+  return (
+    <li className="rounded-2xl border border-slate-200 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-sm font-semibold text-slate-900">
+          {food.name}
+          {food.brand ? <span className="font-normal text-slate-500"> · {food.brand}</span> : null}
+          {food.credit ? <span className="block text-[11px] font-normal text-slate-400">Data: {food.credit}</span> : null}
+        </p>
+        <RemoveButton name={food.name} onClick={onRemove} />
+      </div>
+      {line.loading ? (
+        <p className="mt-1 text-xs text-slate-500">Loading portions…</p>
+      ) : (
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            step="any"
+            inputMode="decimal"
+            value={line.amount}
+            onChange={(e) => {
+              const amount = e.target.value;
+              onChange((l) => ({ ...l, amount }));
+            }}
+            aria-label={`Amount of ${food.name}`}
+            className="min-h-[40px] w-20 rounded-lg border border-slate-200 px-2 text-base"
+          />
+          <select
+            value={line.unit}
+            onChange={(e) => {
+              const unit = e.target.value;
+              onChange((l) => changeUnit(l, unit));
+            }}
+            aria-label={`Unit for ${food.name}`}
+            className="min-h-[40px] min-w-0 max-w-[11rem] flex-1 rounded-lg border border-slate-200 bg-white px-2 text-sm"
+          >
+            {line.units.map((o) => (
+              <option key={o.unit} value={o.unit}>
+                {o.unit === "serving" ? `serving (${food.servingLabel})` : o.unit === "g" || o.unit === "oz" ? o.unit : `${o.unit} (${Math.round(o.grams!)} g)`}
+              </option>
+            ))}
+          </select>
+          {n ? (
+            <span className="text-xs tabular-nums text-slate-500">
+              {Math.round(n.calories)} kcal · {Math.round(n.protein)} g protein
+            </span>
+          ) : (
+            <span className="text-xs text-amber-800">Set the amount</span>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function UnsureRow({
+  item,
+  results,
+  searching,
+  onSearch,
+  onPick,
+  onRemove,
+}: {
+  item: DescribedFood;
+  results: FoodItem[] | null;
+  searching: boolean;
+  onSearch: () => void;
+  onPick: (food: FoodItem) => void;
+  onRemove: () => void;
+}) {
+  const written = [item.amount != null ? portionLabel({ amount: item.amount, unit: item.unit ?? "", grams: 0 }) : "", itemQuery(item)]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <li className="rounded-2xl border border-dashed border-slate-300 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-slate-900">{written}</p>
+          <p className="text-xs text-slate-600">{results === null ? "Finding it in USDA…" : "Not sure: pick one"}</p>
+        </div>
+        <RemoveButton name={item.name} onClick={onRemove} />
+      </div>
+      {results && !searching && (
+        <div className="mt-2 space-y-1.5">
+          {results.slice(0, 3).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => onPick(f)}
+              className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-slate-200 px-3 py-1.5 text-left hover:bg-slate-50"
+            >
+              <span className="text-sm font-medium text-slate-900">
+                {f.name}
+                {f.brand ? <span className="font-normal text-slate-500"> · {f.brand}</span> : null}
+              </span>
+              <span className="text-xs tabular-nums text-slate-500">
+                {f.servingLabel} · {f.calories} kcal
+              </span>
+            </button>
+          ))}
+          <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+            Search for something else
+          </button>
+        </div>
+      )}
+      {searching && (
+        <div className="mt-2">
+          <FoodSearchPanel initialQuery={itemQuery(item)} onPick={onPick} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  suffix,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min: number;
+  max?: number;
+  step?: number;
+  suffix: string;
+}) {
+  const text = value % 1 === 0.5 ? `${Math.floor(value) || ""}½` : String(value);
+  const btn = "h-10 w-10 rounded-full border-2 border-slate-200 font-semibold";
+  return (
+    <div className="text-sm text-slate-700">
+      <p className="font-medium">{label}</p>
+      <div className="mt-1 flex items-center gap-2">
+        <button type="button" aria-label={`Less: ${label}`} onClick={() => onChange(Math.max(min, value - step))} className={btn}>
+          −
+        </button>
+        <span className="min-w-[3ch] text-center font-semibold tabular-nums">{text}</span>
+        <button
+          type="button"
+          aria-label={`More: ${label}`}
+          onClick={() => onChange(max != null ? Math.min(max, value + step) : value + step)}
+          className={btn}
+        >
+          +
+        </button>
+        {suffix && <span>{suffix}</span>}
+      </div>
+    </div>
+  );
+}

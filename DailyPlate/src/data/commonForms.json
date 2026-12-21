@@ -21,9 +21,46 @@
     ],
     "banana": [
       2709224
+    ],
+    "salmon": [
+      2706286,
+      2706284
+    ],
+    "cooked salmon": [
+      2706286,
+      2706284
+    ],
+    "rice": [
+      2708408,
+      2708414
+    ],
+    "cooked rice": [
+      2708408,
+      2708414
+    ],
+    "white rice": [
+      2708408
+    ],
+    "brown rice": [
+      2708414
+    ],
+    "greek yogurt": [
+      330137,
+      170903
     ]
   },
   "foods": {
+    "170903": {
+      "fdcId": 170903,
+      "description": "Yogurt, Greek, plain, lowfat",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 73,
+        "protein": 9.95,
+        "carbs": 3.94,
+        "fat": 1.92
+      }
+    },
     "172187": {
       "fdcId": 172187,
       "description": "Egg, whole, cooked, scrambled",
@@ -55,6 +92,17 @@
         "protein": 12.6,
         "carbs": 1.12,
         "fat": 10.6
+      }
+    },
+    "330137": {
+      "fdcId": 330137,
+      "description": "Yogurt, Greek, plain, nonfat",
+      "dataType": "Foundation",
+      "per100g": {
+        "calories": 61,
+        "protein": 10.3,
+        "carbs": 3.64,
+        "fat": 0.37
       }
     },
     "2646170": {
@@ -90,6 +138,28 @@
         "fat": 5.45
       }
     },
+    "2706284": {
+      "fdcId": 2706284,
+      "description": "Fish, salmon, raw",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 188,
+        "protein": 20.4,
+        "carbs": 0,
+        "fat": 11.2
+      }
+    },
+    "2706286": {
+      "fdcId": 2706286,
+      "description": "Fish, salmon, baked or broiled",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 274,
+        "protein": 25.4,
+        "carbs": 0.01,
+        "fat": 18.4
+      }
+    },
     "2707152": {
       "fdcId": 2707152,
       "description": "Egg, whole, raw",
@@ -121,6 +191,28 @@
         "protein": 13.52,
         "carbs": 47.36,
         "fat": 3.9
+      }
+    },
+    "2708408": {
+      "fdcId": 2708408,
+      "description": "Rice, white, cooked, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 129,
+        "protein": 2.67,
+        "carbs": 28,
+        "fat": 0.28
+      }
+    },
+    "2708414": {
+      "fdcId": 2708414,
+      "description": "Rice, brown, cooked, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 123,
+        "protein": 2.43,
+        "carbs": 25.8,
+        "fat": 1.11
       }
     },
     "2709224": {

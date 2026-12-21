@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vitest";
+import { commonFormItems, normalizeUsda, rankAndDedupe, searchUsda, setOffRetryMs, tidyUsdaName } from "@/server/foodSources";
+import type { DescribedFood } from "@/server/describe/types";
+import type { DayMealTracking, PlannedMeal } from "@/types";
+import { addedMealEntry, linesTotal, recipeFromAddedMeal, roleOfFood } from "@/utils/addedMeal";
+import { describedMatch, isPlainMatch } from "@/utils/describeMatch";
+import { describeMeal } from "@/utils/describeClient";
+import { applyPortion, manualFood } from "@/utils/foodSearch";
+import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
+import { groceryMealsForDay } from "@/utils/grocery";
+import { mealFoodNutrition, mealPortionLines, sizeMealToTarget } from "@/utils/mealPortions";
+import { foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
+import {
+  changeUnit,
+  mealName,
+  newLine,
+  OZ_GRAMS,
+  recentFoods,
+  savedFood,
+  sizedLine,
+  toBase,
+  unitOptions,
+  withPortions,
+  type BuilderLine,
+  type WantedAmount,
+} from "@/utils/mealBuilder";
+
+/** Generic USDA food per 100 g. */
+const usda = (fdcId: number, description: string, kcal: number, p: number, c: number, f: number, dataType = "Survey (FNDDS)") =>
+  normalizeUsda({
+    fdcId,
+    description,
+    dataType,
+    foodNutrients: [
+      { nutrientId: 1008, value: kcal },
+      { nutrientId: 1003, value: p },
+      { nutrientId: 1005, value: c },
+      { nutrientId: 1004, value: f },
+    ],
+  })!;
+
+const [scrambled] = commonFormItems("eggs") as [FoodItem];
+const [salmon] = commonFormItems("salmon") as [FoodItem];
+const [rice] = commonFormItems("rice") as [FoodItem];
+const oil = usda(2710186, "Olive oil", 900, 0, 0, 100);
+const toast = commonFormItems("toast")[0]!;
+const banana = commonFormItems("banana")[0]!;
+
+// Portions as USDA lists them (looked up Dec 21, 2026), in USDA's order.
+const EGG: FoodPortion[] = [{ label: "1 cup", grams: 220 }, { label: "1 large", grams: 61 }, { label: "1 tbsp", grams: 13.7 }];
+const SALMON: FoodPortion[] = [
+  { label: "1 large fillet", grams: 210 },
+  { label: "1 oz yields", grams: 20 },
+  { label: "1 small/regular fillet", grams: 140 },
+  { label: "1 cup", grams: 135 },
+  { label: "1 cubic inch", grams: 17 },
+];
+const OIL: FoodPortion[] = [{ label: "1 cup", grams: 224 }, { label: "1 tablespoon", grams: 14 }];
+const RICE: FoodPortion[] = [{ label: "1 cup, cooked", grams: 158 }];
+const TOAST: FoodPortion[] = [
+  { label: "1 cup", grams: 40 },
+  { label: "1 cubic inch", grams: 3.9 },
+  { label: "1 slice, snack-size", grams: 9 },
+  { label: "1 medium or regular slice", grams: 25 },
+];
+
+const line = (food: FoodItem, portions: FoodPortion[], wanted: WantedAmount | null = null): BuilderLine => {
+  const l = newLine("k", food, wanted);
+  return l.loading ? withPortions(l, portions) : l;
+};
+const amountOf = (l: BuilderLine) => `${l.amount} ${l.unit}`;
+const breakfast = () => [
+  line(scrambled, EGG, { amount: 2, unit: null }),
+  line(salmon, SALMON, { amount: 4, unit: "oz" }),
+  line(oil, OIL, { amount: 1, unit: "tbsp" }),
+];
+const sizedAll = (ls: BuilderLine[]) => ls.map((l) => sizedLine(l)!);
+
+describe("Item 57: ingredient list amounts", () => {
+  it("starts with one sensible portion, not USDA's first one", () => {
+    expect(amountOf(line(scrambled, EGG))).toBe("1 large");
+    expect(amountOf(line(salmon, SALMON))).toBe("1 small/regular fillet");
+    expect(amountOf(line(oil, OIL))).toBe("1 tbsp");
+    expect(amountOf(line(rice, RICE))).toBe("1 cup, cooked");
+    expect(amountOf(line(toast, TOAST))).toBe("1 medium or regular slice");
+    expect(amountOf(line(rice, []))).toBe("100 g");
+  });
+
+  it("4 oz is 4 weighed ounces, not USDA's 'oz yields'; g and oz are always there", () => {
+    expect(unitOptions(salmon, SALMON).map((o) => o.unit)).not.toContain("oz yields");
+    const l = line(salmon, SALMON, { amount: 4, unit: "oz" });
+    expect(sizedLine(l)!.food.servingGrams).toBeCloseTo(4 * OZ_GRAMS, 3);
+    expect(amountOf(line(salmon, SALMON, { amount: 0.5, unit: "lb" }))).toBe("8 oz");
+  });
+
+  it("spoons and cups convert when USDA lists only one of them", () => {
+    const grams = (u: string) => unitOptions(oil, OIL).find((o) => o.unit === u)?.grams;
+    expect(grams("tsp")).toBeCloseTo(14 / 3, 5);
+    expect(sizedLine(line(rice, RICE, { amount: 4, unit: "tbsp" }))!.food.servingGrams).toBeCloseTo(158 / 4, 1);
+  });
+
+  it("changing between weight and a portion keeps about the same amount", () => {
+    const l = line(scrambled, EGG, { amount: 2, unit: "large" });
+    expect(changeUnit(l, "g").amount).toBe("122");
+    expect(amountOf(changeUnit(changeUnit(l, "g"), "large"))).toBe("2 large");
+    expect(amountOf(changeUnit(l, "cup"))).toBe("2 cup");
+  });
+
+  it("a described amount that doesn't fit, or isn't given, is left for the user", () => {
+    for (const wanted of [{ amount: null, unit: null }, { amount: 2, unit: "slice" }, { amount: 1, unit: "handful" }]) {
+      const l = line(salmon, SALMON, wanted);
+      expect(l.amount).toBe("");
+      expect(sizedLine(l)).toBeNull();
+    }
+    expect(amountOf(line(banana, [{ label: "1 cup", grams: 150 }, { label: "1 banana", grams: 126 }], { amount: 2, unit: "banana" }))).toBe("2 banana");
+    expect(amountOf(line(toast, TOAST, { amount: 2, unit: "slices" }))).toBe("2 medium or regular slice");
+  });
+
+  it("a label food without a weight offers servings only; with a weight, g and oz too", () => {
+    const noWeight = manualFood({ name: "Protein bar", servingLabel: "1 bar", calories: 200, protein: 20 });
+    expect(line(noWeight, []).units).toEqual([{ unit: "serving", grams: null }]);
+    expect(linesTotal([sizedLine({ ...line(noWeight, []), amount: "2" })!]).calories).toBe(400);
+    const spoon = { ...noWeight, servingLabel: "1 Tbsp (15 g)", servingGrams: 15 };
+    expect(line(spoon, []).units.map((o) => o.unit)).toEqual(["serving", "tbsp", "g", "oz"]);
+  });
+});
+
+describe("Item 57: recent foods as one-tap chips", () => {
+  it("different foods only, newest first, with the amount used last time", () => {
+    const eggs = savedFood(line(scrambled, EGG, { amount: 2, unit: "large" }))!;
+    expect(eggs.servingLabel).toBe("1 large (61 g)");
+    const older = applyPortion(scrambled, { label: "1 cup", grams: 220 });
+    const oz = savedFood(line(salmon, SALMON, { amount: 4, unit: "oz" }))!;
+    const chips = recentFoods([eggs, oz, older]);
+    expect(chips.map((f) => f.sourceId)).toEqual([eggs.sourceId, oz.sourceId]);
+    expect(amountOf(line(chips[0]!, EGG))).toBe("2 large");
+    // Works even when USDA's portions can't be loaded.
+    expect(amountOf(line(chips[0]!, []))).toBe("2 large");
+    expect(amountOf(line(chips[1]!, []))).toBe("4 oz");
+  });
+
+  it("a saved food goes back to its exact per-100 g values", () => {
+    const tiny = applyPortion(banana, { label: "1 slice", grams: 6 });
+    expect(toBase(tiny)).toMatchObject({ generic: true, calories: 97, protein: banana.protein, servingGrams: 100 });
+    // Saved before this item, without per100g: scaled up from the portion.
+    const { per100g: _p, ...old } = applyPortion(scrambled, { label: "1 large", grams: 61 });
+    expect(toBase(old).protein).toBeCloseTo(10, 0);
+    expect(amountOf(line(old, EGG))).toBe("1 large");
+  });
+});
+
+describe("Item 57: eggs, salmon and olive oil replace breakfast", () => {
+  it("logs one breakfast entry with the sum of the foods", () => {
+    const lines = sizedAll(breakfast());
+    const entry = addedMealEntry({ dateKey: "2026-12-21", slot: "breakfast", name: mealName("", lines), lines, made: 1, ate: 1 });
+    const kcal = 149 * 1.22 + 274 * ((4 * OZ_GRAMS) / 100) + 900 * 0.14;
+    expect(Math.abs(entry.calories! - kcal)).toBeLessThanOrEqual(2);
+    expect(entry).toMatchObject({ status: "custom", slot: "breakfast", source: "manual", portionMultiplier: 1 });
+    expect(entry.note).toBe("Egg, scrambled + Salmon + Olive oil");
+    const tracking: DayMealTracking = { breakfast: entry };
+    const recipe = recipeFromAddedMeal({ name: "x", slot: "breakfast", lines, made: 1, nextNumber: 1 });
+    const planned = { slot: "breakfast", recipe } as unknown as PlannedMeal;
+    expect(sumTrackedMacros([planned], tracking).eaten.calories).toBe(entry.calories);
+    // G2: the replaced breakfast has nothing left to buy.
+    const today = "2026-12-21";
+    expect(groceryMealsForDay(today, today, [planned], undefined)).toHaveLength(1);
+    expect(groceryMealsForDay(today, today, [planned], tracking)).toEqual([]);
+  });
+});
+
+describe("Item 57: Describe it, matching", () => {
+  const item = (name: string, over: Partial<DescribedFood> = {}): DescribedFood => ({ name, brand: null, amount: 1, unit: null, confidence: 0.9, ...over });
+  const salad = usda(2706826, "Salmon salad", 213, 16, 3, 15);
+  const fried = usda(2706289, "Fish, salmon, fried", 307, 23, 8, 20);
+
+  it("plain foods match; another food with the same word doesn't", () => {
+    expect(isPlainMatch("salmon", "Fish, salmon, baked or broiled")).toBe(true);
+    expect(isPlainMatch("scrambled eggs", "Egg, whole, cooked, scrambled")).toBe(true);
+    expect(isPlainMatch("salmon", "Salmon salad")).toBe(false);
+    expect(isPlainMatch("salmon", "Fish, salmon, fried")).toBe(false);
+    expect(describedMatch(item("salmon"), { local: [], remote: [salad, fried] })).toBeNull();
+    expect(describedMatch(item("salmon"), { local: [], remote: [salad, salmon] })?.id).toBe(salmon.id);
+  });
+
+  it("low confidence, or a branded product nobody named, is 'Not sure: pick one'", () => {
+    expect(describedMatch(item("salmon", { confidence: 0.59 }), { local: [], remote: [salmon] })).toBeNull();
+    const branded: FoodItem = { ...oil, id: "usda:1", sourceId: "1", brand: "Olivari", dataset: "Branded", generic: false };
+    expect(describedMatch(item("olive oil"), { local: [], remote: [branded] })).toBeNull();
+    expect(describedMatch(item("olive oil", { brand: "Olivari" }), { local: [], remote: [oil, branded] })?.id).toBe("usda:1");
+  });
+
+  it("a saved food is used when it's the same food", () => {
+    const saved = manualFood({ name: "Salmon", servingLabel: "1 fillet", calories: 300, protein: 30 });
+    expect(describedMatch(item("salmon"), { local: [saved], remote: [salmon] })?.id).toBe(saved.id);
+  });
+
+  it("offline, limit, failure and no foods each get their own answer", async () => {
+    const respond = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    const call = (fetchImpl: typeof fetch, online = true) => describeMeal("2 eggs", { fetchImpl, online, device: "d" });
+    expect(await call(respond(200, {}), false)).toEqual({ ok: false, reason: "offline" });
+    expect(await call(respond(429, {}))).toEqual({ ok: false, reason: "limit" });
+    expect(await call(respond(502, { error: "describe_failed" }))).toEqual({ ok: false, reason: "failed" });
+    expect(await call(respond(200, { foods: [] }))).toEqual({ ok: false, reason: "empty" });
+    expect(await call(respond(200, { foods: [item("eggs")] }))).toMatchObject({ ok: true });
+  });
+});
+
+describe("Item 57: saved as a recipe", () => {
+  const lines = sizedAll(breakfast());
+
+  it("per serving = total ÷ servings, and logging it gives the same numbers", () => {
+    const r = recipeFromAddedMeal({ name: "Salmon and eggs", slot: "breakfast", lines, made: 2, nextNumber: 10001 });
+    expect(r.calories).toBe(Math.round(linesTotal(lines).calories / 2));
+    expect(foodLogFromRecipe("2026-12-21", "breakfast", r).calories).toBe(r.calories);
+  });
+
+  it("each food gets a role, so planned amounts follow the planned calories (S1, S2)", () => {
+    expect(lines.map((l) => roleOfFood(l.food))).toEqual(["protein", "protein", "fat"]);
+    expect(roleOfFood(rice)).toBe("carb");
+    expect(roleOfFood(usda(1, "Broccoli, raw", 34, 2.8, 6.6, 0.4))).toBe("vegetable");
+    expect(roleOfFood(usda(2, "Soy sauce", 53, 8, 5, 0.6))).toBe("flavor");
+    const recipe = recipeFromAddedMeal({ name: "Salmon and eggs", slot: "breakfast", lines, made: 1, nextNumber: 10001 });
+    const target = { calories: Math.round(recipe.calories * 0.7), protein: 25, carbs: 10, fat: 25, fiber: 0 };
+    const meal = sizeMealToTarget({ slot: "breakfast", recipe } as unknown as PlannedMeal, target);
+    const kcalScale = mealFoodNutrition(meal).calories / recipe.calories;
+    const shown = mealPortionLines(meal);
+    expect(kcalScale).toBeCloseTo(0.7, 1);
+    shown.forEach((l, i) => {
+      expect(Math.abs(l.ingredient.quantity / recipe.ingredients[i]!.quantity - kcalScale)).toBeLessThan(0.12);
+    });
+  });
+});
+
+describe("Item 57: plain salmon, rice and Greek yogurt first (L3)", () => {
+  const first = (q: string, others: FoodItem[]) => rankAndDedupe(q, [...commonFormItems(q), ...others])[0]!.name;
+  it("before salads, puffed rice and flavored yogurt", () => {
+    expect(first("salmon", [usda(2706826, "Salmon salad", 213, 16, 3, 15)])).toBe("Fish, salmon, baked or broiled");
+    expect(first("white rice", [usda(2779250, "Rice, white, puffed", 371, 7, 80, 1)])).toBe("Rice, white, cooked, no added fat");
+    expect(first("brown rice", [])).toBe("Rice, brown, cooked, no added fat");
+    expect(first("Greek yogurt", [usda(170914, "Yogurt, Greek, Blueberry, CHOBANI", 82, 7, 12, 0, "SR Legacy")])).toBe("Yogurt, Greek, plain, nonfat");
+  });
+  it("a brief USDA 503 is retried once, so the plain food isn't lost", async () => {
+    setOffRetryMs(0);
+    let calls = 0;
+    const fetchImpl = (async () =>
+      calls++ < 2
+        ? new Response("", { status: 503 })
+        : new Response(JSON.stringify({ foods: [] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await searchUsda("olive oil", "KEY", fetchImpl)).toMatchObject({ ok: true, errors: [] });
+    expect(calls).toBe(4);
+  });
+  it("USDA's NFS note isn't shown as a brand", () => {
+    expect(tidyUsdaName({ description: "Butter, NFS", dataType: "Survey (FNDDS)" })).toEqual({ name: "Butter" });
+  });
+});

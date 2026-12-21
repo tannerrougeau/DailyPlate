@@ -55,9 +55,9 @@ describe("L9: Add meal on Today", () => {
     expect(r.servings).toBe(4);
     expect(r.isUserRecipe).toBe(true);
     expect(r.ingredients).toEqual([
-      { name: "Chicken breast", quantity: 400, unit: "g", category: "Pantry" },
-      { name: "Rice", quantity: 300, unit: "g", category: "Pantry" },
-      { name: "Teriyaki sauce", quantity: 1, unit: "1 serving", category: "Pantry" },
+      { name: "Chicken breast", quantity: 400, unit: "g", category: "Protein", role: "protein" },
+      { name: "Rice", quantity: 300, unit: "g", category: "Grains", role: "carb" },
+      { name: "Teriyaki sauce", quantity: 1, unit: "1 serving", category: "Pantry", role: "flavor" },
     ]);
   });
 

@@ -24,6 +24,10 @@ export type FoodItem = {
   sourceName?: string;
   /** Calories per 100 g, used to spot the same food in two datasets. */
   kcalPer100g?: number;
+  /** Generic USDA food after sizing: its values per 100 g, so it can be re-sized without rounding drift. */
+  per100g?: { protein: number; carbs?: number; fat?: number; fiber?: number };
+  /** The amount last used in an ingredient list, e.g. { amount: 2, unit: "large" }. */
+  last?: { amount: number; unit: string };
   /** USDA dataset ("Branded", "SR Legacy", "Survey (FNDDS)", "Foundation"). */
   dataset?: string;
 };
