@@ -6,7 +6,7 @@ import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import { describedMatch, describedQuery } from "@/utils/describeMatch";
+import { describedMatch, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
@@ -30,7 +30,7 @@ import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlo
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
   /** A described food without a sure match: results null while searching. */
-  | { kind: "unsure"; key: string; item: DescribedFood; results: FoodItem[] | null; searching: boolean };
+  | { kind: "unsure"; key: string; item: CheckedFood; results: FoodItem[] | null; searching: boolean };
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
@@ -99,7 +99,8 @@ export function MealBuilder({
     setSearchKey((k) => k + 1);
   }
 
-  async function addDescribed(items: DescribedFood[]) {
+  async function addDescribed(split: DescribedFood[], text: string) {
+    const items = refineDescribed(text, split);
     const added = items.map((item) => ({ key: newKey(), item }));
     setShowFrom(rows.length);
     setRows((rs) => [
@@ -108,9 +109,9 @@ export function MealBuilder({
     ]);
     await Promise.all(
       added.map(async ({ key, item }) => {
-        const out = await searchFoods(describedQuery(item), { myFoods });
+        const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods }))));
         const match = describedMatch(item, out);
-        if (match) await place(key, match, { amount: item.amount, unit: item.unit });
+        if (match) await place(key, match, { amount: item.amount, unit: item.unit, typical: item.typical });
         else {
           const results = [...out.local, ...out.remote];
           setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
@@ -222,7 +223,7 @@ export function MealBuilder({
                 results={r.results}
                 searching={r.searching}
                 onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
-                onPick={(f) => void place(r.key, f, { amount: r.item.amount, unit: r.item.unit })}
+                onPick={(f) => void place(r.key, f, { amount: r.item.amount, unit: r.item.unit, typical: r.item.typical })}
                 onRemove={() => remove(r.key)}
               />
             ),
@@ -348,7 +349,7 @@ export function MealBuilder({
 }
 
 /** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
-function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[]) => Promise<void> }) {
+function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[], text: string) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -366,7 +367,7 @@ function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[]) => Promise
     }
     setText("");
     setOpen(false);
-    void onFoods(out.foods);
+    void onFoods(out.foods, text);
   }
 
   if (!open) {
@@ -471,7 +472,7 @@ function FoodRow({
             value={line.amount}
             onChange={(e) => {
               const amount = e.target.value;
-              onChange((l) => ({ ...l, amount }));
+              onChange((l) => ({ ...l, amount, typical: false }));
             }}
             aria-label={`Amount of ${food.name}`}
             className="min-h-[40px] w-20 rounded-lg border border-slate-200 px-2 text-base"
@@ -480,7 +481,7 @@ function FoodRow({
             value={line.unit}
             onChange={(e) => {
               const unit = e.target.value;
-              onChange((l) => changeUnit(l, unit));
+              onChange((l) => ({ ...changeUnit(l, unit), typical: false }));
             }}
             aria-label={`Unit for ${food.name}`}
             className="min-h-[40px] min-w-0 max-w-[11rem] flex-1 rounded-lg border border-slate-200 bg-white px-2 text-sm"
@@ -500,6 +501,7 @@ function FoodRow({
           )}
         </div>
       )}
+      {!line.loading && line.typical && <p className="mt-1 text-xs text-amber-800">Typical amount, check it</p>}
     </li>
   );
 }

@@ -23,10 +23,99 @@
       2707599,
       2707710
     ],
-    "chicken breast": [
-      2705968,
-      2705956,
+    "chicken": [
+      171477,
+      171534,
       2646170
+    ],
+    "chicken breast": [
+      171477,
+      171534,
+      2646170
+    ],
+    "cooked chicken": [
+      171477,
+      171534
+    ],
+    "grilled chicken": [
+      171534,
+      171477
+    ],
+    "grilled chicken breast": [
+      171534,
+      171477
+    ],
+    "baked chicken": [
+      171477,
+      171534
+    ],
+    "roasted chicken": [
+      171477,
+      171534
+    ],
+    "chicken thigh": [
+      172388
+    ],
+    "steak": [
+      169457
+    ],
+    "grilled steak": [
+      169457
+    ],
+    "sirloin steak": [
+      169457
+    ],
+    "ground beef": [
+      172161
+    ],
+    "pork chop": [
+      167827
+    ],
+    "turkey breast": [
+      171496
+    ],
+    "shrimp": [
+      175180
+    ],
+    "grilled shrimp": [
+      175180
+    ],
+    "cod": [
+      171956
+    ],
+    "bean": [
+      2707363,
+      2707375
+    ],
+    "black bean": [
+      2707363,
+      2707361
+    ],
+    "pinto bean": [
+      2707375,
+      2707373
+    ],
+    "pasta": [
+      2708357
+    ],
+    "spaghetti": [
+      2708357
+    ],
+    "cooked pasta": [
+      2708357
+    ],
+    "coffee": [
+      2710375
+    ],
+    "black coffee": [
+      2710375
+    ],
+    "brewed coffee": [
+      2710375
+    ],
+    "pepperoni pizza": [
+      2708640,
+      2708636
     ],
     "banana": [
       2709224
@@ -77,6 +166,28 @@
     ]
   },
   "foods": {
+    "167827": {
+      "fdcId": 167827,
+      "description": "Pork, fresh, loin, center loin (chops), bone-in, separable lean and fat, cooked, broiled",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 209,
+        "protein": 25.61,
+        "carbs": 0,
+        "fat": 11.06
+      }
+    },
+    "169457": {
+      "fdcId": 169457,
+      "description": "Beef, top sirloin, steak, separable lean and fat, trimmed to 0\" fat, all grades, cooked, broiled",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 212,
+        "protein": 29.33,
+        "carbs": 0,
+        "fat": 9.67
+      }
+    },
     "170903": {
       "fdcId": 170903,
       "description": "Yogurt, Greek, plain, lowfat",
@@ -88,6 +199,50 @@
         "fat": 1.92
       }
     },
+    "171477": {
+      "fdcId": 171477,
+      "description": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 165,
+        "protein": 31.02,
+        "carbs": 0,
+        "fat": 3.57
+      }
+    },
+    "171496": {
+      "fdcId": 171496,
+      "description": "Turkey, whole, breast, meat only, cooked, roasted",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 147,
+        "protein": 30.13,
+        "carbs": 0,
+        "fat": 2.08
+      }
+    },
+    "171534": {
+      "fdcId": 171534,
+      "description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 151,
+        "protein": 30.54,
+        "carbs": 0,
+        "fat": 3.17
+      }
+    },
+    "171956": {
+      "fdcId": 171956,
+      "description": "Fish, cod, Atlantic, cooked, dry heat",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 105,
+        "protein": 22.83,
+        "carbs": 0,
+        "fat": 0.86
+      }
+    },
     "171998": {
       "fdcId": 171998,
       "description": "Fish, salmon, Atlantic, wild, cooked, dry heat",
@@ -97,6 +252,28 @@
         "protein": 25.44,
         "carbs": 0,
         "fat": 8.13
+      }
+    },
+    "172161": {
+      "fdcId": 172161,
+      "description": "Beef, ground, unspecified fat content, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 240,
+        "protein": 25.07,
+        "carbs": 0.62,
+        "fat": 14.53
+      }
+    },
+    "172388": {
+      "fdcId": 172388,
+      "description": "Chicken, broilers or fryers, thigh, meat only, cooked, roasted",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 179,
+        "protein": 24.76,
+        "carbs": 0,
+        "fat": 8.15
       }
     },
     "173424": {
@@ -121,6 +298,17 @@
         "fat": 12.35
       }
     },
+    "175180": {
+      "fdcId": 175180,
+      "description": "Crustaceans, shrimp, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 99,
+        "protein": 23.98,
+        "carbs": 0.2,
+        "fat": 0.28
+      }
+    },
     "330137": {
       "fdcId": 330137,
       "description": "Yogurt, Greek, plain, nonfat",
@@ -141,28 +329,6 @@
         "protein": 22.5,
         "carbs": 0,
         "fat": 1.93
-      }
-    },
-    "2705956": {
-      "fdcId": 2705956,
-      "description": "Chicken breast, baked, broiled, or roasted, skin not eaten, from raw",
-      "dataType": "Survey (FNDDS)",
-      "per100g": {
-        "calories": 161,
-        "protein": 30.22,
-        "carbs": 0,
-        "fat": 3.52
-      }
-    },
-    "2705968": {
-      "fdcId": 2705968,
-      "description": "Chicken breast, grilled without sauce, skin not eaten",
-      "dataType": "Survey (FNDDS)",
-      "per100g": {
-        "calories": 176,
-        "protein": 29.62,
-        "carbs": 0,
-        "fat": 5.45
       }
     },
     "2706284": {
@@ -209,6 +375,50 @@
         "fat": 9.93
       }
     },
+    "2707361": {
+      "fdcId": 2707361,
+      "description": "Black beans, from dried, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 131,
+        "protein": 8.81,
+        "carbs": 23.6,
+        "fat": 0.54
+      }
+    },
+    "2707363": {
+      "fdcId": 2707363,
+      "description": "Black beans, from canned, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 134,
+        "protein": 8.87,
+        "carbs": 24.3,
+        "fat": 0.43
+      }
+    },
+    "2707373": {
+      "fdcId": 2707373,
+      "description": "Pinto beans, from dried, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 142,
+        "protein": 8.96,
+        "carbs": 26.1,
+        "fat": 0.65
+      }
+    },
+    "2707375": {
+      "fdcId": 2707375,
+      "description": "Pinto beans, from canned, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 137,
+        "protein": 7.66,
+        "carbs": 25.3,
+        "fat": 0.93
+      }
+    },
     "2707599": {
       "fdcId": 2707599,
       "description": "Bread, white, toasted",
@@ -229,6 +439,17 @@
         "protein": 13.52,
         "carbs": 47.36,
         "fat": 3.9
+      }
+    },
+    "2708357": {
+      "fdcId": 2708357,
+      "description": "Pasta, cooked",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 157,
+        "protein": 5.76,
+        "carbs": 30.7,
+        "fat": 0.92
       }
     },
     "2708408": {
@@ -253,6 +474,28 @@
         "fat": 1.11
       }
     },
+    "2708636": {
+      "fdcId": 2708636,
+      "description": "Pizza with pepperoni, from frozen, medium crust",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 275,
+        "protein": 11.5,
+        "carbs": 27.8,
+        "fat": 13.1
+      }
+    },
+    "2708640": {
+      "fdcId": 2708640,
+      "description": "Pizza with pepperoni, from restaurant or fast food,  medium crust",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 282,
+        "protein": 11.7,
+        "carbs": 32,
+        "fat": 11.9
+      }
+    },
     "2709224": {
       "fdcId": 2709224,
       "description": "Banana, raw",
@@ -262,6 +505,17 @@
         "protein": 0.74,
         "carbs": 22.71,
         "fat": 0.28
+      }
+    },
+    "2710375": {
+      "fdcId": 2710375,
+      "description": "Coffee, brewed",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 1,
+        "protein": 0.12,
+        "carbs": 0,
+        "fat": 0.02
       }
     }
   }

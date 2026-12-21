@@ -13,7 +13,7 @@ import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
 export type UnitOption = { unit: string; grams: number | null };
-export type WantedAmount = { amount: number | null; unit: string | null };
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean };
 
 export type BuilderLine = {
   key: string;
@@ -27,8 +27,10 @@ export type BuilderLine = {
   unit: string;
   /** What to set once the portions arrive (from a description, or the amount used last time). */
   wanted: WantedAmount | null;
-  /** The amount came from a description: if it doesn't fit, the user sets it. */
+  /** The amount came from a description. */
   described: boolean;
+  /** A typical amount filled in for a missing or vague one (L10): the row says "typical amount, check it". */
+  typical: boolean;
 };
 
 export const OZ_GRAMS = 28.3495;
@@ -147,7 +149,9 @@ export function resolveAmount(
   if (!unit && !food.generic && has(SERVING)) return { amount, unit: SERVING };
   const counts = units.filter(isCount);
   const words = foodWords(unit).filter((w) => !["whole", "piece", "each"].includes(w));
-  const named = words.length > 0 ? counts.filter((o) => words.every((w) => foodWords(o.unit).includes(w))) : [];
+  // "slice" of pizza is USDA's "piece".
+  const alike = (w: string, unit: string) => foodWords(unit).includes(w) || (w === "slice" && foodWords(unit).includes("piece"));
+  const named = words.length > 0 ? counts.filter((o) => words.every((w) => alike(w, o.unit))) : [];
   if (named.length > 0) return { amount, unit: pickRegular(named)!.unit };
   // "2 eggs": no unit, or the unit is the food itself. "2 large" eggs, when USDA lists only "1 egg", is 2 eggs.
   const itself = foodWords(food.name);
@@ -160,13 +164,30 @@ export function resolveAmount(
   return null;
 }
 
-/** Described amounts that don't fit are left for the user; otherwise the default is used. */
+/**
+ * The amount a line starts with. A described amount that is missing, vague or doesn't fit becomes USDA's
+ * usual portion (1 cup rice, 1 egg), marked typical so the user checks it (L10).
+ */
 function settle(line: BuilderLine): BuilderLine {
-  const fit = line.wanted ? resolveAmount(line.food, line.units, line.wanted) : null;
-  const start = defaultAmount(line.food, line.units);
-  const chosen = fit ?? start;
-  const amount = !fit && line.described ? "" : String(round2(chosen.amount));
-  return { ...line, loading: false, wanted: null, amount, unit: chosen.unit };
+  const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
+  const fit = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
+  const chosen = fit ?? defaultAmount(line.food, line.units);
+  const typical = line.described && (!fit || Boolean(line.wanted?.typical));
+  const units = fit ? wanted.units : line.units;
+  return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
+}
+
+/** "2 tbsp" of milk, which USDA lists by the cup: add the spoon to the menu rather than show 0.13 cup. */
+function withSpoons(line: BuilderLine, wanted: WantedAmount): BuilderLine {
+  const unit = normalizeUnit((wanted.unit ?? "").trim());
+  if (!(unit in TSP_PER) || line.units.some((o) => volumeOf(o.unit) === unit)) return line;
+  const ref = line.units.find((o) => volumeOf(o.unit) && o.grams != null);
+  if (!ref) return line;
+  const grams = (ref.grams! / TSP_PER[volumeOf(ref.unit)!]!) * TSP_PER[unit]!;
+  const at = line.units.findIndex((o) => o.unit === "g");
+  const units = [...line.units];
+  units.splice(at < 0 ? units.length : at, 0, { unit, grams });
+  return { ...line, units };
 }
 
 /**
@@ -186,6 +207,7 @@ export function newLine(key: string, picked: FoodItem, described: WantedAmount |
     unit: "",
     wanted: described ?? picked.last ?? saved,
     described: described != null,
+    typical: false,
   };
   return line.loading ? line : settle(line);
 }
@@ -220,7 +242,8 @@ export function sizedLine(line: BuilderLine): AddedLine | null {
 }
 
 /** Cooked in a way that can take oil or butter: the entry itself has none (L10). */
-const COOKED_WITH_FAT = /\b(scrambled|fried|omelet|baked|broiled|grilled|roasted|dry heat|saut[eé]ed|pan)\b/i;
+const COOKED_WITH_FAT =
+  /\b(scrambled|fried|omelet|baked|broiled|grilled|roasted|dry heat|saut[eé]ed|pan|cooked|no added fat|fat not added)\b/i;
 const COOKING_FAT = /\b(oil|butter|ghee|margarine|lard|shortening|cooking spray)\b/i;
 
 /**

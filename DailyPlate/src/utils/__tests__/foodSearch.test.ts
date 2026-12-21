@@ -361,8 +361,8 @@ describe("Item 56: search ranking (L3)", () => {
   it("chicken breast: generic entries first; Branded after every generic name match", async () => {
     const r = await search("chicken breast");
     expect(top(r, 3).map((f) => f.name)).toEqual([
-      "Chicken breast, grilled without sauce, skin not eaten",
-      "Chicken breast, baked, broiled, or roasted, skin not eaten, from raw",
+      "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
       "Chicken, breast, boneless, skinless, raw",
     ]);
     const q = foodWords("chicken breast");
@@ -394,7 +394,7 @@ describe("Item 56: search ranking (L3)", () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=4");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=5");
   });
 
   it("names that start with the term rank above names that only contain it", () => {

@@ -3,7 +3,9 @@ import { commonFormItems, normalizeUsda, rankAndDedupe, searchUsda, setOffRetryM
 import type { DescribedFood } from "@/server/describe/types";
 import type { DayMealTracking, PlannedMeal } from "@/types";
 import { addedMealEntry, linesTotal, recipeFromAddedMeal, roleOfFood } from "@/utils/addedMeal";
-import { describedMatch, describedQuery, isPlainMatch } from "@/utils/describeMatch";
+import { describedMatch, describedQueries, describedQuery, isPlainMatch, mergeResults, refineDescribed } from "@/utils/describeMatch";
+import { queryKey } from "@/utils/foodWords";
+import commonForms from "@/data/commonForms.json";
 import { describeMeal } from "@/utils/describeClient";
 import { applyPortion, manualFood } from "@/utils/foodSearch";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
@@ -104,12 +106,18 @@ describe("Item 57: ingredient list amounts", () => {
     expect(amountOf(changeUnit(changeUnit(l, "g"), "egg"))).toBe("2 egg");
   });
 
-  it("a described amount that doesn't fit, or isn't given, is left for the user", () => {
-    for (const wanted of [{ amount: null, unit: null }, { amount: 2, unit: "slice" }, { amount: 1, unit: "handful" }]) {
+  it("a described amount that's missing or doesn't fit gets USDA's usual portion, marked typical (L10)", () => {
+    for (const wanted of [{ amount: null, unit: null }, { amount: 2, unit: "scoop" }]) {
       const l = line(salmon, SALMON, wanted);
-      expect(l.amount).toBe("");
-      expect(sizedLine(l)).toBeNull();
+      expect(amountOf(l)).toBe("1 fillet");
+      expect(l.typical).toBe(true);
+      expect(sizedLine(l)).not.toBeNull();
     }
+    expect(amountOf(line(rice, RICE, { amount: null, unit: null }))).toBe("1 cup, cooked");
+    const fits = line(salmon, SALMON, { amount: 4, unit: "oz" });
+    expect(fits.typical).toBe(false);
+    // Picked by hand, not described: never marked.
+    expect(line(salmon, SALMON).typical).toBe(false);
     expect(amountOf(line(banana, [{ label: "1 cup", grams: 150 }, { label: "1 banana", grams: 126 }], { amount: 2, unit: "banana" }))).toBe("2 banana");
     expect(amountOf(line(toast, TOAST, { amount: 2, unit: "slices" }))).toBe("2 medium or regular slice");
   });
@@ -238,7 +246,7 @@ describe("L10: cooking fat is counted once", () => {
     expect(asksCookingFat([salmon])).toBe(true);
   });
   it("raw, plain or already-fried foods don't ask", () => {
-    expect(asksCookingFat([banana, rice])).toBe(false);
+    expect(asksCookingFat([banana, commonFormItems("greek yogurt")[0]!, commonFormItems("coffee")[0]!])).toBe(false);
     expect(asksCookingFat([usda(4, "Chicken breast, baked, coated, skin / coating eaten", 207, 25, 5, 10)])).toBe(false);
     expect(asksCookingFat([usda(5, "Egg, whole, fried, fat added", 196, 13, 1, 15)])).toBe(false);
   });
@@ -252,6 +260,108 @@ describe("L10: cooking fat is counted once", () => {
     const listed = linesTotal(sizedAll(breakfast())).calories;
     const asked = linesTotal([...sizedAll(breakfast().slice(0, 2)), cookingFatLine("tbsp")!]).calories;
     expect(Math.abs(listed - asked)).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("L10: a dish with its parts listed is logged as the parts", () => {
+  const f = (name: string, amount: number | null = null, unit: string | null = null): DescribedFood => ({ name, brand: null, amount, unit, confidence: 0.9 });
+  // The real reply (Dec 21, 2026) for "chicken burrito bowl with rice, beans and guacamole".
+  const bowl = [f("chicken burrito bowl"), f("white rice"), f("beans"), f("guacamole")];
+  it("the dish row becomes its own food; rice and beans aren't counted twice", () => {
+    const out = refineDescribed("chicken burrito bowl with rice, beans and guacamole", bowl);
+    expect(out.map((x) => x.name)).toEqual(["chicken", "white rice", "beans", "guacamole"]);
+  });
+  it("only the dish named: the dish entry", () => {
+    expect(refineDescribed("chicken burrito bowl", [f("chicken burrito bowl")]).map((x) => x.name)).toEqual(["chicken burrito bowl"]);
+    expect(refineDescribed("a chicken burrito bowl and a coke", [f("chicken burrito bowl"), f("coke")]).map((x) => x.name)).toEqual([
+      "chicken burrito bowl",
+      "coke",
+    ]);
+  });
+  it("a dish with no food of its own, or whose food is listed, goes", () => {
+    const out = refineDescribed("salad with chicken and avocado", [f("salad"), f("chicken"), f("avocado")]);
+    expect(out.map((x) => x.name)).toEqual(["chicken", "avocado"]);
+    const listed = refineDescribed("chicken sandwich with chicken, lettuce and mayo", [f("chicken sandwich"), f("chicken"), f("lettuce"), f("mayo")]);
+    expect(listed.map((x) => x.name)).toEqual(["chicken", "lettuce", "mayo"]);
+  });
+});
+
+describe("L10: missing or vague amounts get a typical amount", () => {
+  const f = (name: string, amount: number | null = null, unit: string | null = null): DescribedFood => ({ name, brand: null, amount, unit, confidence: 0.9 });
+  it("read from the text, since the AI drops these words (real replies, Dec 21, 2026)", () => {
+    expect(refineDescribed("a handful of almonds", [f("almonds")])[0]).toMatchObject({ amount: 1, unit: "oz", typical: true });
+    expect(refineDescribed("coffee with a splash of milk", [f("coffee"), f("milk")])).toEqual([
+      f("coffee"),
+      { ...f("milk", 2, "tbsp"), typical: true },
+    ]);
+    expect(refineDescribed("salad with a drizzle of olive oil", [f("salad"), f("olive oil")])[0]).toMatchObject({ name: "olive oil", amount: 1, unit: "tsp" });
+    expect(refineDescribed("toast and a pat of butter", [f("toast"), f("butter")])[1]).toMatchObject({ amount: 1, unit: "tsp", typical: true });
+    expect(refineDescribed("2 handfuls of cashews", [f("cashews")])[0]).toMatchObject({ amount: 2, unit: "oz" });
+  });
+  it("or when the AI gives the word as the unit; a stated amount is kept", () => {
+    expect(refineDescribed("x", [f("walnuts", 1, "handful")])[0]).toMatchObject({ amount: 1, unit: "oz", typical: true });
+    expect(refineDescribed("2 oz almonds", [f("almonds", 2, "oz")])[0]).toEqual(f("almonds", 2, "oz"));
+  });
+  it("2 tbsp of milk shows as 2 tbsp even though USDA lists milk by the cup", () => {
+    const milk = usda(2705384, "Milk", 51, 3.3, 4.8, 2);
+    const MILK: FoodPortion[] = [{ label: "1 fl oz", grams: 30.5 }, { label: "1 cup", grams: 244 }, { label: "1 individual school container", grams: 244 }];
+    const l = line(milk, MILK, { amount: 2, unit: "tbsp", typical: true });
+    expect(amountOf(l)).toBe("2 tbsp");
+    expect(sizedLine(l)!.food.servingGrams).toBeCloseTo((244 / 16) * 2, 0);
+    expect(l.typical).toBe(true);
+  });
+  it("'2 slices' of pizza is USDA's piece", () => {
+    const pizza = commonFormItems("pepperoni pizza")[0]!;
+    const l = line(pizza, [{ label: "1 piece, small pizza", grams: 60 }, { label: "1 piece, medium pizza", grams: 88 }], { amount: 2, unit: "slice" });
+    expect(amountOf(l)).toBe("2 piece, medium pizza");
+    expect(l.typical).toBe(false);
+  });
+});
+
+describe("L10: obvious defaults and cooked foods without added fat", () => {
+  const item = (name: string): DescribedFood => ({ name, brand: null, amount: 1, unit: null, confidence: 0.9 });
+  const pick = (name: string, extra: FoodItem[] = []) => describedMatch(item(name), { local: [], remote: [...commonFormItems(describedQuery(item(name))), ...extra] })?.name;
+  it("coffee is brewed coffee; pepperoni pizza a regular crust pizza; beans canned black beans, without asking", () => {
+    expect(pick("coffee", [usda(9, "Coffee, Cuban", 5, 0, 1, 0)])).toBe("Coffee, brewed");
+    expect(pick("pepperoni pizza", [usda(2708642, "Pizza with pepperoni, stuffed crust", 296, 12, 30, 15)])).toMatch(/medium crust/);
+    expect(pick("beans")).toBe("Black beans, from canned, no added fat");
+  });
+  it("cooked meat and fish are entries cooked without added fat", () => {
+    expect(pick("grilled chicken")).toMatch(/cooked, grilled$/);
+    expect(pick("chicken")).toBe("Chicken, broilers or fryers, breast, meat only, cooked, roasted");
+    expect(pick("steak")).toMatch(/^Beef, top sirloin, steak.*cooked, broiled$/);
+    expect(pick("shrimp")).toBe("Crustaceans, shrimp, cooked");
+    expect(pick("spaghetti")).toBe("Pasta, cooked");
+  });
+  it("other cooked foods: 'no added fat', then a cooked SR Legacy entry, over a survey entry with fat", () => {
+    const fndds = usda(2706242, "Fish, cod, grilled", 108, 23, 0, 2.8);
+    const sr = usda(171956, "Fish, cod, Atlantic, cooked, dry heat", 105, 23, 0, 0.9, "SR Legacy");
+    expect(describedMatch(item("grilled haddock"), { local: [], remote: [usda(1, "Fish, haddock, grilled", 120, 24, 0, 3), usda(2, "Fish, haddock, cooked, dry heat", 90, 20, 0, 0.6, "SR Legacy")] })?.name).toBe(
+      "Fish, haddock, cooked, dry heat",
+    );
+    expect(describedMatch(item("grilled cod"), { local: [], remote: [fndds, sr] })?.name).toBe(sr.name);
+    const veg = [usda(2709647, "Broccoli, NS as to form, cooked", 63, 3, 7, 3), usda(2709645, "Broccoli, fresh, cooked, no added fat", 41, 3, 7, 0.4)];
+    expect(describedMatch(item("steamed broccoli"), { local: [], remote: veg })?.name).toBe("Broccoli, fresh, cooked, no added fat");
+    const turkey = usda(171496, "Turkey, whole, breast, meat only, cooked, roasted", 147, 30, 0, 2.1, "SR Legacy");
+    expect(describedMatch(item("roasted turkey breast"), { local: [], remote: [turkey] })?.name).toBe(turkey.name);
+  });
+  it("'steamed broccoli' also searches 'cooked broccoli'; a food with a common form searches once", () => {
+    expect(describedQueries(item("steamed broccoli"))).toEqual(["steamed broccoli", "cooked broccoli"]);
+    expect(describedQueries(item("grilled chicken"))).toEqual(["grilled chicken"]);
+    expect(describedQueries(item("almonds"))).toEqual(["almonds"]);
+    const a = usda(1, "A", 1, 0, 0, 0);
+    expect(mergeResults([{ local: [], remote: [a] }, { local: [], remote: [a, sr2()] }]).remote).toHaveLength(2);
+    function sr2() {
+      return usda(2, "B", 1, 0, 0, 0);
+    }
+  });
+  it("'Chicken skin' isn't chicken and 'Steak sauce' isn't steak", () => {
+    expect(isPlainMatch("chicken", "Chicken skin")).toBe(false);
+    expect(isPlainMatch("steak", "Steak sauce")).toBe(false);
+    expect(isPlainMatch("chicken breast", "Chicken breast, grilled without sauce, skin not eaten")).toBe(true);
+  });
+  it("every common-forms key is written the way searches look it up (singular)", () => {
+    for (const key of Object.keys(commonForms.queries)) expect(queryKey(key)).toBe(key);
   });
 });
 
