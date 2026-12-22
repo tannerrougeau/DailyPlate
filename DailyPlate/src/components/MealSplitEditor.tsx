@@ -125,7 +125,7 @@ export function MealSplitEditor() {
       </ul>
 
       {pattern === "custom" && (
-        <p className="text-sm text-slate-600">Pick a day pattern to size meals Light, Regular or Large.</p>
+        <p className="text-sm text-slate-600">Pick a pattern, then make each meal Light, Regular or Large.</p>
       )}
       {preview?.over && pattern !== "custom" && (
         <p className="text-sm text-slate-600" role="status">

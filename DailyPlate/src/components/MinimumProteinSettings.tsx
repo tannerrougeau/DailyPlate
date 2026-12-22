@@ -36,7 +36,7 @@ export function MinimumProteinSettings({
 
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-      <h3 className="text-base font-semibold text-slate-900">Custom protein target (g)</h3>
+      <h3 className="text-base font-semibold text-slate-900">My protein (g)</h3>
       <p className="text-sm leading-relaxed text-slate-600">
         Your protein preference already sets {derivedGrams} g per day. Set a number here only if you
         want a different floor. We prioritize naturally high-protein recipes and make small portion
