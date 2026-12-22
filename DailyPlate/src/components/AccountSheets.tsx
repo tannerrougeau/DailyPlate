@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { goalLabel } from "@/utils/goals";
 import { useSyncUi } from "@/sync/syncEngine";
+import { NewPasswordFields, passwordPairProblem } from "@/components/PasswordField";
 import type { DataSummary } from "@/sync/syncDoc";
 import {
   authMessage,
   cancelChoiceAndSignOut,
-  MIN_PASSWORD_LENGTH,
   resolveChoice,
   setNewPassword,
   type AuthResult,
@@ -107,8 +107,10 @@ function KeepWhichDataSheet({ local, remote }: { local: DataSummary; remote: Dat
   );
 }
 
-function ResetPasswordSheet() {
+/** "Set a new password", opened from a password reset link. */
+export function ResetPasswordSheet() {
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [result, setResult] = useState<AuthResult | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
@@ -124,14 +126,12 @@ function ResetPasswordSheet() {
         Set a new password
       </h2>
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
-        <input
-          type="password"
-          autoComplete="new-password"
-          aria-label="New password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={`New password (${MIN_PASSWORD_LENGTH}+ characters)`}
-          className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white px-4 text-base text-slate-900 outline-none focus:border-[#2563EB]"
+        <NewPasswordFields
+          firstLabel="New password"
+          password={password}
+          confirm={confirm}
+          onPassword={setPassword}
+          onConfirm={setConfirm}
         />
         {message && (
           <p className="text-sm text-red-700" role="alert">
@@ -140,7 +140,7 @@ function ResetPasswordSheet() {
         )}
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || passwordPairProblem(password, confirm) !== null}
           className="min-h-[48px] w-full rounded-2xl bg-[#2563EB] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
         >
           Save password
