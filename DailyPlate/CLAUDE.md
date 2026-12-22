@@ -2,7 +2,7 @@
 
 ## Workflow
 
-Workflow: for each item, branch from an up-to-date main, open a PR, and when npm test and npm run build pass, merge it right away with a regular merge commit (no squash). Confirm production is serving the merge commit, then switch to main and pull. Report the PR link and the final main commit. If tests or the build fail, fix them or stop and report; never merge a failing build. Exception: if a change touches accounts, sync or the format of saved data, open the PR and wait for Tanner's OK before merging.
+Workflow: for each item, branch from an up-to-date main, open a PR, and when npm test and npm run build pass, merge it right away with a regular merge commit (no squash). Confirm production is serving the merge commit, then switch to main and pull. Report the PR link and the final main commit. If tests or the build fail, fix them or stop and report; never merge a failing build. Exception: if a change touches accounts, sync, or data that syncs between devices, open the PR and wait for Tanner's OK. A new device-only setting that isn't synced and loads safely from old saves can be merged normally.
 
 ## Planning rules
 
