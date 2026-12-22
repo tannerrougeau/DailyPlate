@@ -44,8 +44,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // A new deploy waits until the app decides to reload onto it (src/utils/swUpdate.ts).
-      registerType: "prompt",
+      // src/utils/swUpdate.ts registers sw.js itself and decides when to reload onto a new version.
+      injectRegister: false,
+      registerType: "autoUpdate",
       manifest: {
         name: "DailyPlate",
         short_name: "DailyPlate",
@@ -82,9 +83,9 @@ export default defineConfig({
             },
           },
         ],
-        // A new deploy waits for the app's go-ahead (SKIP_WAITING), then takes over open pages;
-        // old precaches are removed.
-        skipWaiting: false,
+        // A new deploy takes over open pages as soon as it's downloaded (an update always
+        // finishes, whatever the page does); old precaches are removed.
+        skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
       },

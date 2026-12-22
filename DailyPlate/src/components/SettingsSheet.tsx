@@ -33,7 +33,7 @@ import { PersonalizationSettings } from "@/components/PersonalizationSettings";
 import { ScanSettings } from "@/components/ScanSettings";
 import { withMealSourcePlan } from "@/utils/fitYourLife";
 import { DevPanel } from "@/components/DevPanel";
-import { BUILD_INFO } from "@/utils/buildInfo";
+import { versionLabel } from "@/utils/buildInfo";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { DayBalanceSettings } from "@/components/DayBalanceNotes";
 import { CuisinePreferenceSection } from "@/components/CuisinePreferenceSection";
@@ -423,7 +423,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           }}
           className="mt-6 block w-full text-center text-xs text-slate-400"
         >
-          Version {BUILD_INFO.version} ({BUILD_INFO.commit})
+          {versionLabel()}
         </button>
       </div>
     </div>

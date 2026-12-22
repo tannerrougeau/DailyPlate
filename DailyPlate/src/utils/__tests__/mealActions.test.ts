@@ -60,7 +60,8 @@ describe("I ate something else (store)", () => {
     store = await loadStore();
   });
   // No snack: a packaged snack counts at whole units, which would blur the exact totals below.
-  beforeEach(() => store.reset({ snacksPerDay: 0 }));
+  // D11 off: these use the real clock, and later in the day lunch and dinner would count as eaten.
+  beforeEach(() => store.reset({ snacksPerDay: 0, assumeMeals: false }));
 
   const day = () => {
     const s = store.useAppStore.getState();
