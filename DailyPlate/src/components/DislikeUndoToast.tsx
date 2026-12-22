@@ -21,7 +21,8 @@ export function DislikeUndoToast() {
     >
       <div className="mx-auto flex max-w-lg items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
         <p className="min-w-0 flex-1 font-medium">
-          {undo.recipeName} is off your plan on {undo.days} {undo.days === 1 ? "day" : "days"}.
+          {undo.recipeName} {(undo.recipeCount ?? 1) > 1 ? "are" : "is"} off your plan on {undo.days}{" "}
+          {undo.days === 1 ? "day" : "days"}.
         </p>
         <button
           type="button"

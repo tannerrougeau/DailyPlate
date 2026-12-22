@@ -70,6 +70,8 @@ export default function App() {
       const s = useAppStore.getState();
       s.ensureTodaySynced();
       s.planTodayIfEmpty();
+      // Q3, once: recipes disliked before dislikes removed planned meals come off now.
+      s.sweepDislikedFromPlan();
     };
     run();
     document.addEventListener("visibilitychange", run);
