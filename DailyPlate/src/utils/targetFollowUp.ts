@@ -146,6 +146,8 @@ export function splitFollowUp(input: {
   profile: UserProfile;
   slots: MealSlotId[];
   now: Date;
+  /** The day's calorie target, so the offer can name kcal instead of percentages. */
+  dailyKcal: number;
 }): Question | null {
   const complete = completeDays(input.days, input.todayKey);
   if (complete.length < MIN_COMPLETE_DAYS) return null;
@@ -176,7 +178,8 @@ export function splitFollowUp(input: {
   if (moved.every((m) => balanced[m] === now[m])) return null;
 
   const describe = `Your ${bigger.map((m) => PLURAL[m]).join(" and ")} have been bigger and ${smaller.map((m) => PLURAL[m]).join(" and ")} smaller than planned most days this week.`;
-  const plan = moved.map((m) => `${m} at ${balanced[m]}%`).join(" and ");
+  const kcalOf = (s: MealSlotId) => (Math.round(((balanced[s] ?? 0) / 100) * input.dailyKcal / 10) * 10).toLocaleString();
+  const plan = moved.map((m) => `${m} at about ${kcalOf(m)} kcal`).join(" and ");
   const key = input.slots.map((s) => `${s}${balanced[s]}`).join("-");
   return {
     id: `d2:split:${key}`,
@@ -186,7 +189,7 @@ export function splitFollowUp(input: {
     change: {
       kind: "profile",
       set: { customShares: balanced },
-      what: `Meal split: ${input.slots.map((s) => `${SLOT_LABELS[s]} ${balanced[s]}%`).join(", ")}`,
+      what: `Meal split: ${input.slots.map((s) => `${SLOT_LABELS[s]} about ${kcalOf(s)} kcal`).join(", ")}`,
     },
     addedAt: input.now.toISOString(),
   };

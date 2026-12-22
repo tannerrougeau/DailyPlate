@@ -62,6 +62,8 @@ export type CookingLimit = "microwave_only" | "no_oven" | "short_time" | "little
 /** Per-meal size: Light is about 0.6x the default share, Large about 1.4x. */
 export type MealSize = "light" | "normal" | "large";
 export type MealSizes = Partial<Record<MealSourceSlot, MealSize>>;
+/** D2: how the day is shared between the main meals before Light/Large. Missing = standard. */
+export type DayPattern = "standard" | "even" | "bigger_breakfast" | "bigger_lunch" | "bigger_dinner";
 
 /**
  * D9: the answer to "one meal is above 60% of the day", remembered for the meal setup it was given
@@ -105,6 +107,8 @@ export interface UserProfile {
   mealTiming: MealTimingPreference | null;
   /** Light / Normal / Large per meal. Older saves use mealTiming (see effectiveMealSizes). */
   mealSizes?: MealSizes;
+  /** D2: day pattern chosen in Settings → Meal split. Missing = standard. */
+  dayPattern?: DayPattern | null;
   /** D4: calories freed by a skipped or Light meal stay unplanned (the day ends lower). */
   declineFreedShare?: boolean;
   /** D9: Keep or Spread out for a meal above 60% of the day. */
