@@ -1,13 +1,9 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { MealSlotId, MealTrackingEntry } from "@/types";
-import type { FoodItem } from "@/utils/foodTypes";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
-import { useAppStore } from "@/store/useAppStore";
-import { FoodPickConfirm } from "@/components/FoodPickConfirm";
-import { FoodSearchPanel } from "@/components/FoodSearchPanel";
+import { MealBuilder } from "@/components/MealBuilder";
 import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
-import { addedMealEntry, eatenFromPot, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { estimateEntry } from "@/utils/quickEstimate";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 
@@ -35,35 +31,13 @@ export function AddMealSheet({
   onClose: () => void;
 }) {
   useOverlayBack(true, onClose);
-  const addUserRecipe = useAppStore((s) => s.addUserRecipe);
-  const userRecipes = useAppStore((s) => s.userRecipes);
   const [slot, setSlot] = useState<MealSlotId | "extra" | null>(openSlots.length === 0 ? "extra" : null);
   const [tab, setTab] = useState<"ingredients" | "estimate">("ingredients");
-  const [lines, setLines] = useState<AddedLine[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [picked, setPicked] = useState<FoodItem | null>(null);
-  const [name, setName] = useState("");
-  const [made, setMade] = useState(1);
-  const [ate, setAte] = useState(1);
-  // L9 offers to save it; off until the user ticks it.
-  const [saveRecipe, setSaveRecipe] = useState(false);
-  const eaten = eatenFromPot(lines, made, ate);
 
   function finish(entry: MealTrackingEntry) {
     if (slot === "extra") onLogExtra(entry);
     else if (slot) onLogSlot(slot, entry);
     onClose();
-  }
-
-  function logIngredients() {
-    if (!slot || lines.length === 0) return;
-    const recipeSlot: MealSlotId = slot === "extra" ? "dinner" : slot;
-    if (saveRecipe) {
-      addUserRecipe(
-        recipeFromAddedMeal({ name, slot: recipeSlot, lines, made, nextNumber: 10000 + userRecipes.length + 1 }),
-      );
-    }
-    finish(addedMealEntry({ dateKey, slot: slot === "extra" ? undefined : slot, name, lines, made, ate }));
   }
 
   return (
@@ -84,7 +58,7 @@ export function AddMealSheet({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4">
           <section className="space-y-2">
             <p className="text-sm font-semibold text-slate-800">Which meal was it?</p>
             <div className="flex flex-wrap gap-2">
@@ -119,127 +93,17 @@ export function AddMealSheet({
                 ))}
               </div>
 
-              {tab === "estimate" ? (
+              {tab === "estimate" && (
                 <QuickEstimatePanel home onLog={(e) => finish(estimateEntry(dateKey, slot === "extra" ? undefined : slot, e))} />
-              ) : picked ? (
-                <FoodPickConfirm
-                  food={picked}
-                  target={null}
-                  forLabel="in this meal"
-                  onBack={() => setPicked(null)}
-                  onLog={(servings, sized) => {
-                    setLines((l) => [...l, { food: sized, servings }]);
-                    setPicked(null);
-                    setSearching(false);
-                  }}
-                />
-              ) : searching ? (
-                <div className="space-y-2">
-                  <button type="button" onClick={() => setSearching(false)} className="text-sm font-semibold text-[#2563EB]">
-                    ← Back to the meal
-                  </button>
-                  <FoodSearchPanel onPick={setPicked} />
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Name
-                    <input
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Chicken stir fry"
-                      className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base"
-                    />
-                  </label>
-                  <ul className="space-y-1.5">
-                    {lines.map((l, i) => (
-                      <li key={`${l.food.id}-${i}`} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
-                        <span>
-                          {l.food.name}
-                          <span className="text-slate-500"> · {l.servings === 1 ? l.food.servingLabel : `${l.servings} × ${l.food.servingLabel}`}</span>
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${l.food.name}`}
-                          onClick={() => setLines((all) => all.filter((_, j) => j !== i))}
-                          className="rounded-full p-1 text-slate-500"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <button type="button" onClick={() => setSearching(true)} className="min-h-[44px] w-full rounded-xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-700">
-                    + Add an ingredient
-                  </button>
-                  {lines.length > 0 && (
-                    <>
-                      <div className="flex gap-4">
-                        <Stepper label="This made" value={made} onChange={setMade} min={1} suffix={made === 1 ? "serving" : "servings"} />
-                        <Stepper label="I ate" value={ate} onChange={setAte} min={0.5} step={0.5} max={made} suffix="" />
-                      </div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        About {Math.round(eaten.calories / 10) * 10} kcal · {Math.round(eaten.protein)} g protein
-                      </p>
-                      <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" checked={saveRecipe} onChange={(e) => setSaveRecipe(e.target.checked)} />
-                        Save as a recipe (nutrition from these ingredients)
-                      </label>
-                      <button
-                        type="button"
-                        onClick={logIngredients}
-                        className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white"
-                      >
-                        Log meal
-                      </button>
-                    </>
-                  )}
-                </div>
               )}
+              {/* Hidden, not removed, on the estimate tab: the foods already added stay in the list. */}
+              <div className={tab === "ingredients" ? "" : "hidden"}>
+                <MealBuilder dateKey={dateKey} slot={slot === "extra" ? undefined : slot} onLog={finish} />
+              </div>
             </>
           )}
         </div>
       </section>
-    </div>
-  );
-}
-
-function Stepper({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step = 1,
-  suffix,
-}: {
-  label: string;
-  value: number;
-  onChange: (n: number) => void;
-  min: number;
-  max?: number;
-  step?: number;
-  suffix: string;
-}) {
-  const text = value % 1 === 0.5 ? `${Math.floor(value) || ""}½` : String(value);
-  return (
-    <div className="text-sm text-slate-700">
-      <p className="font-medium">{label}</p>
-      <div className="mt-1 flex items-center gap-2">
-        <button type="button" aria-label={`Less: ${label}`} onClick={() => onChange(Math.max(min, value - step))} className="h-9 w-9 rounded-full border-2 border-slate-200 font-semibold">
-          −
-        </button>
-        <span className="min-w-[3ch] text-center font-semibold tabular-nums">{text}</span>
-        <button
-          type="button"
-          aria-label={`More: ${label}`}
-          onClick={() => onChange(max != null ? Math.min(max, value + step) : value + step)}
-          className="h-9 w-9 rounded-full border-2 border-slate-200 font-semibold"
-        >
-          +
-        </button>
-        {suffix && <span>{suffix}</span>}
-      </div>
     </div>
   );
 }

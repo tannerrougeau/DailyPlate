@@ -23,7 +23,7 @@ export function offUserAgent(
 export const OFF_CREDIT = "Open Food Facts";
 /** Ask Open Food Facts only when USDA has fewer results than this. */
 export const USDA_ENOUGH = 5;
-/** Pause before retrying Open Food Facts after a 503/429. */
+/** Pause before retrying USDA or Open Food Facts after a 503 (or a 429 from Open Food Facts). */
 export let OFF_RETRY_MS = 600;
 /** Tests only: skip the retry pause. */
 export function setOffRetryMs(ms: number) {
@@ -82,7 +82,8 @@ export function tidyUsdaName(food: Pick<UsdaFood, "description" | "dataType" | "
   name: string;
   brand?: string;
 } {
-  const desc = food.description.trim();
+  // "NFS" (not further specified) is a USDA note, not a brand: "Butter, NFS" → "Butter".
+  const desc = food.description.trim().replace(/,\s*NFS$/, "");
   const brandRaw = food.brandName || food.brandOwner || "";
   if (food.dataType === "Branded") {
     const brandKey = brandRaw.trim().toLowerCase();
@@ -300,11 +301,18 @@ export const USDA_BRANDED_PAGE = 10;
  */
 async function usdaSearchRequest(query: string, apiKey: string, dataType: string[], pageSize: number, fetchImpl: Fetch): Promise<UsdaFood[]> {
   const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, dataType, pageSize }),
-  });
+  const request = () =>
+    fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, dataType, pageSize }),
+    });
+  let res = await request();
+  if (res.status === 503) {
+    // Briefly overloaded, e.g. when "Describe it" searches several foods at once: one retry.
+    await new Promise((r) => setTimeout(r, OFF_RETRY_MS));
+    res = await request();
+  }
   if (!res.ok) throw new Error(`USDA search failed (HTTP ${res.status})`);
   const body = (await res.json()) as { foods?: UsdaFood[] };
   return body.foods ?? [];
