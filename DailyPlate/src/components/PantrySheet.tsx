@@ -42,7 +42,11 @@ export function PantrySheet({
   });
 
   return (
-    <div className={inline ? "" : "fixed inset-0 z-[86] flex items-end justify-center sm:items-center"}>
+    <div
+      className={inline ? "" : "fixed inset-0 z-[86] flex items-end justify-center sm:items-center"}
+      role={inline ? undefined : "dialog"}
+      aria-modal={inline ? undefined : true}
+    >
       {!inline && (
         <button
           type="button"
