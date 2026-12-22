@@ -62,6 +62,7 @@ Fixed items come off the top, the rest is shared by meal, and any freed share mo
 - **D9. Meal ceiling:** when one meal goes above 60% of the daily target, the app shows a note with Keep or Spread out (Spread out moves some into a snack, adding one if the snack is at its cap). Keep is remembered for that meal setup (which meals, their sizes, number of snacks) and shows in Settings with Reset. The note returns only if the setup changes or the meal rises more than 10 percentage points above the share that was kept. Missing a day's target is acceptable. *Live*
 - **D10. One-day skip:** logging a meal as Skipped offers to move its calories to that day's remaining open meals; nothing moves without a Yes. *Live*
 - **D11. Time of day:** using the phone's local time, meals not marked by a set time are assumed eaten as planned (default: breakfast after 11 am, lunch after 3 pm), so opening the app at dinner shows the right amount left. Assumed meals are labeled; unmarking one that day re-adjusts the rest, and the feature can be turned off in Settings. Assumed meals don't count as logged for follow-ups (T6, Q6). *Live*
+- **D12. Today is always planned:** if the app opens on a day with no plan, today is generated automatically, using the user's likes, dislikes and variety (Q3, Q4) and leaving locked or kept meals alone. The calendar is only needed for planning ahead and the grocery list. *Proposed*
 
 ## Sizing a meal
 
@@ -102,7 +103,7 @@ Plans get more personal only as fast as the user's own answers and actions take 
 
 - **Q1. Basic or Personalized** is chosen at the end of onboarding and can be switched in Settings. Foods to avoid is asked of everyone. The questionnaire starts simple and adds questions based on earlier answers; check-ins work the same way. The amount of detail shown in Settings follows the questionnaire answers, and Goal and Current weight always sit at the top of Settings. *Live (branching and Settings detail: Proposed, to be designed together and tested)*
 - **Q2. Question pacing:** one at a time, at most every 3 days (up to two at the end of a check-in). After 3 skips in a row, every 7 days. Yes / Not now / No, where No waits 30 days. Questions can be paused anytime and never appear in Basic. *Live*
-- **Q3. Likes and dislikes** act on that recipe only. A conclusion about an ingredient or cuisine needs a pattern (3 recipes sharing it) and a Yes to a question. Applied conclusions are listed at the next check-in, where the user can undo or adjust them. *Live*
+- **Q3. Likes and dislikes** act on that recipe only. A conclusion about an ingredient or cuisine needs a pattern (3 recipes sharing it) and a Yes to a question. Applied conclusions are listed at the next check-in, where the user can undo or adjust them. A dislike also takes that recipe off today (if not yet eaten) and every future planned day, replacing each with another recipe that fits the same meal, with an undo; past and eaten meals keep it. *Live (removing from planned days: Proposed)*
 - **Q4. Variety:** a swapped-away recipe is weighted down for 30 days. A recipe appears on at most 2 days in any 7 (favorites 3); one batch counts as one cook event; the limit loosens only when no other recipe fits. *Live*
 - **Q5. "How I eat" filters:** equipment limits are hard filters; budget ranks recipes by estimated cost per serving; bought meals add nothing to the grocery list. Budget is optional for the user, and its details will get their own rule set later. *Live*
 - **Q6. Next best step:** only after 7 logged days, at most one a week, picking the biggest benefit for the least effort. For an often-skipped meal, offer an easier version before dropping it. *Live*
@@ -158,6 +159,8 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Proposed |
 | S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Proposed |
 | S-011 | Dec 19 | Searching "eggs" to log breakfast | Candy eggs (Milky Way, Snickers) were listed first | Generic eggs first, with scrambled, fried and hard-boiled at the top; a brand search still shows the brand first | L3 | Proposed |
+| S-012 | Dec 22 | Disliked Cottage Cheese Pudding on a planned breakfast | It stayed on breakfast on later days | Taken off today (if not eaten) and every future day, each replaced with another breakfast that fits, with an undo | Q3 | Proposed |
+| S-013 | Dec 22 | User never generates meals from the calendar | Days without a plan stay empty | Opening the app on a day with no plan generates today automatically | D12 | Proposed |
 
 ## Open questions
 

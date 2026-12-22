@@ -111,6 +111,9 @@ export function TodayScreen() {
   const dailyPlans = useAppStore((s) => s.dailyPlans);
   const mealTracking = useAppStore((s) => s.mealTracking);
   const todayDateKey = useAppStore((s) => s.todayDateKey);
+  // D12: one-time note when the app planned today by itself.
+  const showAutoPlanNote = useAppStore((s) => s.autoPlannedDateKey === s.todayDateKey && !s.autoPlanNoteSeen);
+  const dismissAutoPlanNote = useAppStore((s) => s.dismissAutoPlanNote);
   const userProfile = useAppStore((s) => s.userProfile);
   const todayHouseholdOverride = useAppStore((s) => s.todayHouseholdOverride);
   const setTodayHouseholdOverride = useAppStore((s) => s.setTodayHouseholdOverride);
@@ -496,6 +499,19 @@ export function TodayScreen() {
           )}
         </div>
 
+        {showAutoPlanNote && sortedMeals.length > 0 && (
+          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2" role="status">
+            <p className="min-w-0 flex-1 text-sm font-medium text-emerald-900">Today's meals are ready.</p>
+            <button
+              type="button"
+              onClick={dismissAutoPlanNote}
+              aria-label="Dismiss"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-emerald-800"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
         {freedNote && prefs && sortedMeals.length > 0 && (
           <FreedShareNote
             text={freedNote}

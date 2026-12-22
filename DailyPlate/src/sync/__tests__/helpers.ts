@@ -46,6 +46,7 @@ export function defaults() {
     pantryAmounts: {},
     unassumedMeals: {},
     leftoverOfferDeclined: [],
+    autoPlannedDateKey: null,
     questionLog: {},
     lastQuestionAskedAt: null,
     questionSkipStreak: 0,

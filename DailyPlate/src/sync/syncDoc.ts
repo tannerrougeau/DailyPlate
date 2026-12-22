@@ -42,6 +42,7 @@ const SECTIONS = {
     "todayHouseholdOverride",
     "unassumedMeals",
     "leftoverOfferDeclined",
+    "autoPlannedDateKey",
   ],
   taste: ["favoriteIds", "dislikedIds", "swapLog"],
   grocery: ["grocerySelectedDateKeys", "groceryCheckedKeys", "groceryOwnedKeys", "pantryCheckedKeys", "pantryAmounts"],

@@ -3,6 +3,7 @@ import { AddToHomeScreenBanner } from "@/components/AddToHomeScreenBanner";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { PendingBarcodeNotice } from "@/components/PendingBarcodeNotice";
 import { BottomNav } from "@/components/BottomNav";
+import { DislikeUndoToast } from "@/components/DislikeUndoToast";
 import { SideNav } from "@/components/SideNav";
 import { GroceryScreen } from "@/screens/GroceryScreen";
 import { PlanScreen } from "@/screens/PlanScreen";
@@ -39,12 +40,33 @@ export default function App() {
     return () => clearTimeout(id);
   }, [gate, userId]);
 
+  const [hydrated, setHydrated] = useState(() => useAppStore.persist.hasHydrated());
   useEffect(() => {
     const persistApi = useAppStore.persist;
-    const sync = () => useAppStore.getState().ensureTodaySynced();
+    const sync = () => {
+      useAppStore.getState().ensureTodaySynced();
+      setHydrated(true);
+    };
     if (persistApi.hasHydrated()) sync();
     return persistApi.onFinishHydration(sync);
   }, []);
+
+  // D12: plan today when it has no plan, on open and when coming back to the app (a new day).
+  // A signed-in device waits for its first sync, so it doesn't plan a day another device planned.
+  const syncSettled = userId == null || (checkedAccount && syncStatus !== "syncing");
+  const canAutoPlan = hydrated && onboardingComplete === true && gate !== "checking" && syncSettled;
+  useEffect(() => {
+    if (!canAutoPlan) return;
+    const run = () => {
+      if (document.visibilityState === "hidden") return;
+      const s = useAppStore.getState();
+      s.ensureTodaySynced();
+      s.planTodayIfEmpty();
+    };
+    run();
+    document.addEventListener("visibilitychange", run);
+    return () => document.removeEventListener("visibilitychange", run);
+  }, [canAutoPlan]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -112,6 +134,7 @@ export default function App() {
         {nav === "guide" && <GuideScreen />}
       </main>
       <BottomNav />
+      <DislikeUndoToast />
       <AccountSheets />
     </div>
   );

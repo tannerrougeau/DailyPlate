@@ -109,7 +109,7 @@ describe("Item 45: Size today (store)", () => {
 });
 
 describe("Item 46: Recipes page likes, dislikes and Favorites lists", () => {
-  it("disliking a planned recipe offers to replace it on upcoming days; Replace swaps it out", async () => {
+  it("disliking a planned recipe replaces it on upcoming days right away (Q3, item 58)", async () => {
     const { upcomingRecipeMeals } = await import("@/store/useAppStore");
     const s = useAppStore.getState();
     s.generateDay(tomorrow);
@@ -122,13 +122,12 @@ describe("Item 46: Recipes page likes, dislikes and Favorites lists", () => {
         [today]: mealsOn(today).map((m) => (m.slot === "dinner" ? { ...m, recipe: dinner.recipe } : m)),
       },
     }));
-    useAppStore.getState().toggleDislike(target);
-    const upcoming = upcomingRecipeMeals(useAppStore.getState(), target);
-    const days = new Set(upcoming.map((m) => m.dateKey)).size;
+    const days = new Set(upcomingRecipeMeals(useAppStore.getState(), target).map((m) => m.dateKey)).size;
     // Today and tomorrow at least (a batch may repeat it on more days).
     expect(days).toBeGreaterThanOrEqual(2);
-    const changed = useAppStore.getState().replaceRecipeUpcoming(target);
-    expect(changed).toBe(days);
+    useAppStore.getState().toggleDislike(target);
+    expect(useAppStore.getState().dislikeUndo?.days).toBe(days);
+    expect(useAppStore.getState().replaceRecipeUpcoming(target)).toBe(0);
     expect(upcomingRecipeMeals(useAppStore.getState(), target)).toEqual([]);
     expect(slotOn(today, "dinner").recipe.id).not.toBe(target);
     expect(slotOn(tomorrow, "dinner").recipe.id).not.toBe(target);

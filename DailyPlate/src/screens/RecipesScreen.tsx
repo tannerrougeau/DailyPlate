@@ -9,7 +9,7 @@ import { RecipeImage } from "@/components/RecipeImage";
 import { RecipePreferencesSheet } from "@/components/RecipePreferencesSheet";
 import { UsageNote } from "@/components/UsageNote";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
-import { upcomingRecipeMeals, useAppStore } from "@/store/useAppStore";
+import { useAppStore } from "@/store/useAppStore";
 import { allRecipes } from "@/recipes/recipePool";
 import type { CarbVariationId, FatVariationId, Recipe } from "@/types";
 import { isMealPrepFriendly } from "@/utils/mealPrep";
@@ -42,21 +42,7 @@ export function RecipesScreen() {
   const userRecipes = useAppStore((s) => s.userRecipes);
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const toggleDislike = useAppStore((s) => s.toggleDislike);
-  const replaceRecipeUpcoming = useAppStore((s) => s.replaceRecipeUpcoming);
   const library = useMemo(() => allRecipes(userRecipes), [userRecipes]);
-  const [replacePrompt, setReplacePrompt] = useState<{ recipeId: string; days: number } | null>(null);
-
-  /** Dislike from a card; when it's still planned on upcoming days, offer to replace it there. */
-  function handleDislike(recipeId: string) {
-    const adding = !dislikedIds.includes(recipeId);
-    toggleDislike(recipeId);
-    if (!adding) {
-      setReplacePrompt(null);
-      return;
-    }
-    const days = new Set(upcomingRecipeMeals(useAppStore.getState(), recipeId).map((m) => m.dateKey)).size;
-    setReplacePrompt(days > 0 ? { recipeId, days } : null);
-  }
 
   useOverlayBack(selected != null, () => setSelected(null));
 
@@ -316,7 +302,7 @@ export function RecipesScreen() {
                   type="button"
                   aria-pressed={disliked}
                   aria-label={disliked ? `Remove dislike for ${recipe.name}` : `Dislike ${recipe.name}`}
-                  onClick={() => handleDislike(recipe.id)}
+                  onClick={() => toggleDislike(recipe.id)}
                   className={`flex h-8 w-8 items-center justify-center rounded-full shadow-sm ${
                     disliked ? "bg-slate-800 text-white" : "bg-white/90 text-slate-600"
                   }`}
@@ -328,38 +314,6 @@ export function RecipesScreen() {
           );
         })}
       </ul>
-
-      {replacePrompt && (
-        <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-50 px-4 lg:bottom-6 lg:pl-60" role="status">
-          <div className="mx-auto flex max-w-lg flex-wrap items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
-            <p className="min-w-0 flex-1 font-medium">
-              Replace it in your upcoming plan? ({replacePrompt.days} {replacePrompt.days === 1 ? "day" : "days"})
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                const changed = replaceRecipeUpcoming(replacePrompt.recipeId);
-                setReplacePrompt(null);
-                setSaveNotice(
-                  changed > 0
-                    ? `Replaced on ${changed} ${changed === 1 ? "day" : "days"}. Your grocery list is updated.`
-                    : "Nothing could be replaced (those meals are eaten, kept or locked).",
-                );
-              }}
-              className="min-h-[36px] rounded-xl bg-white px-3 font-semibold text-slate-900"
-            >
-              Replace
-            </button>
-            <button
-              type="button"
-              onClick={() => setReplacePrompt(null)}
-              className="min-h-[36px] rounded-xl px-2 font-semibold text-slate-300"
-            >
-              Not now
-            </button>
-          </div>
-        </div>
-      )}
 
       {prefsOpen && <RecipePreferencesSheet onClose={() => setPrefsOpen(false)} />}
       {addOpen && (
