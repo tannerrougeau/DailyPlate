@@ -316,7 +316,11 @@ function DayDetailSheet({
   }
 
   return (
-    <div className={inline ? "" : "fixed inset-0 z-[80] flex items-end justify-center sm:items-center"}>
+    <div
+      className={inline ? "" : "fixed inset-0 z-[80] flex items-end justify-center sm:items-center"}
+      role={inline ? undefined : "dialog"}
+      aria-modal={inline ? undefined : true}
+    >
       {!inline && (
         <button
           type="button"
