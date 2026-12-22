@@ -4,6 +4,7 @@ import type { MainGoal } from "@/types/profile";
 import { GOAL_OPTIONS, goalLabel } from "@/utils/goals";
 import { goalWeightChange, type GoalWeightChange } from "@/utils/goalWeight";
 import { kgToDisplayWeight, weightKgFromInput, type WeightUnit } from "@/utils/bodyMeasurements";
+import { SAVE_SCOPE_NOTE, targetChangeLine } from "@/utils/settingsWords";
 
 const chip = (on: boolean) =>
   `min-h-[40px] rounded-xl border-2 px-3 text-sm font-semibold ${
@@ -112,55 +113,52 @@ function WeightPanel({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Current vs new calories and protein; nothing is saved until Yes (P5). */
+/** The new target in one line (was …); nothing is saved until Save (P5). */
 function Compare({ change, what, onDone }: { change: GoalWeightChange; what: string; onDone: () => void }) {
   const profile = useAppStore((s) => s.userProfile)!;
   const targets = useAppStore((s) => s.targets);
   const setProfileFields = useAppStore((s) => s.setProfileFields);
   const p = goalWeightChange(profile, targets, change);
-  const same = p.current.calories === p.next.calories && p.current.protein === p.next.protein;
+  return (
+    <SaveCancel
+      line={targetChangeLine(p.current, p.next)}
+      notes={[p.kept.length > 0 ? `Kept as you set: ${p.kept.join("; ")}.` : null, p.floorNote]}
+      onSave={() => {
+        setProfileFields(p.fields, what);
+        onDone();
+      }}
+      onCancel={onDone}
+    />
+  );
+}
+
+/** One plain line about the new target, short notes, then Save and Cancel. Nothing saves before Save. */
+export function SaveCancel({
+  line,
+  notes = [],
+  onSave,
+  onCancel,
+}: {
+  line: string;
+  notes?: (string | null | undefined)[];
+  onSave: () => void;
+  onCancel: () => void;
+}) {
   return (
     <div className="space-y-2">
-      <table className="w-full text-sm tabular-nums">
-        <thead>
-          <tr className="text-left text-xs text-slate-500">
-            <th className="font-medium" />
-            <th className="font-medium">Now</th>
-            <th className="font-medium">New</th>
-          </tr>
-        </thead>
-        <tbody className="text-slate-800">
-          <tr>
-            <td className="py-0.5 text-slate-600">Calories</td>
-            <td>{p.current.calories.toLocaleString()} kcal</td>
-            <td className="font-semibold">{p.next.calories.toLocaleString()} kcal</td>
-          </tr>
-          <tr>
-            <td className="py-0.5 text-slate-600">Protein</td>
-            <td>{p.current.protein} g</td>
-            <td className="font-semibold">{p.next.protein} g</td>
-          </tr>
-        </tbody>
-      </table>
-      {same && <p className="text-xs text-slate-600">Your targets stay the same.</p>}
-      {p.kept.length > 0 && (
-        <p className="text-xs text-slate-600">Kept because you set them: {p.kept.join("; ")}.</p>
-      )}
-      {p.floorNote && <p className="text-xs text-slate-600">{p.floorNote}</p>}
-      <p className="text-xs text-slate-500">Today and upcoming days re-size; past days and logs stay as they are.</p>
+      <p className="text-sm font-semibold tabular-nums text-slate-900">{line}</p>
+      {notes.filter(Boolean).map((n) => (
+        <p key={n} className="text-xs text-slate-600">
+          {n}
+        </p>
+      ))}
+      <p className="text-xs text-slate-500">{SAVE_SCOPE_NOTE}</p>
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setProfileFields(p.fields, what);
-            onDone();
-          }}
-          className="min-h-[44px] flex-1 rounded-2xl bg-[#2563EB] text-sm font-semibold text-white"
-        >
-          Yes, use these
+        <button type="button" onClick={onSave} className="min-h-[44px] flex-1 rounded-2xl bg-[#2563EB] text-sm font-semibold text-white">
+          Save
         </button>
-        <button type="button" onClick={onDone} className="min-h-[44px] flex-1 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-slate-700">
-          Not now
+        <button type="button" onClick={onCancel} className="min-h-[44px] flex-1 rounded-2xl border-2 border-slate-200 text-sm font-semibold text-slate-700">
+          Cancel
         </button>
       </div>
     </div>

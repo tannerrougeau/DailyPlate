@@ -47,17 +47,17 @@ export function CookingShoppingSection({
       )}
 
       <PrefStepper
-        label="Shopping trips per week"
+        label="Shopping trips a week"
         value={value.shoppingTripsPerWeek}
         min={1}
         max={7}
         recommended={DEFAULT_SHOPPING_TRIPS}
         onChange={(n) => patch({ shoppingTripsPerWeek: n })}
-        hint="One trip keeps the grocery list tight."
+        hint="One trip keeps the list short."
       />
 
       <PrefStepper
-        label="Cooking events per week"
+        label="Times you cook a week"
         value={value.cookingEventsPerWeek}
         min={2}
         max={7}
@@ -68,7 +68,7 @@ export function CookingShoppingSection({
 
       {flags.weeklyMealPrepEnabled && (
         <section className="space-y-2">
-          <p className="text-sm font-semibold text-slate-900">Batch which meal?</p>
+          <p className="text-sm font-semibold text-slate-900">Cook extra for which meal?</p>
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -94,7 +94,7 @@ export function CookingShoppingSection({
       )}
 
       <PrefStepper
-        label="Same leftovers in a row"
+        label="Same leftovers, days in a row"
         value={value.maxLeftoverStreakDays}
         min={1}
         max={5}
@@ -105,7 +105,7 @@ export function CookingShoppingSection({
 
       <div className="space-y-2">
         <PrefStepper
-          label="Max prep time per cook"
+          label="Longest time to cook"
           value={prepValue}
           min={15}
           max={90}
@@ -128,20 +128,20 @@ export function CookingShoppingSection({
       </div>
 
       <section className="space-y-2">
-        <h4 className="text-sm font-semibold text-slate-900">Ingredient variety</h4>
+        <h4 className="text-sm font-semibold text-slate-900">How varied</h4>
         <div className="flex flex-col gap-2">
           {(
             [
               {
                 id: "minimal" as const,
                 label: "Minimal",
-                description: "Shorter grocery list, overlapping ingredients",
+                description: "Shorter list, shared ingredients",
                 recommended: true,
               },
               {
                 id: "varied" as const,
                 label: "Varied",
-                description: "More different ingredients across the week",
+                description: "More different foods each week",
                 recommended: false,
               },
             ] as const
@@ -167,7 +167,7 @@ export function CookingShoppingSection({
       </section>
 
       <section className="space-y-2">
-        <h4 className="text-sm font-semibold text-slate-900">Kitchen equipment</h4>
+        <h4 className="text-sm font-semibold text-slate-900">Kitchen tools</h4>
         <div className="flex flex-wrap gap-2">
           {KITCHEN_EQUIPMENT_OPTIONS.map((o) => (
             <button

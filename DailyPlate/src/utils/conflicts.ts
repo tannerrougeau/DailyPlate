@@ -103,6 +103,6 @@ export function belowFloorText(calories: number, sex: UserProfile["sex"] | null 
   const who = sex === "male" ? " for men" : sex === "female" ? " for women" : "";
   return (
     `${fmt(calories)} kcal is below the ${fmt(floor)} kcal a day we normally plan${who}. ` +
-    "Eating this little makes it hard to get enough protein, vitamins and minerals, and is best done with medical guidance."
+    "At this level it's hard to get enough protein, vitamins and minerals, so it's best done with a doctor's help."
   );
 }

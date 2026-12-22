@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import { TradeOffSheet } from "@/components/TradeOffSheet";
 import { belowFloorText, proteinClash, proteinClashText } from "@/utils/conflicts";
-import { belowFloor, calorieFloor, customCalories } from "@/utils/tdee";
+import { belowFloor, calorieFloor, computeDailyTargets, customCalories } from "@/utils/tdee";
+import { SaveCancel } from "@/components/GoalWeightSettings";
+import { targetChangeLine } from "@/utils/settingsWords";
 
 type Pending =
   | { step: "floor"; kcal: number }
-  | { step: "protein"; kcal: number; belowFloorOk: boolean };
+  | { step: "protein"; kcal: number; belowFloorOk: boolean }
+  | { step: "confirm"; kcal: number; belowFloorOk: boolean; recommendedProtein?: number };
 
 /**
  * Settings → "My daily calories (optional)". A typed value is hand-set (T5): kept as typed and never
@@ -42,10 +45,10 @@ export function CustomCaloriesField({
     if (useRecommendedProtein != null) onProteinReset?.();
   };
 
-  /** After the floor step: check the protein minimum, then save. */
+  /** After the floor step: check the protein minimum, then show the new target with Save / Cancel. */
   const checkProtein = (kcal: number, belowFloorOk: boolean) => {
     if (proteinClash(profile, kcal)) setPending({ step: "protein", kcal, belowFloorOk });
-    else save(kcal, belowFloorOk);
+    else setPending({ step: "confirm", kcal, belowFloorOk });
   };
 
   const submit = () => {
@@ -65,15 +68,23 @@ export function CustomCaloriesField({
   };
 
   const floor = calorieFloor(profile.sex);
+  /** The daily target a Save would give (calories as typed, protein as chosen). */
+  const confirmTarget = (p: Extract<Pending, { step: "confirm" }>) =>
+    computeDailyTargets({
+      ...profile,
+      customCaloriesKcal: p.kcal,
+      customCaloriesBelowFloorOk: p.belowFloorOk,
+      ...(p.recommendedProtein != null ? { minimumProteinGrams: p.recommendedProtein, minimumProteinCustom: false } : {}),
+    });
   const clash = pending?.step === "protein" ? proteinClash(profile, pending.kcal) : null;
 
   return (
     <section className="space-y-2 border-b border-slate-100 pb-5">
-      <h3 className="text-base font-semibold text-slate-900">My daily calories (optional)</h3>
+      <h3 className="text-base font-semibold text-slate-900">Daily calories</h3>
       <p className="text-sm text-slate-600">
         {typed != null
-          ? `You set ${typed.toLocaleString("en-US")} kcal. It stays as you set it until you change or clear it.`
-          : `Automatic from your profile: ${targets.calories.toLocaleString("en-US")} kcal. Type a number to set your own.`}
+          ? `You set ${typed.toLocaleString("en-US")} kcal. It stays until you change or clear it.`
+          : `Worked out for you: ${targets.calories.toLocaleString("en-US")} kcal. Type a number to set your own.`}
       </p>
       <div className="flex gap-2">
         <input
@@ -91,7 +102,7 @@ export function CustomCaloriesField({
       </div>
       {typed != null && (
         <button type="button" onClick={clear} className="text-sm font-semibold text-slate-500 underline-offset-2 hover:underline">
-          Clear (back to automatic)
+          Clear (use the worked-out number)
         </button>
       )}
       {error && (
@@ -102,7 +113,7 @@ export function CustomCaloriesField({
 
       {pending?.step === "floor" && (
         <TradeOffSheet
-          title="Below the usual minimum"
+          title="Lower than we usually plan"
           text={belowFloorText(pending.kcal, profile.sex)}
           choices={[
             { label: `Use ${pending.kcal.toLocaleString("en-US")} kcal`, onChoose: () => checkProtein(pending.kcal, true), primary: true },
@@ -112,13 +123,28 @@ export function CustomCaloriesField({
       )}
       {pending?.step === "protein" && clash && (
         <TradeOffSheet
-          title="Protein would take most of the day"
+          title="That's a lot of protein for this many calories"
           text={proteinClashText(clash)}
           choices={[
-            { label: `Keep ${clash.proteinG} g`, onChoose: () => save(pending.kcal, pending.belowFloorOk), primary: true },
-            { label: `Use the recommended ${clash.recommendedG} g`, onChoose: () => save(pending.kcal, pending.belowFloorOk, clash.recommendedG) },
+            {
+              label: `Keep ${clash.proteinG} g`,
+              onChoose: () => setPending({ step: "confirm", kcal: pending.kcal, belowFloorOk: pending.belowFloorOk }),
+              primary: true,
+            },
+            {
+              label: `Use ${clash.recommendedG} g instead`,
+              onChoose: () =>
+                setPending({ step: "confirm", kcal: pending.kcal, belowFloorOk: pending.belowFloorOk, recommendedProtein: clash.recommendedG }),
+            },
             { label: "Cancel", onChoose: () => setPending(null) },
           ]}
+        />
+      )}
+      {pending?.step === "confirm" && (
+        <SaveCancel
+          line={targetChangeLine(targets, confirmTarget(pending))}
+          onSave={() => save(pending.kcal, pending.belowFloorOk, pending.recommendedProtein)}
+          onCancel={() => setPending(null)}
         />
       )}
     </section>

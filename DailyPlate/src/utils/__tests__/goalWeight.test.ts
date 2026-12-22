@@ -44,7 +44,7 @@ describe("T9: changing goal or weight", () => {
     const r = preview(p, { goal: "gain" });
     expect(r.next.calories).toBe(2100);
     expect(r.current.calories).toBe(2100);
-    expect(r.kept).toContain("Calorie target you set (2,100 kcal)");
+    expect(r.kept).toContain("Calories you set (2,100 kcal)");
   });
 
   it("T5: a protein minimum set by hand stays and is named", () => {
@@ -53,14 +53,14 @@ describe("T9: changing goal or weight", () => {
     expect(r.next.protein).toBe(175);
     expect(r.fields).toMatchObject({ minimumProteinCustom: true });
     expect(r.fields).not.toHaveProperty("minimumProteinGrams");
-    expect(r.kept).toContain("Protein minimum you set (175 g)");
+    expect(r.kept).toContain("Protein you set (175 g)");
   });
 
   it("T5: maintenance calories the user entered are named on a weight change", () => {
     const p = profileOf({ knownTdeeKcal: 2600 });
     const r = preview(p, { weightKg: 75 });
     expect(r.next.calories).toBe(r.current.calories);
-    expect(r.kept).toContain("Maintenance calories you entered (2,600 kcal)");
+    expect(r.kept).toContain("Your maintenance calories (2,600 kcal)");
   });
 
   it("an older profile's automatic protein follows the new weight instead of freezing as hand-set", () => {

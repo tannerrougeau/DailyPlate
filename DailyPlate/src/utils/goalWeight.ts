@@ -49,12 +49,12 @@ export function goalWeightChange(
 
   const kept: string[] = [];
   const typedKcal = customCalories(profile);
-  if (typedKcal != null) kept.push(`Calorie target you set (${fmt(typedKcal)} kcal)`);
+  if (typedKcal != null) kept.push(`Calories you set (${fmt(typedKcal)} kcal)`);
   if (proteinCustom && profile.minimumProteinGrams != null && profile.minimumProteinGrams > 0) {
-    kept.push(`Protein minimum you set (${fmt(profile.minimumProteinGrams)} g)`);
+    kept.push(`Protein you set (${fmt(profile.minimumProteinGrams)} g)`);
   }
   if (fields.weightKg != null && typedKcal == null && profile.knownTdeeKcal != null && profile.knownTdeeKcal > 0) {
-    kept.push(`Maintenance calories you entered (${fmt(profile.knownTdeeKcal)} kcal)`);
+    kept.push(`Your maintenance calories (${fmt(profile.knownTdeeKcal)} kcal)`);
   }
 
   const who = profile.sex === "male" ? " for men" : profile.sex === "female" ? " for women" : "";
