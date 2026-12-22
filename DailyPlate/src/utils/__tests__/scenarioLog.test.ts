@@ -455,3 +455,204 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     expect(brandedDown.results[0]!.name).toBe("Banana, raw");
   });
 });
+
+describe("S-012 (Q3): disliking Cottage Cheese Pudding on a planned breakfast", () => {
+  const pudding = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const day = (offset: number) => {
+    const d = new Date(2026, 11, 14 + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const eaten = (m: PlannedMeal, date: string): MealTrackingEntry => ({
+    ...macrosForMeal(m),
+    status: "all",
+    loggedAt: `${date}T08:00:00.000Z`,
+    date,
+  } as MealTrackingEntry);
+
+  async function setup(profile: Partial<UserProfile> = { assumeMeals: false }) {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore(profile);
+    const plans = Object.fromEntries(
+      [-1, 0, 1, 2, 3].map((i) => [day(i), [meal("breakfast", pudding), meal("dinner", dinner)]]),
+    );
+    useAppStore.setState({
+      todayDateKey: day(0),
+      dailyPlans: plans,
+      plannedMeals: plans[day(0)]!,
+      favoriteIds: [pudding.id],
+      dislikedIds: [],
+      lockedDays: [],
+      lockedMeals: [],
+      unassumedMeals: {},
+      swapLog: [],
+      dislikeUndo: null,
+      mealTracking: { [day(-1)]: { breakfast: eaten(plans[day(-1)]![0]!, day(-1)) } },
+    });
+    return useAppStore;
+  }
+  const breakfastOn = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string) =>
+    s.dailyPlans[d]!.find((m) => m.slot === "breakfast")!.recipe;
+
+  it("comes off today and every future day, each replaced by another breakfast; the eaten past day keeps it", async () => {
+    const store = await setup();
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    expect(s.dislikedIds).toContain(pudding.id);
+    for (const d of [0, 1, 2, 3].map(day)) {
+      const r = breakfastOn(s, d);
+      expect(r.id).not.toBe(pudding.id);
+      expect(r.mealSlots).toContain("breakfast");
+      expect(s.dailyPlans[d]!.find((m) => m.slot === "dinner")!.recipe.id).toBe(dinner.id);
+    }
+    expect(s.plannedMeals.find((m) => m.slot === "breakfast")!.recipe.id).not.toBe(pudding.id);
+    expect(breakfastOn(s, day(-1)).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toMatchObject({ recipeName: "Cottage Cheese Pudding", days: 4 });
+  });
+
+  it("Undo puts every meal and the like back", async () => {
+    const store = await setup();
+    store.getState().toggleDislike(pudding.id);
+    store.getState().undoDislike();
+    const s = store.getState();
+    for (const d of [-1, 0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.plannedMeals.find((m) => m.slot === "breakfast")!.recipe.id).toBe(pudding.id);
+    expect(s.dislikedIds).not.toContain(pudding.id);
+    expect(s.favoriteIds).toContain(pudding.id);
+    expect(s.dislikeUndo).toBeNull();
+  });
+
+  it("an eaten, assumed-eaten (D11), kept or locked meal keeps it", async () => {
+    // Noon: breakfast is assumed eaten today.
+    const store = await setup({ assumeMeals: true });
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    const plans = store.getState().dailyPlans;
+    store.setState({
+      lockedMeals: [mealLockKey(day(1), "breakfast")],
+      dailyPlans: {
+        ...plans,
+        [day(2)]: plans[day(2)]!.map((m) => (m.slot === "breakfast" ? { ...m, kept: true } : m)),
+      },
+      mealTracking: {
+        ...store.getState().mealTracking,
+        [day(3)]: { breakfast: eaten(plans[day(3)]![0]!, day(3)) },
+      },
+    });
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toBeNull();
+  });
+
+  it("removing a dislike changes no plans", async () => {
+    const store = await setup();
+    store.setState({ dislikedIds: [pudding.id], favoriteIds: [] });
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    expect(s.dislikedIds).not.toContain(pudding.id);
+    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toBeNull();
+  });
+});
+
+describe("S-013 (D12): user never generates meals from the calendar", () => {
+  const pudding = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const yesterday = "2026-12-13";
+  const today = "2026-12-14";
+
+  async function setup() {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const plan = [meal("breakfast", pudding), meal("dinner", dinner)];
+    // The app was last open yesterday; only yesterday is planned.
+    useAppStore.setState({
+      todayDateKey: yesterday,
+      dailyPlans: { [yesterday]: plan },
+      plannedMeals: plan,
+      dislikedIds: [pudding.id],
+      favoriteIds: [],
+      lockedDays: [],
+      lockedMeals: [],
+      autoPlannedDateKey: null,
+      autoPlanNoteSeen: false,
+      groceryCheckedKeys: ["rice"],
+    });
+    return useAppStore;
+  }
+  const open = (store: Awaited<ReturnType<typeof setup>>) => {
+    store.getState().ensureTodaySynced();
+    return store.getState().planTodayIfEmpty();
+  };
+
+  it("opening on a day with no plan generates today, not a copy of yesterday", async () => {
+    const store = await setup();
+    expect(open(store)).toBe(true);
+    const s = store.getState();
+    expect(s.todayDateKey).toBe(today);
+    const meals = s.dailyPlans[today]!;
+    expect(meals.length).toBeGreaterThan(0);
+    expect(meals).not.toBe(s.dailyPlans[yesterday]);
+    expect(meals.map((m) => m.recipe.id)).not.toContain(pudding.id);
+    expect(s.plannedMeals).toBe(meals);
+    expect(s.autoPlannedDateKey).toBe(today);
+    expect(s.grocerySelectedDateKeys).toContain(today);
+    expect(s.groceryCheckedKeys).toEqual(["rice"]);
+    expect(s.dailyPlans[yesterday]![0]!.recipe.id).toBe(pudding.id);
+  });
+
+  it("a day that already has a meal, locked or not, is left as it is", async () => {
+    const store = await setup();
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    const locked = [meal("dinner", dinner)];
+    store.setState({
+      dailyPlans: { ...store.getState().dailyPlans, [today]: locked },
+      lockedMeals: [mealLockKey(today, "dinner")],
+    });
+    expect(open(store)).toBe(false);
+    expect(store.getState().dailyPlans[today]).toBe(locked);
+    expect(store.getState().plannedMeals).toBe(locked);
+  });
+
+  it("plans a day only once: a today cleared afterwards stays empty", async () => {
+    const store = await setup();
+    expect(open(store)).toBe(true);
+    store.getState().clearDayMeals(today);
+    expect(open(store)).toBe(false);
+    expect(store.getState().dailyPlans[today]).toBeUndefined();
+  });
+
+  it("doesn't plan a locked day or without a profile", async () => {
+    const store = await setup();
+    store.setState({ lockedDays: [today] });
+    expect(open(store)).toBe(false);
+    store.setState({ lockedDays: [], userProfile: null });
+    expect(open(store)).toBe(false);
+  });
+
+  it("signed in, it waits for the first sync, but never more than the 10 s account wait", async () => {
+    const { ACCOUNT_CHECK_TIMEOUT_MS, autoPlanReady } = await import("@/sync/accountGate");
+    expect(ACCOUNT_CHECK_TIMEOUT_MS).toBe(10_000);
+    // Signed out: right away.
+    expect(autoPlanReady(false, { status: "off", checkedAccount: false }, false)).toBe(true);
+    // Signed in: not while the first sync is under way, then once it's done (also when it failed).
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, false)).toBe(false);
+    expect(autoPlanReady(true, { status: "synced", checkedAccount: true }, false)).toBe(true);
+    expect(autoPlanReady(true, { status: "notSynced", checkedAccount: true }, false)).toBe(true);
+    // Offline or a sync that never finishes: the wait ends and today is planned anyway.
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, true)).toBe(true);
+    expect(autoPlanReady(true, { status: "pending", checkedAccount: false }, true)).toBe(true);
+  });
+
+  it("the note shows until dismissed, then never again", async () => {
+    const store = await setup();
+    open(store);
+    const show = () => {
+      const s = store.getState();
+      return s.autoPlannedDateKey === s.todayDateKey && !s.autoPlanNoteSeen;
+    };
+    expect(show()).toBe(true);
+    store.getState().dismissAutoPlanNote();
+    expect(show()).toBe(false);
+  });
+});

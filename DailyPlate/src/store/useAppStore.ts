@@ -142,23 +142,56 @@ function mealsForDate(
 export type PreferenceKind = "favoriteChip" | "favoriteCustom" | "avoidChip" | "avoidCustom" | "avoidProtein" | "cuisine";
 
 /**
- * Meals still to come that use this recipe: today and later, not logged, not kept, and not on a
- * locked meal or day. Used by "Replace it in your upcoming plan? (N days)".
+ * Meals still to come that use this recipe: today and later, not logged or assumed eaten (D11),
+ * not kept, and not on a locked meal or day. Q3: a new dislike replaces these.
  */
 export function upcomingRecipeMeals(
-  s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey" | "mealTracking" | "lockedMeals" | "lockedDays">,
+  s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey" | "mealTracking" | "lockedMeals" | "lockedDays"> &
+    Partial<Pick<AppState, "userProfile" | "unassumedMeals">>,
   recipeId: string,
+  now: Date = new Date(),
 ): { dateKey: string; slot: MealSlotId }[] {
   const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
   keys.add(s.todayDateKey);
   const out: { dateKey: string; slot: MealSlotId }[] = [];
   for (const dateKey of [...keys].sort()) {
     if (s.lockedDays.includes(dateKey)) continue;
-    for (const m of mealsForDate(s, dateKey)) {
+    const meals = mealsForDate(s, dateKey);
+    const assumed = new Set(
+      assumedSlots({
+        dateKey,
+        todayKey: s.todayDateKey,
+        meals,
+        tracking: s.mealTracking[dateKey],
+        now,
+        settings: s.userProfile,
+        unassumed: s.unassumedMeals?.[dateKey],
+      }),
+    );
+    for (const m of meals) {
       if (m.recipe.id !== recipeId || m.kept) continue;
-      if (s.mealTracking[dateKey]?.[m.slot]) continue;
+      if (s.mealTracking[dateKey]?.[m.slot] || assumed.has(m.slot)) continue;
       if (isMealLocked(s.lockedMeals, dateKey, m.slot)) continue;
       out.push({ dateKey, slot: m.slot });
+    }
+  }
+  return out;
+}
+
+/**
+ * Replace a recipe on every upcomingRecipeMeals slot with another recipe for that meal
+ * (regenerateSlot: dislikes, avoids, Q4 variety, the day's other recipes). Returns what changed;
+ * a slot with nothing else that fits keeps its recipe.
+ */
+function replaceRecipeInPlan(get: () => AppState, recipeId: string): ReplacedMeal[] {
+  const out: ReplacedMeal[] = [];
+  for (const { dateKey, slot } of upcomingRecipeMeals(get(), recipeId)) {
+    const before = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+    if (!before) continue;
+    get().regenerateSlot(slot, dateKey);
+    const after = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+    if (after && after.recipe.id !== before.recipe.id) {
+      out.push({ dateKey, slot, before, afterRecipeId: after.recipe.id });
     }
   }
   return out;
@@ -420,6 +453,19 @@ export type GenerateOverrides = {
   lowComplexity?: boolean;
 };
 
+/** One meal a replacement changed: what was there before and what took its place. */
+export type ReplacedMeal = { dateKey: string; slot: MealSlotId; before: PlannedMeal; afterRecipeId: string };
+
+/** Q3: everything a dislike changed, so Undo can put it back. */
+export type DislikeUndo = {
+  recipeId: string;
+  recipeName: string;
+  /** Days with a replaced meal. */
+  days: number;
+  meals: ReplacedMeal[];
+  before: Pick<AppState, "favoriteIds" | "dislikedIds" | "swapLog" | "personalizationInsight" | "macroRedistributionNotices">;
+};
+
 function buildDayPlanRespectingLocks(
   state: Pick<
     AppState,
@@ -651,6 +697,12 @@ export interface AppState {
   dismissedUsageNotes: Record<UsageNoteKey, boolean>;
   favoriteIds: string[];
   dislikedIds: string[];
+  /** Q3: what the last dislike took off the plan, for Undo (not persisted). */
+  dislikeUndo: DislikeUndo | null;
+  /** D12: the day the app last planned by itself; a day cleared after that stays empty. */
+  autoPlannedDateKey: string | null;
+  /** This device: "Today's meals are ready." was dismissed. */
+  autoPlanNoteSeen: boolean;
   profileAnchoredAt: string | null;
   tdeeFeedbackHistory: CheckInEntry[];
   lastFeedbackSubmittedAt: string | null;
@@ -691,9 +743,16 @@ export interface AppState {
   generateMonth: (anchorDate?: Date, overrides?: GenerateOverrides) => void;
   addUserRecipe: (recipe: Recipe) => void;
   toggleFavorite: (recipeId: string) => void;
+  /** Q3: a new dislike also replaces the recipe on today (if not eaten) and future planned days. */
   toggleDislike: (recipeId: string) => void;
+  /** Undo the last dislike: the recipe is no longer disliked and its meals come back. */
+  undoDislike: () => void;
+  clearDislikeUndo: () => void;
   /** Replace a recipe on today (if not eaten, kept or locked) and upcoming days. Returns days changed. */
   replaceRecipeUpcoming: (recipeId: string) => number;
+  /** D12: plan today when it has no plan (once per day). Returns whether it planned. */
+  planTodayIfEmpty: () => boolean;
+  dismissAutoPlanNote: () => void;
   /** Queue onboarding questions that were skipped or not reached (none in Basic mode). */
   queueTopicQuestions: (topics: PersonalizeTopic[]) => void;
   /** Save one personalization answer (from a queued question on Today). */
@@ -919,6 +978,9 @@ export const useAppStore = create<AppState>()(
       },
       favoriteIds: [],
       dislikedIds: [],
+      dislikeUndo: null,
+      autoPlannedDateKey: null,
+      autoPlanNoteSeen: false,
       profileAnchoredAt: null,
       tdeeFeedbackHistory: [],
       lastFeedbackSubmittedAt: null,
@@ -1011,17 +1073,12 @@ export const useAppStore = create<AppState>()(
         const actual = toDateKey(new Date());
         const s = get();
         const nextPlans = { ...s.dailyPlans };
+        // Older saves kept the day's plan only in plannedMeals: file it under the day it was for.
         if (s.plannedMeals.length > 0 && (nextPlans[s.todayDateKey]?.length ?? 0) === 0) {
           nextPlans[s.todayDateKey] = s.plannedMeals;
         }
-        const sourceMeals =
-          (nextPlans[s.todayDateKey]?.length ? nextPlans[s.todayDateKey] : null) ??
-          (s.plannedMeals.length > 0 ? s.plannedMeals : null) ??
-          [];
-        if ((nextPlans[actual]?.length ?? 0) === 0 && sourceMeals.length > 0) {
-          nextPlans[actual] = sourceMeals;
-        }
-        const todayMeals = nextPlans[actual] ?? [];
+        // D12: a new day with no plan is no longer a copy of the last one; planTodayIfEmpty plans it.
+        const todayMeals = nextPlans[actual] ?? (s.plannedMeals.length === 0 ? s.plannedMeals : []);
         const plansUnchanged =
           nextPlans[actual] === s.dailyPlans[actual] &&
           nextPlans[s.todayDateKey] === s.dailyPlans[s.todayDateKey];
@@ -1040,6 +1097,25 @@ export const useAppStore = create<AppState>()(
             s.todayHouseholdOverride?.dateKey === actual ? s.todayHouseholdOverride : null,
         });
       },
+      planTodayIfEmpty: () => {
+        const s = get();
+        const today = s.todayDateKey;
+        if (!s.userProfile || s.onboardingComplete !== true) return false;
+        if (s.autoPlannedDateKey === today || s.lockedDays.includes(today)) return false;
+        if (mealsForDate(s, today).length > 0) return false;
+        // Likes, dislikes and Q4 variety come from the generate options; locked meals are kept.
+        const built = buildDayPlanRespectingLocks(s, today);
+        if (!built || built.meals.length === 0) return false;
+        const meals = applySlotBeverageDefaults(built.meals, s.lastBeverageBySlot);
+        // Unlike generateDay, nothing logged today and no grocery checkmarks are cleared.
+        set((cur) => ({
+          ...setDayMeals(cur, today, meals),
+          autoPlannedDateKey: today,
+          grocerySelectedDateKeys: mergeGroceryDates(cur.grocerySelectedDateKeys, [today]),
+        }));
+        return true;
+      },
+      dismissAutoPlanNote: () => set({ autoPlanNoteSeen: true }),
       setTodayHouseholdOverride: (override) => set({ todayHouseholdOverride: override }),
       setSelectedPlanDateKey: (key) => set({ selectedPlanDateKey: key }),
       dismissUsageNote: (key) =>
@@ -1447,25 +1523,54 @@ export const useAppStore = create<AppState>()(
           nextProfile,
         );
 
+        const before: DislikeUndo["before"] = {
+          favoriteIds: state.favoriteIds,
+          dislikedIds: state.dislikedIds,
+          swapLog: state.swapLog,
+          personalizationInsight: state.personalizationInsight,
+          macroRedistributionNotices: state.macroRedistributionNotices,
+        };
         set({
           favoriteIds: nextFavoriteIds,
           dislikedIds: nextDislikedIds,
           userProfile: nextProfile,
           personalizationInsight,
+          dislikeUndo: null,
+        });
+        if (!isAdding) return;
+
+        // Q3: off today (if not eaten) and every future planned day. The dislike is saved
+        // first, so each replacement already avoids it.
+        const meals = replaceRecipeInPlan(get, recipeId);
+        if (meals.length === 0) return;
+        set({
+          dislikeUndo: {
+            recipeId,
+            recipeName: recipe.name,
+            days: new Set(meals.map((m) => m.dateKey)).size,
+            meals,
+            before,
+          },
         });
       },
 
-      replaceRecipeUpcoming: (recipeId) => {
-        const targets = upcomingRecipeMeals(get(), recipeId);
-        const changed = new Set<string>();
-        for (const { dateKey, slot } of targets) {
-          const before = mealsForDate(get(), dateKey).find((m) => m.slot === slot)?.recipe.id;
-          get().regenerateSlot(slot, dateKey);
-          const after = mealsForDate(get(), dateKey).find((m) => m.slot === slot)?.recipe.id;
-          if (before !== after) changed.add(dateKey);
+      undoDislike: () => {
+        const undo = get().dislikeUndo;
+        if (!undo) return;
+        // Put each meal back unless it was changed again since the dislike.
+        for (const r of undo.meals) {
+          const day = mealsForDate(get(), r.dateKey);
+          const now = day.find((m) => m.slot === r.slot);
+          if (now?.recipe.id !== r.afterRecipeId) continue;
+          set((s) => setDayMeals(s, r.dateKey, day.map((m) => (m.slot === r.slot ? r.before : m))));
         }
-        return changed.size;
+        set({ ...undo.before, dislikeUndo: null });
       },
+
+      clearDislikeUndo: () => set({ dislikeUndo: null }),
+
+      replaceRecipeUpcoming: (recipeId) =>
+        new Set(replaceRecipeInPlan(get, recipeId).map((m) => m.dateKey)).size,
 
       queueTopicQuestions: (topics) => {
         const s = get();
@@ -2623,6 +2728,8 @@ export const useAppStore = create<AppState>()(
         dismissedUsageNotes: s.dismissedUsageNotes,
         favoriteIds: s.favoriteIds,
         dislikedIds: s.dislikedIds,
+        autoPlannedDateKey: s.autoPlannedDateKey,
+        autoPlanNoteSeen: s.autoPlanNoteSeen,
         profileAnchoredAt: s.profileAnchoredAt,
         tdeeFeedbackHistory: s.tdeeFeedbackHistory,
         lastFeedbackSubmittedAt: s.lastFeedbackSubmittedAt,
