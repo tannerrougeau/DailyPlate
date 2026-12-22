@@ -12,6 +12,9 @@ import {
   ThumbsDown,
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
+import { AddMealSheet } from "@/components/AddMealSheet";
+import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
+import { foodLogForServings } from "@/utils/mealTracking";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { additionLabel } from "@/utils/freeAdditions";
 import { daySizeText } from "@/components/DaySizeRow";
@@ -116,6 +119,11 @@ export function MealCard({
     return () => window.clearTimeout(t);
   }, [sizeUndo]);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  const [elseOpen, setElseOpen] = useState(false);
+  const setMealTracking = useAppStore((s) => s.setMealTracking);
+  const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
+  const restoreDay = useAppStore((s) => s.restoreDay);
+  const storedEntry = useAppStore((s) => (dateKey ? s.mealTracking[dateKey]?.[meal.slot] : undefined));
   const [swapFromNotice, setSwapFromNotice] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
@@ -188,6 +196,26 @@ export function MealCard({
   const fat = Math.round(macros.fat);
   const fiber = Math.round(macros.fiber ?? 0);
   const servingLine = formatHouseholdServesLine(userProfile, householdCounts);
+  // An assumed meal (D11) isn't a log, so its actions stay open.
+  const loggedEntry = trackingEntry ?? (storedEntry?.assumed ? undefined : storedEntry);
+  const actions = mealCardActions({
+    isToday: effectiveDateKey === todayDateKey,
+    isPast: effectiveDateKey < todayDateKey,
+    logged: Boolean(loggedEntry),
+    locked: actionsDisabled,
+    eatenInstead: isEatenInstead(recipe),
+  });
+
+  function handleAteIt() {
+    const previous = loggedEntry ?? null;
+    setMealTracking(effectiveDateKey, slot, foodLogForServings(effectiveDateKey, meal, 1));
+    setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
+  }
+
+  /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
+  function handleDislike() {
+    toggleDislike(recipe.id);
+  }
 
   function handleVariationChange(nextVariationId: string) {
     setVariationId(nextVariationId);
@@ -452,6 +480,11 @@ export function MealCard({
               setReplaceOpen(true);
             }}
             onRegenerate={() => regenerateSlot(slot, dateKey)}
+            canSwap={actions.swap}
+            onAteIt={actions.ateIt ? handleAteIt : undefined}
+            onAteSomethingElse={actions.ateSomethingElse ? () => setElseOpen(true) : undefined}
+            onDislike={actions.dislike ? handleDislike : undefined}
+            disliked={dislike}
             onRemove={handleRemove}
             onAddNote={onAddNote ?? onTrackTap}
             onToggleFavorite={() => toggleFavorite(recipe.id)}
@@ -509,6 +542,27 @@ export function MealCard({
               setSizeUndo(null);
             }}
             onDismiss={() => setSizeUndo(null)}
+          />,
+          document.body,
+        )}
+
+      {elseOpen &&
+        createPortal(
+          <AddMealSheet
+            dateKey={effectiveDateKey}
+            openSlots={[slot]}
+            fixedSlot={slot}
+            plannedName={mealDisplayName(meal)}
+            onLogSlot={(_slot, entry) => {
+              const previous = ateSomethingElse(effectiveDateKey, slot, entry);
+              if (!previous) return;
+              setSizeUndo({
+                message: `Logged ${entry.note?.trim() || "something else"} instead; the rest of the day is re-sized`,
+                undo: () => restoreDay(effectiveDateKey, previous.meals, previous.tracking),
+              });
+            }}
+            onLogExtra={() => undefined}
+            onClose={() => setElseOpen(false)}
           />,
           document.body,
         )}

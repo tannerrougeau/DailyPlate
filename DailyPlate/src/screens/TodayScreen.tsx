@@ -119,6 +119,7 @@ export function TodayScreen() {
   const setTodayHouseholdOverride = useAppStore((s) => s.setTodayHouseholdOverride);
   const regenerateToday = useAppStore((s) => s.regenerateToday);
   const restoreDay = useAppStore((s) => s.restoreDay);
+  const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const snackLogs = useAppStore((s) => s.snackLogs);
   const addSnackLog = useAppStore((s) => s.addSnackLog);
@@ -348,6 +349,26 @@ export function TodayScreen() {
     });
   }
 
+  /**
+   * "I ate something else": it takes the planned meal's place today and the rest of the day
+   * re-sizes around what was eaten (D1). Undo puts the planned meal and its log back.
+   */
+  function handleAteSomethingElse(slot: MealSlotId, entry: MealTrackingEntry) {
+    const previous = ateSomethingElse(todayDateKey, slot, entry);
+    if (!previous) {
+      handleLog(slot, entry, false);
+      return;
+    }
+    clearSlotOffer(slot);
+    const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
+    setExpandedSlot(remaining?.slot ?? null);
+    const name = entry.note?.trim() || "something else";
+    showUndo({
+      message: `Logged ${name} for ${slotName(slot)}; the rest of today is re-sized`,
+      undo: () => restoreDay(todayDateKey, previous.meals, previous.tracking),
+    });
+  }
+
   /** "Tue" style short day name for a date key. */
   function dayName(dateKey: string): string {
     return fromDateKey(dateKey).toLocaleDateString(undefined, { weekday: "short" });
@@ -556,6 +577,7 @@ export function TodayScreen() {
                   onLog={(entry) => handleLog(meal.slot, entry, entry?.status === "all")}
                   onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}
                   onSized={(message, undoSize) => showUndo({ message, undo: undoSize }, 8000)}
+                  onAteSomethingElse={(entry) => handleAteSomethingElse(meal.slot, entry)}
                 />
               </li>
             ))}
@@ -688,7 +710,7 @@ export function TodayScreen() {
         <AddMealSheet
           dateKey={todayDateKey}
           openSlots={sortedMeals.filter((m) => !rawDayTracking?.[m.slot]).map((m) => m.slot)}
-          onLogSlot={(slot, entry) => handleLog(slot, entry, false)}
+          onLogSlot={(slot, entry) => handleAteSomethingElse(slot, entry)}
           onLogExtra={handleSnackLogged}
           onClose={() => setAddMealOpen(false)}
         />
