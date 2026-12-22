@@ -20,3 +20,17 @@ export function accountGate(
   if (!ui.checkedAccount) return timedOut ? "onboardingOffline" : "checking";
   return ui.status === "notSynced" ? "onboardingOffline" : "onboarding";
 }
+
+/**
+ * D12: may today be planned yet? Signed in, wait for the first sync so another device's plan
+ * arrives first, but never longer than ACCOUNT_CHECK_TIMEOUT_MS: offline or a stuck sync still
+ * gets a plan, and A1 sorts out any difference later.
+ */
+export function autoPlanReady(
+  signedIn: boolean,
+  ui: Pick<SyncUi, "status" | "checkedAccount">,
+  timedOut: boolean,
+): boolean {
+  if (!signedIn || timedOut) return true;
+  return ui.checkedAccount && ui.status !== "syncing";
+}

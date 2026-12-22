@@ -16,7 +16,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { AccountSheets } from "@/components/AccountSheets";
 import { accountsAvailable } from "@/sync/supabase";
 import { useSyncUi } from "@/sync/syncEngine";
-import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate } from "@/sync/accountGate";
+import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate, autoPlanReady } from "@/sync/accountGate";
 
 export default function App() {
   const nav = useAppStore((s) => s.nav);
@@ -52,9 +52,17 @@ export default function App() {
   }, []);
 
   // D12: plan today when it has no plan, on open and when coming back to the app (a new day).
-  // A signed-in device waits for its first sync, so it doesn't plan a day another device planned.
-  const syncSettled = userId == null || (checkedAccount && syncStatus !== "syncing");
-  const canAutoPlan = hydrated && onboardingComplete === true && gate !== "checking" && syncSettled;
+  // A signed-in device waits for its first sync (another device may have planned today), but at
+  // most ACCOUNT_CHECK_TIMEOUT_MS, so offline or a stuck sync never leaves Today empty.
+  const [planWaitOver, setPlanWaitOver] = useState(false);
+  const appReady = hydrated && onboardingComplete === true && gate === "app";
+  useEffect(() => {
+    if (!appReady || planWaitOver) return;
+    const id = setTimeout(() => setPlanWaitOver(true), ACCOUNT_CHECK_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [appReady, planWaitOver]);
+  const canAutoPlan =
+    appReady && autoPlanReady(userId != null, { status: syncStatus, checkedAccount }, planWaitOver);
   useEffect(() => {
     if (!canAutoPlan) return;
     const run = () => {

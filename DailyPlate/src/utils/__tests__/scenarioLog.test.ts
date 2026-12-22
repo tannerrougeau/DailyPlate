@@ -630,6 +630,20 @@ describe("S-013 (D12): user never generates meals from the calendar", () => {
     expect(open(store)).toBe(false);
   });
 
+  it("signed in, it waits for the first sync, but never more than the 10 s account wait", async () => {
+    const { ACCOUNT_CHECK_TIMEOUT_MS, autoPlanReady } = await import("@/sync/accountGate");
+    expect(ACCOUNT_CHECK_TIMEOUT_MS).toBe(10_000);
+    // Signed out: right away.
+    expect(autoPlanReady(false, { status: "off", checkedAccount: false }, false)).toBe(true);
+    // Signed in: not while the first sync is under way, then once it's done (also when it failed).
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, false)).toBe(false);
+    expect(autoPlanReady(true, { status: "synced", checkedAccount: true }, false)).toBe(true);
+    expect(autoPlanReady(true, { status: "notSynced", checkedAccount: true }, false)).toBe(true);
+    // Offline or a sync that never finishes: the wait ends and today is planned anyway.
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, true)).toBe(true);
+    expect(autoPlanReady(true, { status: "pending", checkedAccount: false }, true)).toBe(true);
+  });
+
   it("the note shows until dismissed, then never again", async () => {
     const store = await setup();
     open(store);
