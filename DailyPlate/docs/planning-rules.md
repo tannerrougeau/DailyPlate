@@ -16,7 +16,7 @@ Status tags: **Live** = in the live app. **PR #n** = built, waiting in that pull
 
 ## Principles
 
-Seven rules sit above everything else; any new rule must fit inside them.
+Eight rules sit above everything else; any new rule must fit inside them.
 
 - **P1. Numbers come from data, not guesses.** Calories and macros come from the user's profile, ingredient data (USDA) and labels. AI can identify a food but never supplies its calories. *Live*
 - **P2. Keep recipes recognizable.** Adjust amounts within limits rather than distorting a recipe to hit a number. *Live*
@@ -25,6 +25,7 @@ Seven rules sit above everything else; any new rule must fit inside them.
 - **P5. Settings change only with a Yes.** Settings and preferences change only after the user says yes, and every change can be undone. Day-to-day meal sizing may adjust on its own when it shows a note and can be declined. *Live*
 - **P6. Best available, never good or bad.** When a meal is bought, skipped or off-plan, treat it as the best option the user had. State how it fits the targets ("about 80 kcal under and 18 g short on protein for lunch") and offer at most one simple improvement ("add a milk or Greek yogurt"). Never label foods or habits as good, bad, clean or cheat, and never count slips; the next suggestion builds on what the user actually does. *Live*
 - **P7. Consistent beats perfect.** An estimate applied the same way every time still guides intake: steady errors cancel out in trends, and check-ins recalibrate targets from real progress. Improve accuracy where it's cheap, but never block logging for it. *Live*
+- **P8. Plain confirmations:** whenever the app asks the user to confirm, it says what will change in one short line of everyday words, and the buttons name the action (Save / Cancel, Remove / Keep). *Proposed*
 
 ## Daily targets
 
@@ -63,7 +64,7 @@ Fixed items come off the top, the rest is shared by meal, and any freed share mo
 - **D10. One-day skip:** logging a meal as Skipped offers to move its calories to that day's remaining open meals; nothing moves without a Yes. *Live*
 - **D11. Time of day:** using the phone's local time, meals not marked by a set time are assumed eaten as planned (default: breakfast after 11 am, lunch after 3 pm), so opening the app at dinner shows the right amount left. Assumed meals are labeled; unmarking one that day re-adjusts the rest, and the feature can be turned off in Settings. Assumed meals don't count as logged for follow-ups (T6, Q6). *Live*
 - **D12. Today is always planned:** if the app opens on a day with no plan, today is generated automatically, using the user's likes, dislikes and variety (Q3, Q4) and leaving locked or kept meals alone. The calendar is only needed for planning ahead and the grocery list. *Live*
-- **D13. Changing which meals are eaten:** turning a meal on or off in Settings saves right away and the meal split updates at once. From today on (meals not yet eaten), that meal is added or removed and the other meals re-size to fit. *Proposed*
+- **D13. Changing which meals are eaten:** turning a meal on or off in Settings saves right away and the meal split updates at once. From today on (meals not yet eaten), that meal is added or removed and the other meals re-size to fit. *Live*
 
 ## Sizing a meal
 
@@ -141,7 +142,7 @@ The list covers only what still needs buying for the days selected.
 
 Signing in links a device to the user's account so their data follows them between devices. Sync never loses data the user entered.
 
-- **A1. Account data is never silently replaced.** A device with nothing to sync doesn't change the account. A device that hasn't been set up takes the account's data instead of starting over. When a device and the account both have data, the user chooses which to keep, and the replaced copy is downloaded first. A device that's out of date catches up before its changes are saved. *Proposed*
+- **A1. Account data is never silently replaced.** A device with nothing to sync doesn't change the account. A device that hasn't been set up takes the account's data instead of starting over. When a device and the account both have data, the user chooses which to keep, and the replaced copy is downloaded first. A device that's out of date catches up before its changes are saved. *Live*
 
 ## Scenario log
 
@@ -157,12 +158,12 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-006 | Nov 23 | Seared chicken thighs at a small calorie target | Over target even at 0.5× (fatty cut) | Leave it to Swap or Keep; generation picks other meals | F2, F3 | Live |
 | S-007 | Dec 15 | Lunch prep, 3 servings, cooked Monday | Weekly prep spread the portions across the week (e.g., Mon, Thu, Sun) | Monday lunch, then Tuesday and Wednesday lunch; the user can move them | S10 | Live |
 | S-008 | Dec 15 | Manual meal prep, 7 portions, one person | Suggested 5 days; the other 2 portions had no day | Suggest at most 5 portions per person (cook day plus 4); more people eating it raise the limit | S10 | Live |
-| S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Proposed |
-| S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Proposed |
+| S-009 | Dec 16 | Account created from an empty PC browser; real data on the phone | The PC saved blank sections that could later replace the phone's profile and settings | The empty PC doesn't link or upload; the phone uploads; the PC then downloads the phone's data | A1 | Live |
+| S-010 | Dec 16 | PC tab left open and out of date while the phone saves changes | The PC's next edit saved its whole older section over the phone's newer changes | The PC catches up first and keeps both devices' changes | A1 | Live |
 | S-011 | Dec 19 | Searching "eggs" to log breakfast | Candy eggs (Milky Way, Snickers) were listed first | Generic eggs first, with scrambled, fried and hard-boiled at the top; a brand search still shows the brand first | L3 | Live |
 | S-012 | Dec 22 | Disliked Cottage Cheese Pudding on a planned breakfast | It stayed on breakfast on later days | Taken off today (if not eaten) and every future day, each replaced with another breakfast that fits, with an undo | Q3 | Live |
 | S-013 | Dec 22 | User never generates meals from the calendar | Days without a plan stay empty | Opening the app on a day with no plan generates today automatically | D12 | Live |
-| S-014 | Dec 22 | Turned lunch on in Settings (had breakfast and dinner only) | The change didn't stay, and the meal split didn't show lunch | Saved right away; the split shows lunch at once; lunch is added from today on and the other meals re-size | D13 | Proposed |
+| S-014 | Dec 22 | Turned lunch on in Settings (had breakfast and dinner only) | The change didn't stay, and the meal split didn't show lunch | Saved right away; the split shows lunch at once; lunch is added from today on and the other meals re-size | D13 | Live |
 
 ## Open questions
 
