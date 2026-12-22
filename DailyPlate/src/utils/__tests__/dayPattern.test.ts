@@ -121,7 +121,8 @@ describe("D2/D9: a split the user picks counts as kept", () => {
 describe("D2: day pattern in the store", () => {
   let store: Awaited<ReturnType<typeof loadStore>>;
   beforeAll(async () => {
-    store = await loadStore();
+    // Noon test clock: without this, D11 holds breakfast as assumed eaten and it isn't re-sized.
+    store = await loadStore({ assumeMeals: false });
   });
   beforeEach(() => store.reset());
 
