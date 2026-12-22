@@ -553,6 +553,57 @@ describe("S-012 (Q3): disliking Cottage Cheese Pudding on a planned breakfast", 
     for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
     expect(s.dislikeUndo).toBeNull();
   });
+
+  it("a dislike from before the update comes off today and future days once, with Undo that keeps the dislike", async () => {
+    const store = await setup();
+    // Disliked days ago, before dislikes removed planned meals: still on every breakfast.
+    store.setState({ dislikedIds: [pudding.id], favoriteIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(4);
+    let s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) {
+      expect(breakfastOn(s, d).id).not.toBe(pudding.id);
+      expect(breakfastOn(s, d).mealSlots).toContain("breakfast");
+    }
+    expect(breakfastOn(s, day(-1)).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toMatchObject({ recipeName: "Cottage Cheese Pudding", days: 4 });
+    expect(s.dislikeSweepDone).toBe(true);
+
+    // Undo puts the meals back; the recipe stays disliked.
+    s.undoDislike();
+    s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.dislikedIds).toEqual([pudding.id]);
+    expect(s.dislikeUndo).toBeNull();
+
+    // It runs once: a later open (or a disliked recipe the user picks on purpose) is left alone.
+    expect(s.sweepDislikedFromPlan()).toBe(0);
+    expect(breakfastOn(store.getState(), day(1)).id).toBe(pudding.id);
+  });
+
+  it("the one-time sweep covers every disliked recipe and names them all", async () => {
+    const store = await setup();
+    const plans = store.getState().dailyPlans;
+    store.setState({ dislikedIds: [pudding.id, dinner.id], favoriteIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(8);
+    const s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) {
+      for (const m of s.dailyPlans[d]!) expect([pudding.id, dinner.id]).not.toContain(m.recipe.id);
+    }
+    expect(s.dailyPlans[day(-1)]).toEqual(plans[day(-1)]);
+    expect(s.dislikeUndo).toMatchObject({
+      recipeName: "Cottage Cheese Pudding and Turkey & Black Bean Chili",
+      recipeCount: 2,
+      days: 4,
+    });
+  });
+
+  it("the one-time sweep with nothing to replace shows no toast and still counts as done", async () => {
+    const store = await setup();
+    store.setState({ dislikedIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(0);
+    expect(store.getState().dislikeUndo).toBeNull();
+    expect(store.getState().dislikeSweepDone).toBe(true);
+  });
 });
 
 describe("S-013 (D12): user never generates meals from the calendar", () => {

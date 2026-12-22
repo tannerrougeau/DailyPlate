@@ -198,6 +198,12 @@ function replaceRecipeInPlan(get: () => AppState, recipeId: string): ReplacedMea
   return out;
 }
 
+/** "A", "A and B", "A, B and C". */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function withoutToken(list: string | undefined, token: string): string {
   const t = token.trim().toLowerCase();
   return (list ?? "")
@@ -460,7 +466,10 @@ export type ReplacedMeal = { dateKey: string; slot: MealSlotId; before: PlannedM
 /** Q3: everything a dislike changed, so Undo can put it back. */
 export type DislikeUndo = {
   recipeId: string;
+  /** One name, or several joined ("A, B and C") after the one-time sweep. */
   recipeName: string;
+  /** How many recipes recipeName covers (default 1). */
+  recipeCount?: number;
   /** Days with a replaced meal. */
   days: number;
   meals: ReplacedMeal[];
@@ -705,6 +714,8 @@ export interface AppState {
   autoPlannedDateKey: string | null;
   /** This device: "Today's meals are ready." was dismissed. */
   autoPlanNoteSeen: boolean;
+  /** This device: dislikes made before Q3 removed recipes from plans have been swept once. */
+  dislikeSweepDone: boolean;
   profileAnchoredAt: string | null;
   tdeeFeedbackHistory: CheckInEntry[];
   lastFeedbackSubmittedAt: string | null;
@@ -750,6 +761,11 @@ export interface AppState {
   /** Undo the last dislike: the recipe is no longer disliked and its meals come back. */
   undoDislike: () => void;
   clearDislikeUndo: () => void;
+  /**
+   * Q3, once per device: take recipes disliked before Q3 off today (if not eaten) and future
+   * planned days. Undo puts the meals back; the recipes stay disliked. Returns meals replaced.
+   */
+  sweepDislikedFromPlan: () => number;
   /** Replace a recipe on today (if not eaten, kept or locked) and upcoming days. Returns days changed. */
   replaceRecipeUpcoming: (recipeId: string) => number;
   /** D12: plan today when it has no plan (once per day). Returns whether it planned. */
@@ -993,6 +1009,7 @@ export const useAppStore = create<AppState>()(
       dislikeUndo: null,
       autoPlannedDateKey: null,
       autoPlanNoteSeen: false,
+      dislikeSweepDone: false,
       profileAnchoredAt: null,
       tdeeFeedbackHistory: [],
       lastFeedbackSubmittedAt: null,
@@ -1580,6 +1597,40 @@ export const useAppStore = create<AppState>()(
       },
 
       clearDislikeUndo: () => set({ dislikeUndo: null }),
+
+      sweepDislikedFromPlan: () => {
+        const s = get();
+        if (s.dislikeSweepDone || !s.userProfile || s.onboardingComplete !== true) return 0;
+        set({ dislikeSweepDone: true });
+        // Nothing about the dislikes changes, so Undo restores the meals and keeps them disliked.
+        const before: DislikeUndo["before"] = {
+          favoriteIds: s.favoriteIds,
+          dislikedIds: s.dislikedIds,
+          swapLog: s.swapLog,
+          personalizationInsight: s.personalizationInsight,
+          macroRedistributionNotices: s.macroRedistributionNotices,
+        };
+        const meals: ReplacedMeal[] = [];
+        const names: string[] = [];
+        for (const id of s.dislikedIds) {
+          const replaced = replaceRecipeInPlan(get, id);
+          if (replaced.length === 0) continue;
+          meals.push(...replaced);
+          names.push(replaced[0].before.recipe.name);
+        }
+        if (meals.length === 0) return 0;
+        set({
+          dislikeUndo: {
+            recipeId: s.dislikedIds.length === 1 ? s.dislikedIds[0] : "",
+            recipeName: joinNames(names),
+            recipeCount: names.length,
+            days: new Set(meals.map((m) => m.dateKey)).size,
+            meals,
+            before,
+          },
+        });
+        return meals.length;
+      },
 
       replaceRecipeUpcoming: (recipeId) =>
         new Set(replaceRecipeInPlan(get, recipeId).map((m) => m.dateKey)).size,
@@ -2767,6 +2818,7 @@ export const useAppStore = create<AppState>()(
         dislikedIds: s.dislikedIds,
         autoPlannedDateKey: s.autoPlannedDateKey,
         autoPlanNoteSeen: s.autoPlanNoteSeen,
+        dislikeSweepDone: s.dislikeSweepDone,
         profileAnchoredAt: s.profileAnchoredAt,
         tdeeFeedbackHistory: s.tdeeFeedbackHistory,
         lastFeedbackSubmittedAt: s.lastFeedbackSubmittedAt,
