@@ -707,3 +707,114 @@ describe("S-013 (D12): user never generates meals from the calendar", () => {
     expect(show()).toBe(false);
   });
 });
+
+describe("S-014 (D13): turning lunch on in Settings (had breakfast and dinner only)", () => {
+  const breakfast = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const day = (offset: number) => {
+    const d = new Date(2026, 11, 14 + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  async function setup(profile: Partial<UserProfile> = { assumeMeals: false }) {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ ...profile, eatenMeals: ["breakfast", "dinner"], snacksPerDay: 0 });
+    const plans = Object.fromEntries([-1, 0, 1, 2].map((i) => [day(i), [meal("breakfast", breakfast), meal("dinner", dinner)]]));
+    useAppStore.setState({
+      todayDateKey: day(0),
+      dailyPlans: plans,
+      plannedMeals: plans[day(0)]!,
+      lockedDays: [],
+      lockedMeals: [],
+      unassumedMeals: {},
+      mealTracking: {},
+    });
+    return useAppStore;
+  }
+  const slotsOn = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string) => s.dailyPlans[d]!.map((m) => m.slot);
+  const kcal = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string, slot: MealSlotId) =>
+    s.dailyPlans[d]!.find((m) => m.slot === slot)!.portion!.target.calories;
+  const withMeals = (p: UserProfile, eatenMeals: UserProfile["eatenMeals"]): UserProfile => ({ ...p, eatenMeals });
+
+  it("lunch is added from today on and the other meals re-size; past days are left alone", async () => {
+    const store = await setup();
+    const dinnerBefore = kcal(store.getState(), day(1), "dinner");
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    const s = store.getState();
+    for (const d of [0, 1, 2].map(day)) {
+      expect(slotsOn(s, d)).toEqual(["breakfast", "lunch", "dinner"]);
+      expect(s.dailyPlans[d]!.find((m) => m.slot === "lunch")!.recipe.mealSlots).toContain("lunch");
+    }
+    expect(slotsOn(s, day(-1))).toEqual(["breakfast", "dinner"]);
+    expect(s.plannedMeals.map((m) => m.slot)).toEqual(["breakfast", "lunch", "dinner"]);
+    // The day's calories are now shared three ways.
+    expect(kcal(s, day(1), "dinner")).toBeLessThan(dinnerBefore);
+    expect(kcal(s, day(1), "lunch")).toBeGreaterThan(0);
+  });
+
+  it("the meal split shows lunch at once", async () => {
+    const store = await setup();
+    const { slotsForMealsPerDay } = await import("@/utils/generateDayPlan");
+    const { splitPreview } = await import("@/utils/mealTargets");
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    const p = store.getState().userProfile!;
+    // What Settings → Meal split reads: the saved profile, so it follows at once.
+    expect(slotsForMealsPerDay(p)).toEqual(["breakfast", "lunch", "dinner"]);
+    const preview = splitPreview(p, slotsForMealsPerDay(p), store.getState().targets.calories);
+    expect(preview.kcal.lunch ?? 0).toBeGreaterThan(0);
+  });
+
+  it("the change is saved right away and survives a reload and a sync", async () => {
+    const store = await setup();
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    // Reload: forget it in memory (without saving), then load what was saved.
+    const savedProfile = store.getState().userProfile!;
+    const { useAppStore } = await import("@/store/useAppStore");
+    const storage = useAppStore.persist.getOptions().storage!;
+    const stored = (await storage.getItem("dailyplate-storage"))!.state as { userProfile: UserProfile };
+    expect(stored.userProfile.eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    store.setState({ userProfile: withMeals(savedProfile, ["breakfast", "dinner"]) });
+    await storage.setItem("dailyplate-storage", { state: { ...stored } as never, version: 0 });
+    await useAppStore.persist.rehydrate();
+    expect(store.getState().userProfile!.eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    // Sync: the profile unit carries it, and reading it back keeps lunch on.
+    const { toUnits, fromUnits } = await import("@/sync/syncDoc");
+    const s = store.getState();
+    const back = fromUnits(toUnits(s as never), s as never, s.todayDateKey);
+    expect((back.userProfile as UserProfile).eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    expect(back.dailyPlans[day(1)]!.map((m) => m.slot)).toEqual(["breakfast", "lunch", "dinner"]);
+  });
+
+  it("turning a meal off removes it from today on, except a meal already eaten (D11 at noon) or locked", async () => {
+    // Noon: today's breakfast is assumed eaten.
+    const store = await setup({ assumeMeals: true });
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    store.setState({ lockedMeals: [mealLockKey(day(2), "breakfast")] });
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
+    const s = store.getState();
+    expect(slotsOn(s, day(0))).toEqual(["breakfast", "dinner"]);
+    expect(slotsOn(s, day(1))).toEqual(["dinner"]);
+    expect(slotsOn(s, day(2))).toEqual(["breakfast", "dinner"]);
+    expect(slotsOn(s, day(-1))).toEqual(["breakfast", "dinner"]);
+  });
+
+  it("a meal turned on after its time today starts tomorrow; a day with no plan stays empty", async () => {
+    const store = await setup({ assumeMeals: true });
+    // Breakfast is off; it's noon, so a breakfast added today would count as eaten at once.
+    const plans = Object.fromEntries([0, 1].map((i) => [day(i), [meal("dinner", dinner)]]));
+    store.setState({ dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "dinner"]));
+    const s = store.getState();
+    expect(slotsOn(s, day(0))).toEqual(["dinner"]);
+    expect(slotsOn(s, day(1))).toEqual(["breakfast", "dinner"]);
+    expect(s.dailyPlans[day(5)]).toBeUndefined();
+  });
+
+  it("saving the same meals changes no plan", async () => {
+    const store = await setup();
+    const before = store.getState().dailyPlans;
+    store.getState().setUserProfile({ ...store.getState().userProfile! });
+    expect(store.getState().dailyPlans).toBe(before);
+  });
+});
