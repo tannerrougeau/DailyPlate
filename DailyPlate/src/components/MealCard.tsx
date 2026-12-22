@@ -120,8 +120,6 @@ export function MealCard({
   }, [sizeUndo]);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [elseOpen, setElseOpen] = useState(false);
-  // Q3: after a dislike from the menu, offer a swap once.
-  const [askSwap, setAskSwap] = useState(false);
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
   const restoreDay = useAppStore((s) => s.restoreDay);
@@ -214,10 +212,9 @@ export function MealCard({
     setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
   }
 
+  /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
   function handleDislike() {
-    const adding = !dislike;
     toggleDislike(recipe.id);
-    setAskSwap(adding && actions.swap);
   }
 
   function handleVariationChange(nextVariationId: string) {
@@ -462,25 +459,6 @@ export function MealCard({
                 dateKey={effectiveDateKey}
               />
             </div>
-          </div>
-        )}
-        {askSwap && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2" role="status">
-            <p className="min-w-0 flex-1 text-xs font-medium text-slate-700">Swap it for something else?</p>
-            <button
-              type="button"
-              onClick={() => {
-                setAskSwap(false);
-                setSwapFromNotice(false);
-                setReplaceOpen(true);
-              }}
-              className="rounded-lg bg-[#2563EB] px-3 py-1 text-xs font-semibold text-white"
-            >
-              Swap
-            </button>
-            <button type="button" onClick={() => setAskSwap(false)} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600">
-              Not now
-            </button>
           </div>
         )}
       </article>

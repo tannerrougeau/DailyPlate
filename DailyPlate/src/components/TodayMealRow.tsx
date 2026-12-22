@@ -88,8 +88,6 @@ export function TodayMealRow({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
-  // Q3: after a thumbs-down, offer a swap once.
-  const [askSwap, setAskSwap] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
     effectiveCarbVariationId(meal),
@@ -174,11 +172,9 @@ export function TodayMealRow({
     locked: mealLocked || dayLocked,
     eatenInstead: isEatenInstead(recipe),
   });
-  /** Q3: dislike this recipe only; a new dislike offers a swap. */
+  /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
   function thumbsDown() {
-    const adding = !dislike;
     toggleDislike(recipe.id);
-    setAskSwap(adding && actions.swap);
   }
 
   if (bought && isSourceSlot(slot)) {
@@ -336,24 +332,6 @@ export function TodayMealRow({
               <ThumbsDown className={`h-4 w-4 ${dislike ? "fill-current" : ""}`} />
             </button>
           )}
-        </div>
-      )}
-      {askSwap && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2" role="status">
-          <p className="min-w-0 flex-1 text-xs font-medium text-slate-700">Swap it for something else?</p>
-          <button
-            type="button"
-            onClick={() => {
-              setAskSwap(false);
-              setSwapOpen(true);
-            }}
-            className="rounded-lg bg-[#2563EB] px-3 py-1 text-xs font-semibold text-white"
-          >
-            Swap
-          </button>
-          <button type="button" onClick={() => setAskSwap(false)} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600">
-            Not now
-          </button>
         </div>
       )}
 
