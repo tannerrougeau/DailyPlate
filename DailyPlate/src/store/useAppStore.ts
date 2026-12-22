@@ -198,6 +198,83 @@ function replaceRecipeInPlan(get: () => AppState, recipeId: string): ReplacedMea
   return out;
 }
 
+/**
+ * D13: the meals eaten changed from `prevSlots` to the profile's slots. From today on, on days
+ * that already have a plan (not locked): a meal turned off is removed unless it was eaten,
+ * assumed eaten (D11) or locked; a meal turned on gets a recipe, except today once its time has
+ * passed (D11 would count it as eaten). Returns the new plans, or null when nothing changes.
+ */
+function plansAfterMealSlotChange(
+  s: AppState,
+  prevSlots: MealSlotId[],
+  now: Date = new Date(),
+): Pick<AppState, "dailyPlans" | "plannedMeals" | "mealTracking"> | null {
+  if (!s.userProfile) return null;
+  const nextSlots = slotsForMealsPerDay(s.userProfile);
+  const added = nextSlots.filter((x) => !prevSlots.includes(x));
+  const removed = prevSlots.filter((x) => !nextSlots.includes(x));
+  if (added.length === 0 && removed.length === 0) return null;
+
+  const library = recipesFor(s);
+  let working: AppState = s;
+  let changed = false;
+  const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
+  keys.add(s.todayDateKey);
+  for (const dateKey of [...keys].sort()) {
+    if (working.lockedDays.includes(dateKey)) continue;
+    const meals = mealsForDate(working, dateKey);
+    if (meals.length === 0) continue; // An unplanned day stays empty (D12 plans today).
+    const tracking = working.mealTracking[dateKey];
+    const assumedFor = (list: PlannedMeal[]) =>
+      new Set(
+        assumedSlots({
+          dateKey,
+          todayKey: working.todayDateKey,
+          meals: list,
+          tracking,
+          now,
+          settings: working.userProfile,
+          unassumed: working.unassumedMeals[dateKey],
+        }),
+      );
+    const assumed = assumedFor(meals);
+    const keepsRemoved = (m: PlannedMeal) =>
+      tracking?.[m.slot] != null || assumed.has(m.slot) || isMealLocked(working.lockedMeals, dateKey, m.slot);
+    let next = meals.filter((m) => !removed.includes(m.slot) || keepsRemoved(m));
+
+    const toAdd = added.filter((slot) => !next.some((m) => m.slot === slot));
+    if (toAdd.length > 0) {
+      const opts = buildGenerateOptions(working, undefined, dateKey);
+      if (opts) {
+        const fresh = generateSlotsPlan(library, opts, toAdd, new Set(next.map((m) => m.recipe.id)));
+        // Today: a meal whose time has passed would count as eaten at once, so it starts tomorrow.
+        const order = opts.slots;
+        const candidate = [...next, ...fresh].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
+        const assumedAfter = assumedFor(candidate);
+        const kept = fresh.filter((m) => !assumedAfter.has(m.slot));
+        if (kept.length > 0) {
+          next = applySlotBeverageDefaults(
+            [...next, ...kept].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)),
+            working.lastBeverageBySlot,
+            next,
+          );
+        }
+      }
+    }
+
+    const same = next.length === meals.length && next.every((m, i) => m === meals[i]);
+    if (same) continue;
+    changed = true;
+    const removedSlots = meals.filter((m) => !next.includes(m)).map((m) => m.slot);
+    let mealTracking = working.mealTracking;
+    for (const slot of removedSlots) mealTracking = clearSlotTracking(mealTracking, dateKey, slot);
+    working = { ...working, ...setDayMeals(working, dateKey, next), mealTracking };
+  }
+  return changed
+    ? { dailyPlans: working.dailyPlans, plannedMeals: working.plannedMeals, mealTracking: working.mealTracking }
+    : null;
+}
+
 /** "A", "A and B", "A, B and C". */
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
@@ -1029,7 +1106,14 @@ export const useAppStore = create<AppState>()(
         })),
 
       setUserProfile: (p) => {
+        const prev = get().userProfile;
         set({ userProfile: withPlanningDefaults(p) });
+        // D13: a meal turned on or off comes onto or off today (if not eaten) and later days;
+        // the portion subscription then re-sizes the other meals.
+        if (prev) {
+          const plans = plansAfterMealSlotChange(get(), slotsForMealsPerDay(prev));
+          if (plans) set(plans);
+        }
         const insight = computePersonalizationInsight(get(), "profile");
         if (insight) set({ personalizationInsight: insight });
       },

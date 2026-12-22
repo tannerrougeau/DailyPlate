@@ -68,7 +68,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const userProfile = useAppStore((s) => s.userProfile);
   const setUserProfile = useAppStore((s) => s.setUserProfile);
   const setTargets = useAppStore((s) => s.setTargets);
-  const targets = useAppStore((s) => s.targets);
 
   const [adults, setAdults] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
@@ -104,9 +103,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   // Load the form once when the sheet opens; sections that apply right away (Personalization,
   // How I eat) must not wipe unsaved edits here.
   const loaded = useRef(false);
+  // True from the first render that shows the loaded form (never save the empty defaults).
+  const [draftReady, setDraftReady] = useState(false);
+  const dislikedAtOpen = useRef<string | null>(null);
   useEffect(() => {
     if (!userProfile || loaded.current) return;
     loaded.current = true;
+    setDraftReady(true);
+    dislikedAtOpen.current = userProfile.dislikedFoodCustom ?? "";
     const counts = resolveHouseholdCounts(userProfile);
     setAdults(counts.adults);
     setChildrenCount(counts.children);
@@ -148,9 +152,46 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     });
   }, [userProfile]);
 
+  // D13: every change saves right away (closing never loses it). Meals on or off save at once,
+  // so the meal split and today's plan follow; typed fields save after a short pause.
+  const saveRef = useRef<() => void>(() => undefined);
+  saveRef.current = () => {
+    const current = useAppStore.getState().userProfile;
+    if (!draftReady || !current) return;
+    const next = withMealSourcePlan(buildProfile(current));
+    if (JSON.stringify(next) === JSON.stringify(current)) return;
+    setUserProfile(next);
+    // Keep current targets (e.g. an applied recommendation) unless a target input changed.
+    setTargets(
+      targetsAfterProfileChange(current, useAppStore.getState().userProfile ?? next, useAppStore.getState().targets),
+    );
+  };
+  const mealsKey = `${eatenMeals.join(",")}|${snacksPerDay}`;
+  useEffect(() => {
+    saveRef.current();
+  }, [mealsKey]);
+  const draftKey = JSON.stringify([
+    adults,
+    childrenCount,
+    members,
+    householdAvoidChips,
+    householdAvoidCustom,
+    minProteinGrams,
+    macroSplitPreference,
+    preferredCuisines,
+    proteinPreference,
+    planningPrefs,
+  ]);
+  useEffect(() => {
+    const t = window.setTimeout(() => saveRef.current(), 400);
+    return () => window.clearTimeout(t);
+  }, [draftKey]);
+  // Save anything still waiting when the sheet closes.
+  useEffect(() => () => saveRef.current(), []);
+
   if (!userProfile) return null;
 
-  const handleSave = () => {
+  function buildProfile(userProfile: UserProfile): UserProfile {
     const nextAdults = clampAdults(adults);
     const nextChildren = clampChildren(childrenCount);
     const parsedProtein = Number(minProteinGrams);
@@ -181,7 +222,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       preferredProteinSources: planningPrefs.preferredProteinSources,
       avoidedProteinSources: planningPrefs.avoidedProteinSources,
       kitchenEquipment: planningPrefs.kitchenEquipment,
-      dislikedFoodCustom: [userProfile.dislikedFoodCustom ?? "", planningPrefs.foodsToAvoid]
+      // From the list as it was when Settings opened, so saving while typing never keeps a half word.
+      dislikedFoodCustom: [dislikedAtOpen.current ?? userProfile.dislikedFoodCustom ?? "", planningPrefs.foodsToAvoid]
         .flatMap((s) => s.split(","))
         .map((s) => s.trim())
         .filter(Boolean)
@@ -200,11 +242,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               heightCm: userProfile.heightCm,
             }),
     };
-    setUserProfile(withMealSourcePlan(next));
-    // Keep current targets (e.g. an applied recommendation) unless a target input changed.
-    setTargets(targetsAfterProfileChange(userProfile, useAppStore.getState().userProfile ?? next, targets));
-    onClose();
-  };
+    return next;
+  }
 
   return (
     <>
@@ -394,22 +433,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
-        <div className="mt-6 flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[52px] flex-1 rounded-2xl border-2 border-slate-200 bg-white py-3 text-base font-semibold text-slate-700"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="min-h-[52px] flex-1 rounded-2xl bg-[#2563EB] py-3 text-base font-semibold text-white"
-          >
-            Save
-          </button>
-        </div>
+        <p className="mt-6 text-center text-xs text-slate-500">Changes save as you make them.</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-3 min-h-[52px] w-full rounded-2xl bg-[#2563EB] py-3 text-base font-semibold text-white"
+        >
+          Done
+        </button>
         <button
           type="button"
           onClick={() => {
