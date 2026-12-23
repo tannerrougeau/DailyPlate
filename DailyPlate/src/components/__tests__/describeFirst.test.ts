@@ -112,4 +112,21 @@ describe("Item 64: Describe it comes first", () => {
     expect(foodLogFromFood("2026-12-23", "lunch", egg, 1, "scan").slot).toBe("lunch");
     expect(foodLogFromFood("2026-12-23", undefined, egg, 1, "scan")).not.toHaveProperty("slot");
   });
+
+  it("added foods show right under Describe it, above the smaller options, and scroll into view", () => {
+    const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
+    expectOrder(src, [
+      "<DescribeBox onFoods",
+      'aria-label="Foods in this meal"',
+      "Cooked with oil or butter?</p>",
+      "<FoodSearchPanel key={searchKey}",
+      "{otherWays}",
+      '"Recent foods"}',
+    ]);
+    expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShowFrom\(rows\.length\)/);
+    // One list, shared by every sheet that adds foods to a meal.
+    for (const f of ["AddMealSheet.tsx", "LogSomethingElseSheet.tsx"]) {
+      expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).toContain("<MealBuilder");
+    }
+  });
 });
