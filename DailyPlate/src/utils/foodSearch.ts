@@ -7,9 +7,9 @@ export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
 /** Raised when the order changes, so results cached in the old order are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v6:";
+export const CACHE_PREFIX = "dailyplate-food-search-v7:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "6";
+export const RANKING_VERSION = "7";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();

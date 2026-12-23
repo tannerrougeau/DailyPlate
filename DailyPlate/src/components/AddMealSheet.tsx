@@ -129,7 +129,7 @@ export function AddMealSheet({
                   onLog={finish}
                   readyToType
                   scan={<ScanButton onPhoto={setScanFile} />}
-                  otherWays={
+                  otherWays={() =>
                     // L9: Add meal only. Bought meals have their own (F6).
                     !fixedSlot && (
                       <button

@@ -261,15 +261,17 @@ export function typicalAmount(food: FoodItem, units: UnitOption[]): { amount: nu
 /** "2 tbsp" of milk, which USDA lists by the cup: add the spoon to the menu rather than show 0.13 cup. */
 function withSpoons(line: BuilderLine, wanted: WantedAmount): BuilderLine {
   const unit = normalizeUnit((wanted.unit ?? "").trim());
-  if (!(unit in TSP_PER) || line.units.some((o) => volumeOf(o.unit) === unit)) return line;
+  const tsps = unit === "fl oz" ? 6 : TSP_PER[unit];
+  if (!tsps || line.units.some((o) => o.unit === unit || volumeOf(o.unit) === unit)) return line;
   const ref = line.units.find((o) => volumeOf(o.unit) && o.grams != null);
   // USDA lists some drinks only by the fluid ounce.
   const flOz = line.units.find((o) => /^fl oz( \((nfs|no ice)\))?$/i.test(o.unit) && o.grams != null);
   // A drink's label serving in ml ("1 bottle (414 ml)") has cups too: 1 cup = 8 fl oz = 240 ml.
   const inMl = !line.food.generic && /\bml\)?$/i.test(line.food.servingLabel) && Boolean(line.food.servingGrams);
   if (!ref && !flOz && !inMl) return line;
-  const perTsp = ref ? ref.grams! / TSP_PER[volumeOf(ref.unit)!]! : (flOz ? flOz.grams! * 8 : 240) / TSP_PER.cup!;
-  const grams = perTsp * TSP_PER[unit]!;
+  const byOunce = flOz && (!ref || unit === "fl oz");
+  const perTsp = byOunce ? flOz.grams! / 6 : ref ? ref.grams! / TSP_PER[volumeOf(ref.unit)!]! : 240 / TSP_PER.cup!;
+  const grams = perTsp * tsps;
   const at = line.units.findIndex((o) => o.unit === "g");
   const units = [...line.units];
   units.splice(at < 0 ? units.length : at, 0, { unit, grams });
