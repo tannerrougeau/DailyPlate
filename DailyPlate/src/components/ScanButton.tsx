@@ -3,6 +3,7 @@ import { Camera } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { SCAN_PRIVACY_NOTE } from "@/utils/scan/scanFlow";
 import { warmBarcodeReader } from "@/utils/scan/barcode";
+import { scanNoticeButton } from "@/utils/confirmWords";
 
 /**
  * Scan: opens the rear camera directly ("Upload a photo" picks a file instead). The first scan on
@@ -63,7 +64,7 @@ export function ScanButton({ onPhoto }: { onPhoto: (file: File) => void }) {
             }}
             className="mt-2 min-h-[40px] rounded-xl bg-[#2563EB] px-5 text-sm font-semibold text-white"
           >
-            OK
+            {scanNoticeButton(pending)}
           </button>
         </div>
       )}

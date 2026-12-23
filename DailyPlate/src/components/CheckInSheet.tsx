@@ -610,7 +610,7 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
           )}
           {proteinTradeOff && (
             <TradeOffSheet
-              title="Protein would take most of the day"
+              title="That's a lot of protein for this many calories"
               text={proteinClashText(proteinTradeOff)}
               choices={[
                 {
@@ -622,7 +622,7 @@ export function CheckInSheet({ onClose }: { onClose: () => void }) {
                   },
                 },
                 {
-                  label: `Use the recommended ${proteinTradeOff.recommendedG} g`,
+                  label: `Use ${proteinTradeOff.recommendedG} g instead`,
                   onChoose: () => {
                     applyCalorieRecommendation(proteinTradeOff.calories, { recommendedG: proteinTradeOff.recommendedG });
                     onClose();

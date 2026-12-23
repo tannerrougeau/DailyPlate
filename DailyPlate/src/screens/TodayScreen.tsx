@@ -52,6 +52,7 @@ import { remainingToday } from "@/utils/snackItems";
 import { QuestionCard } from "@/components/QuestionCard";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { canAskOnOpen, MAX_ON_OPEN, nextQuestions, questionsAllowed, type Question } from "@/utils/questionQueue";
+import { REGENERATE_TODAY } from "@/utils/confirmWords";
 
 const fallbackOrder: MealSlotId[] = ["breakfast", "lunch", "dinner", "snack", "snack_2", "snack_3"];
 
@@ -74,8 +75,6 @@ type Offer =
   /** S10 (b): "Made the whole recipe?" */
   | { kind: "leftovers"; slot: MealSlotId; portionsCooked: number; text: string };
 
-const REGENERATE_CONFIRM =
-  "Regenerate today's meals? This changes today's plan and your grocery list. Meals you kept or marked eaten stay the same.";
 
 export function TodayScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -364,7 +363,7 @@ export function TodayScreen() {
     setExpandedSlot(remaining?.slot ?? null);
     const name = entry.note?.trim() || "something else";
     showUndo({
-      message: `Logged ${name} for ${slotName(slot)}; the rest of today is re-sized`,
+      message: `Logged ${name} for ${slotName(slot)}. The rest of today now fits`,
       undo: () => restoreDay(todayDateKey, previous.meals, previous.tracking),
     });
   }
@@ -398,7 +397,7 @@ export function TodayScreen() {
     } else {
       setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, true);
       showUndo({
-        message: "Re-balanced the rest of today",
+        message: "The rest of today now fits",
         undo: () => setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, false),
       });
     }
@@ -588,7 +587,7 @@ export function TodayScreen() {
         {offer && (
           <RebalanceOffer
             text={offer.text}
-            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Yes, place them" : "Re-balance"}
+            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Place leftovers" : "Make the rest fit"}
             onYes={() => acceptOffer(offer)}
             onNo={() => {
               if (offer.kind === "leftovers") declineLeftoverOffer(todayDateKey, offer.slot);
@@ -630,14 +629,14 @@ export function TodayScreen() {
         )}
       {confirmRegenerate && (
         <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <p className="text-sm font-medium leading-relaxed text-slate-800">{REGENERATE_CONFIRM}</p>
+          <p className="text-sm font-medium leading-relaxed text-slate-800">{REGENERATE_TODAY.line}</p>
           <div className="mt-3 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setConfirmRegenerate(false)}
               className="min-h-[36px] rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600"
             >
-              Cancel
+              {REGENERATE_TODAY.cancel}
             </button>
             <button
               type="button"
@@ -647,7 +646,7 @@ export function TodayScreen() {
               }}
               className="min-h-[36px] rounded-xl bg-[#2563EB] px-3 text-sm font-semibold text-white"
             >
-              Regenerate
+              {REGENERATE_TODAY.confirm}
             </button>
           </div>
         </div>
