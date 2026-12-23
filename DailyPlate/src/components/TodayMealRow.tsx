@@ -50,14 +50,13 @@ import { keepInPlace } from "@/utils/scrollAnchor";
 import { DaySizeRow, daySizeText } from "@/components/DaySizeRow";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
-import { ASSUMED_LABEL, assumedRowLabel } from "@/utils/assumedMeals";
 
 export function TodayMealRow({
   meal,
   dateKey,
   expanded,
   upNext,
-  trackingEntry: shownEntry,
+  trackingEntry,
   onToggleExpand,
   onLog,
   onMealPrep,
@@ -78,10 +77,6 @@ export function TodayMealRow({
   onAteSomethingElse?: (entry: MealTrackingEntry) => void;
 }) {
   const { recipe, slot } = meal;
-  // D11: an assumed meal counts in the day's progress but isn't a log; its controls stay open.
-  const assumed = shownEntry?.assumed === true;
-  const trackingEntry = assumed ? undefined : shownEntry;
-  const unassumeMeal = useAppStore((s) => s.unassumeMeal);
   const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
   const [menuOpen, setMenuOpen] = useState(false);
   const [elseOpen, setElseOpen] = useState(false);
@@ -125,7 +120,7 @@ export function TodayMealRow({
   const mealLocked = useAppStore((s) => isMealLocked(s.lockedMeals, dateKey, slot));
   const dayLocked = useAppStore((s) => s.lockedDays.includes(dateKey));
   // Eaten, kept or locked meals keep their amounts, so there's nothing to resize.
-  const canSizeToday = !shownEntry && !meal.kept && !mealLocked;
+  const canSizeToday = !trackingEntry && !meal.kept && !mealLocked;
   function chooseDaySize(size: DaySize | null) {
     const previous = setMealDaySize(dateKey, slot, size);
     if (previous === undefined || previous === size) return;
@@ -186,8 +181,6 @@ export function TodayMealRow({
         dateKey={dateKey}
         target={meal.portion?.target ?? { calories: macros.calories, protein: macros.protein }}
         trackingEntry={trackingEntry}
-        assumed={assumed}
-        onUnassume={() => unassumeMeal(dateKey, slot)}
         onLog={onLog}
         onCookInstead={() => setSourceToday("cook")}
       />
@@ -204,10 +197,8 @@ export function TodayMealRow({
 
   return (
     <article
-      className={`overflow-hidden rounded-2xl border shadow-sm transition-colors ${assumed ? "bg-slate-50" : "bg-white"} ${
-        assumed
-          ? "border-slate-200"
-          : upNext && !trackingEntry
+      className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors ${
+        upNext && !trackingEntry
           ? "border-[#2563EB] ring-2 ring-[#2563EB]/15"
           : checked
             ? "border-emerald-200"
@@ -235,11 +226,8 @@ export function TodayMealRow({
 
         <button
           type="button"
-          // D11: an assumed meal is greyed out; tapping it unmarks it for today.
-          onClick={(e) => (assumed ? unassumeMeal(dateKey, slot) : keepInPlace(e.currentTarget, onToggleExpand))}
-          aria-label={assumed ? assumedRowLabel(SLOT_LABELS[slot]) : undefined}
-          data-assumed={assumed || undefined}
-          className={`flex min-w-0 flex-1 items-center gap-2.5 text-left ${assumed ? "opacity-50 grayscale" : ""}`}
+          onClick={(e) => keepInPlace(e.currentTarget, onToggleExpand)}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
           <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
             <RecipeImage recipe={recipe} fill />
@@ -247,17 +235,12 @@ export function TodayMealRow({
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {SLOT_LABELS[slot]}
-              {assumed && (
-                <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-600">
-                  {ASSUMED_LABEL}
-                </span>
-              )}
               {isLeftoverMeal(meal) && (
                 <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
                   {LEFTOVER_LABEL}
                 </span>
               )}
-              {upNext && !trackingEntry && !assumed && (
+              {upNext && !trackingEntry && (
                 <span className="rounded-full bg-[#2563EB]/10 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#2563EB]">
                   Up next
                 </span>

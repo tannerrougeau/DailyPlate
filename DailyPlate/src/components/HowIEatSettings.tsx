@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { choiceChip } from "@/components/choiceChip";
 import { useAppStore } from "@/store/useAppStore";
 import type { UserProfile } from "@/types/profile";
-import { ASSUME_MEALS_LABEL, ASSUMED_SLOTS, DEFAULT_ASSUME_TIMES, assumeOn } from "@/utils/assumedMeals";
 import {
   AUTO_SIDES_HINT,
   BUDGET_OPTIONS,
@@ -47,7 +46,6 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
         <h3 className="text-base font-semibold text-slate-900">How I eat</h3>
         <p className="text-xs text-slate-500">Optional. Your plan works either way.</p>
       </div>
-      <AssumeMealsRow />
       {MEAL_SOURCE_SLOTS.map((slot) => (
         <Row key={slot} label={capitalize(slot)}>
           {MEAL_SOURCE_OPTIONS.map((o) => (
@@ -126,66 +124,3 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
   );
 }
 
-/** D11: one row, "Count meals as eaten after set times", with the breakfast and lunch times under it. */
-export function AssumeMealsRow() {
-  const profile = useAppStore((s) => s.userProfile);
-  const setProfileFields = useAppStore((s) => s.setProfileFields);
-  if (!profile) return null;
-  return <AssumeMealsRowView profile={profile} setProfileFields={setProfileFields} />;
-}
-
-export function AssumeMealsRowView({
-  profile,
-  setProfileFields,
-}: {
-  profile: UserProfile;
-  setProfileFields: (fields: Partial<UserProfile>, what: string) => unknown;
-}) {
-  const on = assumeOn(profile);
-  return (
-    <div className="rounded-2xl border border-slate-200" data-setting="assume-meals">
-      <label className="flex min-h-[48px] items-center justify-between gap-3 px-3 text-sm font-medium text-slate-800">
-        <span>{ASSUME_MEALS_LABEL}</span>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={on}
-          onChange={(e) =>
-            setProfileFields(
-              { assumeMeals: e.target.checked },
-              e.target.checked ? "Meals count as eaten after set times" : "Meals count only when you mark them",
-            )
-          }
-          className="h-5 w-5 shrink-0 accent-[#2563EB]"
-        />
-      </label>
-      {on && (
-        <div className="space-y-2 border-t border-slate-100 px-3 py-2.5">
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {ASSUMED_SLOTS.map((slot) => (
-              <label key={slot} className="flex items-center gap-2 text-sm text-slate-700">
-                {capitalize(slot)} after
-                <input
-                  type="time"
-                  value={profile.assumeTimes?.[slot] ?? DEFAULT_ASSUME_TIMES[slot]}
-                  onChange={(e) => {
-                    if (!e.target.value) return;
-                    setProfileFields(
-                      { assumeTimes: { ...(profile.assumeTimes ?? {}), [slot]: e.target.value } },
-                      `${capitalize(slot)} counts as eaten after ${e.target.value}`,
-                    );
-                  }}
-                  className="rounded-lg border border-slate-200 px-2 py-1 text-sm"
-                />
-              </label>
-            ))}
-          </div>
-          <p className="text-xs text-slate-500">
-            Breakfast and lunch you haven&apos;t marked by then count as eaten as planned and turn grey. Tap one to
-            unmark it. Dinner is never counted this way.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}

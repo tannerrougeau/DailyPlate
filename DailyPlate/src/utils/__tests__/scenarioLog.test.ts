@@ -522,9 +522,8 @@ describe("S-012 (Q3): disliking Cottage Cheese Pudding on a planned breakfast", 
     expect(s.dislikeUndo).toBeNull();
   });
 
-  it("an eaten, assumed-eaten (D11), kept or locked meal keeps it", async () => {
-    // Noon: breakfast is assumed eaten today.
-    const store = await setup({ assumeMeals: true });
+  it("an eaten, kept or locked meal keeps it; an unmarked one today is replaced (D11: nothing is assumed)", async () => {
+    const store = await setup();
     const { mealLockKey } = await import("@/utils/mealLocks");
     const plans = store.getState().dailyPlans;
     store.setState({
@@ -540,8 +539,8 @@ describe("S-012 (Q3): disliking Cottage Cheese Pudding on a planned breakfast", 
     });
     store.getState().toggleDislike(pudding.id);
     const s = store.getState();
-    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
-    expect(s.dislikeUndo).toBeNull();
+    for (const d of [1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(breakfastOn(s, day(0)).id).not.toBe(pudding.id);
   });
 
   it("removing a dislike changes no plans", async () => {
@@ -785,28 +784,31 @@ describe("S-014 (D13): turning lunch on in Settings (had breakfast and dinner on
     expect(back.dailyPlans[day(1)]!.map((m) => m.slot)).toEqual(["breakfast", "lunch", "dinner"]);
   });
 
-  it("turning a meal off removes it from today on, except a meal already eaten (D11 at noon) or locked", async () => {
-    // Noon: today's breakfast is assumed eaten.
-    const store = await setup({ assumeMeals: true });
+  it("turning a meal off removes it from today on, except a meal already marked or locked", async () => {
+    const store = await setup();
     const { mealLockKey } = await import("@/utils/mealLocks");
-    store.setState({ lockedMeals: [mealLockKey(day(2), "breakfast")] });
+    store.setState({
+      lockedMeals: [mealLockKey(day(2), "breakfast")],
+      mealTracking: { [day(1)]: { breakfast: { status: "all", loggedAt: "2026-12-15T08:00:00.000Z" } } },
+    });
     store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
     const s = store.getState();
-    expect(slotsOn(s, day(0))).toEqual(["breakfast", "dinner"]);
-    expect(slotsOn(s, day(1))).toEqual(["dinner"]);
+    // D11: today's unmarked breakfast isn't assumed eaten, so it goes.
+    expect(slotsOn(s, day(0))).toEqual(["dinner"]);
+    expect(slotsOn(s, day(1))).toEqual(["breakfast", "dinner"]);
     expect(slotsOn(s, day(2))).toEqual(["breakfast", "dinner"]);
     expect(slotsOn(s, day(-1))).toEqual(["breakfast", "dinner"]);
   });
 
-  it("a meal turned on after its time today starts tomorrow; a day with no plan stays empty", async () => {
-    const store = await setup({ assumeMeals: true });
-    // Breakfast is off; it's noon, so a breakfast added today would count as eaten at once.
+  it("a meal turned on applies today too, even after its usual time; a day with no plan stays empty", async () => {
+    const store = await setup();
+    // Breakfast is off; it's noon. Nothing is assumed eaten (D11), so today gets a breakfast.
     const plans = Object.fromEntries([0, 1].map((i) => [day(i), [meal("dinner", dinner)]]));
     store.setState({ dailyPlans: plans, plannedMeals: plans[day(0)]! });
     store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
     store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "dinner"]));
     const s = store.getState();
-    expect(slotsOn(s, day(0))).toEqual(["dinner"]);
+    expect(slotsOn(s, day(0))).toEqual(["breakfast", "dinner"]);
     expect(slotsOn(s, day(1))).toEqual(["breakfast", "dinner"]);
     expect(s.dailyPlans[day(5)]).toBeUndefined();
   });
@@ -827,58 +829,36 @@ describe("S-015 (D11): 5:40 pm, nothing logged today", () => {
     meal("dinner", byName("Turkey & Black Bean Chili")),
   ];
 
-  it("breakfast is assumed from 11 am and lunch from 4 pm; dinner never", async () => {
-    const { assumedSlots } = await import("@/utils/assumedMeals");
-    const base = { dateKey: today, todayKey: today, meals: plan(), tracking: undefined, settings: {} };
-    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 17, 40) })).toEqual(["breakfast", "lunch"]);
-    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 15, 40) })).toEqual(["breakfast"]);
-    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 23, 59) })).not.toContain("dinner");
+  it("breakfast and lunch stay as planned until marked: Today's totals count only what was marked", async () => {
+    vi.setSystemTime(new Date(2026, 11, 14, 17, 40));
+    const { sumTrackedMacros } = await import("@/utils/mealTracking");
+    const meals = plan();
+    expect(sumTrackedMacros(meals, undefined).eaten.calories).toBe(0);
+    const lunch = { status: "all" as const, loggedAt: new Date().toISOString() };
+    const marked = sumTrackedMacros(meals, { lunch }).eaten.calories;
+    expect(marked).toBeCloseTo(macrosForMeal(meals[1]!).calories, 0);
+    // Even late at night, before the day ends at 2 am (D14).
+    vi.setSystemTime(new Date(2026, 11, 15, 1, 30));
+    expect(sumTrackedMacros(meals, { lunch }).eaten.calories).toBe(marked);
   });
 
-  it("Today shows both greyed out and labeled Assumed; tapping one unmarks it for today", async () => {
+  it("nothing is greyed out or labeled Assumed, and Settings has no time-of-day row", async () => {
     vi.setSystemTime(new Date(2026, 11, 14, 17, 40));
-    const { loadStore } = await import("@/store/__tests__/storeHelpers");
-    const { useAppStore } = await loadStore({});
-    const meals = plan();
-    useAppStore.setState({ todayDateKey: today, dailyPlans: { [today]: meals }, plannedMeals: meals, mealTracking: {}, unassumedMeals: {} });
+    const { readFileSync } = await import("node:fs");
     const { createElement } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { TodayMealRow } = await import("@/components/TodayMealRow");
-    const { withAssumed } = await import("@/utils/assumedMeals");
-    const tracking = withAssumed({ dateKey: today, todayKey: today, meals, tracking: undefined, now: new Date(), settings: useAppStore.getState().userProfile });
-    const row = (m: PlannedMeal) =>
-      renderToStaticMarkup(
-        createElement(TodayMealRow, { meal: m, dateKey: today, expanded: false, upNext: false, trackingEntry: tracking?.[m.slot], onToggleExpand: () => {}, onLog: () => {} }),
+    for (const m of plan()) {
+      const html = renderToStaticMarkup(
+        createElement(TodayMealRow, { meal: m, dateKey: today, expanded: false, upNext: false, onToggleExpand: () => {}, onLog: () => {} }),
       );
-    for (const m of meals.slice(0, 2)) {
-      const html = row(m);
-      expect(html).toContain("data-assumed");
-      expect(html).toMatch(/grayscale/);
-      expect(html).toContain(">Assumed<");
+      expect(html).not.toMatch(/Assumed|grayscale|opacity-50/);
+      expect(html).toContain(`Mark ${m.slot.charAt(0).toUpperCase()}${m.slot.slice(1)} eaten`);
     }
-    expect(row(meals[2]!)).not.toContain("data-assumed");
-    useAppStore.getState().unassumeMeal(today, "breakfast");
-    const after = withAssumed({ dateKey: today, todayKey: today, meals, tracking: undefined, now: new Date(), settings: useAppStore.getState().userProfile, unassumed: useAppStore.getState().unassumedMeals[today] });
-    expect(after?.breakfast).toBeUndefined();
-    expect(after?.lunch?.assumed).toBe(true);
-  });
-
-  it("a bought breakfast is greyed out and labeled too, not shown as an unmarked meal", async () => {
-    const { createElement } = await import("react");
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { BoughtMealCard } = await import("@/components/BoughtMealCard");
-    const m = plan()[0]!;
-    const props = { meal: m, slot: "breakfast" as const, dateKey: today, target: { calories: 500, protein: 30 }, onLog: () => {}, onCookInstead: () => {} };
-    const html = renderToStaticMarkup(createElement(BoughtMealCard, { ...props, assumed: true, onUnassume: () => {} }));
-    expect(html).toContain("data-assumed");
-    expect(html).toContain(">Assumed<");
-    expect(renderToStaticMarkup(createElement(BoughtMealCard, props))).not.toContain("data-assumed");
-  });
-
-  it("Today's clock refreshes when the app comes back on screen (a phone pauses timers in the background)", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../../hooks/useMinuteClock.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/addEventListener\("visibilitychange"/);
+    const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    expect(src("../../components/HowIEatSettings.tsx")).not.toMatch(/Count (meals|unmarked meals) as eaten|assumeTimes/);
+    expect(src("../../screens/TodayScreen.tsx")).not.toMatch(/withAssumed|assumed/i);
+    expect(src("../../screens/GroceryScreen.tsx")).not.toMatch(/withAssumed|assumed/i);
   });
 });
 
