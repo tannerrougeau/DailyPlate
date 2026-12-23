@@ -87,8 +87,8 @@ export function PlanningPrefsSection({
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-lg font-semibold text-slate-900">Preferred protein sources</h3>
-        <p className="text-sm text-slate-500">Leave empty to use everything.</p>
+        <h3 className="text-lg font-semibold text-slate-900">Proteins you like</h3>
+        <p className="text-sm text-slate-500">Leave empty for all.</p>
         <div className="flex flex-wrap gap-2">
           {PROTEIN_SOURCE_PREF_OPTIONS.map((o) => (
             <button
@@ -110,7 +110,7 @@ export function PlanningPrefsSection({
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-lg font-semibold text-slate-900">Protein sources to avoid</h3>
+        <h3 className="text-lg font-semibold text-slate-900">Proteins to skip</h3>
         <div className="flex flex-wrap gap-2">
           {PROTEIN_SOURCE_PREF_OPTIONS.map((o) => (
             <button

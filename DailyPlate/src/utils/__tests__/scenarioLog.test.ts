@@ -1,0 +1,902 @@
+import "@/test/pinnedClock";
+/**
+ * One test group per scenario in docs/planning-rules.md → "Scenario log". Each group is named by
+ * the scenario ID and the rules it covers, so a failing test points straight at the rule.
+ */
+import { describe, expect, it, vi } from "vitest";
+import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
+import type { UserProfile } from "@/types/profile";
+import { allRecipes } from "@/recipes/recipePool";
+import { normalizeUsda, rankAndDedupe, searchRemote } from "@/server/foodSources";
+import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
+import { recipeLibrary } from "@/recipes/recipeLibrary";
+import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
+import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
+import type { FoodItem } from "@/utils/foodTypes";
+import { foodWords, nameTier } from "@/utils/foodWords";
+import { fitsTarget } from "@/utils/goalPortions";
+import { recipeFitForTarget } from "@/utils/macroRedistribution";
+import {
+  applyGoalPortions,
+  fitNotice,
+  mealFoodNutrition,
+  mealPortionLines,
+  sideSuggestionFor,
+  sizeMealToTarget,
+} from "@/utils/mealPortions";
+import { splitMealTargets } from "@/utils/mealTargets";
+import { macrosForMeal } from "@/utils/mealTracking";
+import { pickNextStep, type DayLog } from "@/utils/nextBestStep";
+import { analyzePersonalizationSignals } from "@/utils/personalizationEngine";
+import { withPlanningDefaults } from "@/utils/planningPrefs";
+import { createPlannedMeal } from "@/utils/recipeDisplay";
+
+const library = allRecipes([]);
+const byId = (id: string): Recipe => {
+  const r = library.find((x) => x.id === id);
+  if (!r) throw new Error(`missing recipe ${id}`);
+  return r;
+};
+const byName = (name: string): Recipe => {
+  const r = recipeLibrary.find((x) => x.name === name);
+  if (!r) throw new Error(`missing recipe ${name}`);
+  return r;
+};
+const meal = (slot: MealSlotId, r: Recipe, extra: Partial<PlannedMeal> = {}): PlannedMeal => ({
+  ...createPlannedMeal(slot, r, { scale: 1 }),
+  ...extra,
+});
+
+describe("S-001 (D3, D4, F5): light breakfast, no lunch, one snack at about 2,263 kcal", () => {
+  const daily: DailyTargets = { calories: 2263, protein: 170, carbs: 220, fat: 78, fiber: 32 };
+  const breakfast = library.find((r) => r.mealSlots.includes("breakfast") && !r.tags.includes("packaged"))!;
+  const planned = [
+    meal("breakfast", breakfast),
+    meal("dinner", byName("Turkey & Black Bean Chili")),
+    meal("snack", byId("snack-pkg-string-cheese")),
+  ];
+  const sized = applyGoalPortions(planned, daily, { sizes: { breakfast: "light" } });
+  const at = (slot: MealSlotId) => sized.find((m) => m.slot === slot)!;
+
+  it("breakfast is about 490 kcal (about 22%), not 650 kcal and 50 g protein", () => {
+    const b = at("breakfast").portion!.target;
+    expect(b.calories).toBeGreaterThanOrEqual(460);
+    expect(b.calories).toBeLessThanOrEqual(520);
+    expect(b.calories / daily.calories).toBeGreaterThan(0.2);
+    expect(b.calories / daily.calories).toBeLessThan(0.24);
+    expect(b.protein).toBeLessThan(50);
+  });
+
+  it("the snack aims for 400 kcal: at most 2 string cheese, paired to reach at least 75%", () => {
+    const snack = at("snack");
+    expect(snack.portion!.target.calories).toBe(400);
+    const cheese = mealPortionLines(snack).find((l) => /string cheese/i.test(l.ingredient.name))!;
+    expect(cheese.ingredient.quantity).toBeLessThanOrEqual(2);
+    expect(snack.sides?.length ?? 0).toBeGreaterThan(0);
+    expect(mealFoodNutrition(snack).calories).toBeGreaterThanOrEqual(400 * 0.75);
+    expect(mealFoodNutrition(snack).calories).toBeLessThanOrEqual(400);
+  });
+
+  it("dinner gets the rest of the day (about 1,370 kcal or more)", () => {
+    const b = at("breakfast").portion!.target.calories;
+    const snackKcal = Math.round(mealFoodNutrition(at("snack")).calories);
+    const d = at("dinner").portion!.target.calories;
+    expect(d).toBeGreaterThanOrEqual(1350);
+    expect(Math.abs(b + snackKcal + d - daily.calories)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("S-002 (Q4): a 4-day meal-prep batch", () => {
+  const chili = byName("Turkey & Black Bean Chili");
+  const today = "2026-11-23";
+  const day = (offset: number) => {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return d.toISOString().slice(0, 10);
+  };
+  const batchDay = (index: number): PlannedMeal => ({
+    ...createPlannedMeal("dinner", chili),
+    mealPrep: { batchId: "batch-1", portionsCooked: 4, portionIndex: index, source: "weekly_prep" },
+  });
+
+  it("counts as one cook event, so the repeat limit never cuts the batch short", () => {
+    const dailyPlans = Object.fromEntries([0, 1, 2, 3].map((i) => [day(i), [batchDay(i + 1)]]));
+    const signals = analyzePersonalizationSignals({ mealTracking: {}, dailyPlans, plannedMeals: [], todayDateKey: today });
+    expect(signals.recentCounts.get(chili.id)).toBe(1);
+    const options = { favoriteIds: [], personalization: { signals } } as unknown as GenerateOptions;
+    expect(signals.recentCounts.get(chili.id)!).toBeLessThan(repeatLimitFor(chili.id, options));
+  });
+});
+
+describe("S-003 (Q6): breakfast skipped most days", () => {
+  const NOW = new Date("2026-11-23T12:00:00Z");
+  const profile = withPlanningDefaults({
+    age: 35, sex: "male", heightCm: 178, weightKg: 80, activityLevel: "moderate", goal: "maintain",
+    mealTiming: null, eatenMeals: ["breakfast", "lunch", "dinner"], snacksPerDay: 1,
+    dislikedFoodChips: [], favoriteFoodChips: [],
+  } as unknown as UserProfile);
+  const lunch = meal("lunch", byId("chicken-burrito-bowl-11"));
+  const eaten: MealTrackingEntry = { status: "all", loggedAt: NOW.toISOString() };
+  const skipped: MealTrackingEntry = { status: "skipped", loggedAt: NOW.toISOString() };
+  const dayKey = (i: number) => new Date(Date.UTC(2026, 10, 22 - i)).toISOString().slice(0, 10);
+  const days: DayLog[] = Array.from({ length: 7 }, (_, i) => ({
+    dateKey: dayKey(i),
+    meals: [meal("breakfast", byId("omelette-ham-tomato-56")), lunch],
+    tracking: { breakfast: skipped, lunch: eaten },
+  }));
+  const targets = { calories: macrosForMeal(lunch).calories, protein: macrosForMeal(lunch).protein };
+
+  it("offers quicker, no-cook breakfasts first, not dropping breakfast", () => {
+    const step = pickNextStep({ todayKey: "2026-11-23", targets, profile, days })!;
+    expect(step.kind).toBe("easierMeal");
+    expect(step.text).toBe("You've skipped breakfast most days. Want quicker, no-cook breakfasts?");
+  });
+});
+
+describe("S-004 (F1): 60 kg woman losing weight, about 1,558 kcal, one snack", () => {
+  const daily: DailyTargets = { calories: 1558, protein: 110, carbs: 160, fat: 50, fiber: 22 };
+  const slots = (["breakfast", "lunch", "dinner", "snack"] as const).map((slot) => ({ slot, kind: "cooked" as const }));
+  const snackTarget = splitMealTargets({ daily, slots }).snack!;
+
+  it("the snack target is about 156 kcal", () => {
+    expect(snackTarget.calories).toBeGreaterThanOrEqual(150);
+    expect(snackTarget.calories).toBeLessThanOrEqual(160);
+  });
+
+  it("a snack fits within 100 kcal (F1; 10% would allow only about 16)", () => {
+    expect(fitsTarget({ calories: snackTarget.calories - 100, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories + 100, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(true);
+    expect(fitsTarget({ calories: snackTarget.calories - 101, protein: 0 }, snackTarget, { caloriesOnly: true })).toBe(false);
+  });
+
+  it("most snack recipes now fit, far more than under a 10% margin", () => {
+    const snacks = library.filter((r) => r.mealSlots.includes("snack"));
+    let fit = 0;
+    let within10 = 0;
+    for (const r of snacks) {
+      const s = sizeMealToTarget(meal("snack", r), snackTarget);
+      if (s.portion!.fits) fit += 1;
+      if (Math.abs(mealFoodNutrition(s).calories - snackTarget.calories) <= snackTarget.calories * 0.1) within10 += 1;
+    }
+    expect(fit).toBeGreaterThanOrEqual(Math.ceil(snacks.length * 0.75));
+    expect(fit).toBeGreaterThan(within10);
+  });
+});
+
+describe("S-005 (F2, F3): Frittata as a 600–800 kcal breakfast or lunch", () => {
+  const frittata = byName("Frittata");
+  const target = (kcal: number): DailyTargets => ({
+    calories: kcal, protein: Math.round(kcal * 0.075), carbs: Math.round(kcal * 0.1), fat: Math.round(kcal * 0.035), fiber: 8,
+  });
+
+  for (const kcal of [600, 700, 800]) {
+    for (const slot of ["breakfast", "lunch"] as const) {
+      it(`${slot} at ${kcal} kcal: falls short at 1.75×, so a whole-food side is offered`, () => {
+        const plain = sizeMealToTarget(meal(slot, frittata), target(kcal));
+        expect(plain.portion!.fits).toBe(false);
+        expect(plain.portion!.kcalGap).toBeLessThan(0);
+        expect(fitNotice(plain)).toMatch(/kcal under your target/);
+        expect(sideSuggestionFor(plain)?.sides.length).toBeGreaterThan(0);
+      });
+    }
+    it(`with "Add sides automatically" on (F3), a generated breakfast at ${kcal} kcal gets the side and fits`, () => {
+      const auto = sizeMealToTarget(meal("breakfast", frittata, { generated: true }), target(kcal), { autoSide: true });
+      expect(auto.sides?.length).toBeGreaterThan(0);
+      expect(auto.portion!.fits).toBe(true);
+    });
+  }
+});
+
+describe("S-006 (F2, F3): Seared chicken thighs at a small calorie target", () => {
+  const thighs = byId("seared-chicken-thighs-roasted-veg-22");
+  const small: DailyTargets = { calories: 300, protein: 30, carbs: 25, fat: 12, fiber: 6 };
+
+  it("stays over target even at the 0.5× limit; offers Swap or Keep, never a side", () => {
+    const sized = sizeMealToTarget(meal("dinner", thighs), small);
+    expect(sized.portion!.fits).toBe(false);
+    expect(sized.portion!.kcalGap).toBeGreaterThan(0);
+    expect(fitNotice(sized)).toMatch(/kcal over your target/);
+    expect(sideSuggestionFor(sized)).toBeNull();
+  });
+
+  it("Keep ends the notice for that meal", () => {
+    const sized = sizeMealToTarget(meal("dinner", thighs), small);
+    expect(fitNotice({ ...sized, kept: true })).toBeNull();
+  });
+
+  it("generation sees it can't fit, so other meals are preferred", () => {
+    expect(recipeFitForTarget(thighs, small).fits).toBe(false);
+  });
+});
+
+describe("S-007 (S10): lunch prep, 3 servings, cooked Monday", () => {
+  const monday = "2026-12-14";
+  const day = (offset: number) => {
+    const d = new Date(`${monday}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const regular = recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!;
+  const week = () => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [day(i), [meal("lunch", regular)]]));
+  const options: GenerateOptions = {
+    dislikedIds: [], dislikedChips: [], dislikedCustom: "", favoriteIds: [], favoriteChips: [], favoriteCustom: "",
+    slots: ["breakfast", "lunch", "dinner"], mealTiming: null, prioritizeMinProtein: false, minimumProteinGrams: null,
+  };
+  const profile = { weeklyMealPrepEnabled: true, weeklyMealPrepSlot: "lunch", weeklyMealPrepRepeatCount: 3, mealsPerDay: 3 } as unknown as UserProfile;
+  const planned = async () => {
+    const { applyWeeklyMealPrepToPlans } = await import("@/utils/weeklyMealPrep");
+    const keys = [0, 1, 2, 3, 4, 5, 6].map(day);
+    return applyWeeklyMealPrepToPlans(keys, week(), profile, options, [], 2000);
+  };
+  const prepDays = (plans: Record<string, PlannedMeal[]>) =>
+    Object.keys(plans).filter((d) => plans[d]!.some((m) => m.slot === "lunch" && m.mealPrep)).sort();
+
+  it("Monday lunch, then Tuesday and Wednesday lunch, not spread across the week", async () => {
+    const plans = await planned();
+    expect(prepDays(plans)).toEqual([day(0), day(1), day(2)]);
+    for (const i of [3, 4, 5, 6]) expect(plans[day(i)]![0]!.recipe.id).toBe(regular.id);
+    expect(plans[day(1)]![0]!.mealPrep).toMatchObject({ portionIndex: 2, cookDateKey: day(0) });
+  });
+
+  it("still one cook event for the repeat limit (Q4)", async () => {
+    const plans = await planned();
+    const prep = plans[day(0)]![0]!.recipe.id;
+    const signals = analyzePersonalizationSignals({ mealTracking: {}, dailyPlans: plans, plannedMeals: [], todayDateKey: day(0) });
+    expect(signals.recentCounts.get(prep)).toBe(1);
+  });
+
+  it("the user can move a leftover within 4 days of cooking; the day it leaves gets its lunch back", async () => {
+    const { leftoverMoveTargets, moveLeftover } = await import("@/utils/leftovers");
+    const plans = await planned();
+    const view = { dailyPlans: plans, mealTracking: {}, lockedDays: [], lockedMeals: [], isBought: () => false };
+    expect(leftoverMoveTargets(view, day(1), "lunch")).toEqual([day(3), day(4)]);
+    const moved = moveLeftover(view, day(1), "lunch", day(3))!;
+    expect(prepDays(moved)).toEqual([day(0), day(2), day(3)]);
+    expect(moved[day(1)]![0]!.recipe.id).toBe(regular.id);
+    expect(moved[day(3)]![0]!.mealPrep).toMatchObject({ portionIndex: 3 });
+    expect(moveLeftover(view, day(1), "lunch", day(5))).toBeNull();
+  });
+});
+
+describe("S-008 (S10): manual meal prep, 7 portions, one person", () => {
+  const monday = "2026-12-14";
+  const day = (offset: number) => {
+    const d = new Date(`${monday}T12:00:00`);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  it("suggests at most 5 portions per person (cook day plus 4); more people raise the limit", async () => {
+    const { maxSuggestedPortions, mealPrepPlacement, suggestMealPrepDateKeys } = await import("@/utils/mealPrep");
+    expect(maxSuggestedPortions(1)).toBe(5);
+    expect(maxSuggestedPortions(2)).toBe(10);
+    const one = mealPrepPlacement(7, 1, 0);
+    const suggested = suggestMealPrepDateKeys(new Date(`${monday}T12:00:00`), one.daysNeeded, []);
+    expect(suggested).toEqual([0, 1, 2, 3, 4].map(day));
+    expect(mealPrepPlacement(7, 1, suggested.length).unplacedText).toBe("2 portions not placed yet. Pick days for them or lower the count.");
+    // Two people: 10 portions over the same 5 days, nothing left over.
+    const two = mealPrepPlacement(10, 2, 0);
+    expect(suggestMealPrepDateKeys(new Date(`${monday}T12:00:00`), two.daysNeeded, [])).toEqual([0, 1, 2, 3, 4].map(day));
+    expect(mealPrepPlacement(10, 2, 5)).toMatchObject({ placedPortions: 10, unplaced: 0, unplacedText: null });
+  });
+
+  it("a day picked past the window gets the freeze note; groceries and cooking follow the portions placed", async () => {
+    const { mealPrepPlacement } = await import("@/utils/mealPrep");
+    const { isFreezerPortion } = await import("@/utils/leftovers");
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const prep = recipeLibrary.find((r) => r.mealSlots.includes("dinner"))!;
+    const other = recipeLibrary.find((r) => r.mealSlots.includes("dinner") && r.id !== prep.id)!;
+    const plans = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [day(i), [meal("dinner", other)]]));
+    useAppStore.setState({ todayDateKey: day(0), dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    // 7 typed, one person; the user picks the 5 suggested days plus Sunday (6 days after cooking).
+    const picked = [0, 1, 2, 3, 4, 6].map(day);
+    const placement = mealPrepPlacement(7, 1, picked.length);
+    expect(placement).toMatchObject({ placedDays: 6, placedPortions: 6, unplaced: 1 });
+    expect(placement.unplacedText).toBe("1 portion not placed yet. Pick days for them or lower the count.");
+    useAppStore.getState().assignMealPrepBatch({ recipe: prep, slot: "dinner", portionsCooked: placement.placedDays, dateKeys: picked });
+    const s = useAppStore.getState();
+    const at = (n: number) => s.dailyPlans[day(n)]!.find((m) => m.slot === "dinner")!;
+    expect(isFreezerPortion(at(6), day(6), s.dailyPlans)).toBe(true);
+    expect(isFreezerPortion(at(4), day(4), s.dailyPlans)).toBe(false);
+    expect(at(5).recipe.id).toBe(other.id);
+    expect(at(0).mealPrep!.portionsCooked).toBe(6);
+    expect(batchServings(at(0), 1)).toBe(6);
+    const all = batchLines(picked.map((d) => ({ meal: s.dailyPlans[d]!.find((m) => m.slot === "dinner")!, householdMult: 1 })));
+    const single = batchLines([{ meal: at(0), householdMult: 1 }]);
+    const name = single.find((l) => l.ingredient.quantity > 0)!.ingredient.name;
+    const ratio = all.find((l) => l.ingredient.name === name)!.ingredient.quantity / single.find((l) => l.ingredient.name === name)!.ingredient.quantity;
+    expect(ratio).toBeGreaterThan(5);
+    expect(ratio).toBeLessThan(7);
+  });
+});
+
+describe("S-008 (S10): counts in steps of the household size; saved batches unchanged", () => {
+  it("Custom moves in steps of the household, so every count fills whole days", async () => {
+    const { mealPrepPlacement, portionPresets, snapPortions } = await import("@/utils/mealPrep");
+    expect([1, 2, 3, 7, 9, 10, 12].map((n) => snapPortions(n, 2))).toEqual([2, 2, 4, 8, 10, 10, 12]);
+    expect([1, 2, 3, 7].map((n) => snapPortions(n, 1))).toEqual([2, 2, 3, 7]);
+    expect(portionPresets(1)).toEqual([2, 4, 5]);
+    expect(portionPresets(2)).toEqual([2, 4, 6, 8, 10]);
+    expect(portionPresets(3)).toEqual([6, 15]);
+    for (const n of [2, 4, 6, 8, 10]) {
+      const p = mealPrepPlacement(n, 2, n / 2);
+      expect(p.placedDays * 2, `${n}`).toBe(n);
+      expect(p.unplaced).toBe(0);
+    }
+    // Above the limit, the extra portions are still named.
+    expect(mealPrepPlacement(12, 2, 5).unplacedText).toBe("2 portions not placed yet. Pick days for them or lower the count.");
+  });
+
+  it("a batch saved before stores days of food; its days and amounts read the same", async () => {
+    const { batchServings } = await import("@/utils/mealPortions");
+    const { batchLines } = await import("@/utils/batchPrep");
+    const chili = byName("Turkey & Black Bean Chili");
+    // Saved earlier: 4 days of food for a 2-person household (portionsCooked = days).
+    const days = [1, 2, 3, 4].map((i) => ({
+      ...createPlannedMeal("dinner", chili),
+      mealPrep: { batchId: "old", portionsCooked: 4, portionIndex: i, source: "manual" as const },
+    }));
+    expect(batchServings(days[0]!, 2)).toBe(8);
+    const lines = batchLines(days.map((meal) => ({ meal, householdMult: 2 })));
+    const one = batchLines([{ meal: days[0]!, householdMult: 1 }]);
+    const name = one.find((l) => l.ingredient.quantity > 0)!.ingredient.name;
+    const ratio = lines.find((l) => l.ingredient.name === name)!.ingredient.quantity / one.find((l) => l.ingredient.name === name)!.ingredient.quantity;
+    expect(ratio).toBeGreaterThan(7);
+    expect(ratio).toBeLessThan(9);
+  });
+});
+
+// Item 56 search tests, copied from foodSearch.test.ts.
+describe('S-011 (L3): searching "eggs" to log breakfast', () => {
+  // Real USDA responses (Dec 2026) for the two requests the server makes, replayed by request type.
+  type Fixture = { generic: unknown[]; branded: unknown[] };
+  const fixture = usdaSearch56 as unknown as Record<string, Fixture>;
+  const usdaReplay = (q: string, fail?: "generic" | "branded") =>
+    vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      const branded = (JSON.parse(String(init?.body)).dataType as string[]).includes("Branded");
+      if (fail === (branded ? "branded" : "generic")) return new Response("<html>error</html>", { status: 500 });
+      return new Response(JSON.stringify({ foods: branded ? fixture[q]!.branded : fixture[q]!.generic }), { status: 200 });
+    }) as unknown as typeof fetch;
+  const search = async (q: string, fixtureKey = q) => (await searchRemote(q, "KEY", usdaReplay(fixtureKey))).results;
+  const top = (list: FoodItem[], n = 5) => list.slice(0, n);
+  const label = (f: FoodItem) => (f.brand ? `${f.name} · ${f.brand}` : f.name);
+
+  it("eggs: scrambled, fried and hard-boiled first; no candy or other Branded eggs in the top 5", async () => {
+    const r = await search("eggs");
+    expect(top(r, 3).map((f) => f.name)).toEqual([
+      "Egg omelet or scrambled egg, no added fat",
+      "Egg, whole, fried no added fat",
+      "Egg, whole, cooked, hard-boiled",
+    ]);
+    expect(top(r).every((f) => f.dataset !== "Branded" && f.generic)).toBe(true);
+    const firstBranded = r.findIndex((f) => f.dataset === "Branded");
+    const lastGenericMatch = r.map((f) => f.dataset !== "Branded" && nameTier(foodWords("eggs"), foodWords(f.name)) <= 2).lastIndexOf(true);
+    expect(firstBranded).toBeGreaterThan(lastGenericMatch);
+    // Branded items still come, labeled with their brand.
+    expect(r.filter((f) => f.dataset === "Branded").map(label)).toContain("Eggs · Milky Way");
+  });
+
+  it("egg and eggs give the same order", async () => {
+    const plural = await search("eggs");
+    const singular = await search("egg", "eggs");
+    expect(singular.map((f) => f.id)).toEqual(plural.map((f) => f.id));
+  });
+
+  it("toast: white and whole wheat toasted bread first", async () => {
+    const r = await search("toast");
+    expect(top(r, 2).map((f) => f.name)).toEqual(["Bread, white, toasted", "Bread, whole wheat, toasted"]);
+  });
+
+  it("chicken breast: generic entries first; Branded after every generic name match", async () => {
+    const r = await search("chicken breast");
+    expect(top(r, 3).map((f) => f.name)).toEqual([
+      "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
+      "Chicken, breast, boneless, skinless, raw",
+    ]);
+    const q = foodWords("chicken breast");
+    const firstBranded = r.findIndex((f) => f.dataset === "Branded");
+    const lastGenericMatch = r.map((f) => f.dataset !== "Branded" && nameTier(q, foodWords(f.name)) <= 2).lastIndexOf(true);
+    expect(firstBranded).toBeGreaterThan(lastGenericMatch);
+    expect(r[firstBranded]!.brand).toBeTruthy();
+  });
+
+  it("banana: raw banana first; no Branded item in the top 5", async () => {
+    const r = await search("banana");
+    expect(r[0]!.name).toBe("Banana, raw");
+    expect(top(r).some((f) => f.dataset === "Branded")).toBe(false);
+  });
+
+  it("snickers: a brand search still shows the branded bar first, then Snickers Minis", async () => {
+    const r = await search("snickers");
+    expect(label(r[0]!)).toBe("Snickers Bar · Mars Snackfood");
+    expect(top(r, 3).map((f) => f.name)).toContain("Snickers Minis");
+    // No common forms are mixed into a brand search.
+    expect(r.some((f) => /^Egg|^Bread/.test(f.name))).toBe(false);
+  });
+
+  it("saved and recent foods stay first", async () => {
+    const savedEgg = manualFood({ name: "Egg", servingLabel: "1 large", calories: 72, protein: 6 });
+    expect(searchLocal("eggs", [savedEgg])).toHaveLength(1);
+    const remote = await search("eggs");
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ results: remote }), { status: 200 })) as unknown as typeof fetch;
+    const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
+    expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
+    expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=5");
+  });
+
+  it("names that start with the term rank above names that only contain it", () => {
+    const g = (fdcId: number, description: string) =>
+      normalizeUsda({ fdcId, description, dataType: "Survey (FNDDS)", foodNutrients: [{ nutrientId: 1008, value: 100 }, { nutrientId: 1003, value: 5 }] })!;
+    const names = rankAndDedupe("rice", [g(1, "Pudding, rice"), g(2, "Rice, white, cooked"), g(3, "Fried rice")]).map((f) => f.name);
+    expect(names[0]).toBe("Rice, white, cooked");
+  });
+
+  it("plural matching: eggs = egg, berries = berry; eggplant is not an egg", () => {
+    expect(foodWords("Eggs")).toEqual(["egg"]);
+    expect(foodWords("blueberries tomatoes glass hummus")).toEqual(["blueberry", "tomato", "glass", "hummus"]);
+    expect(nameTier(foodWords("egg"), foodWords("Eggplant, raw"))).toBe(3);
+    expect(nameTier(foodWords("eggs"), foodWords("Egg, whole, raw"))).toBe(1);
+  });
+
+  it("if one USDA request fails, the other's results are used", async () => {
+    const genericDown = await searchRemote("eggs", "KEY", usdaReplay("eggs", "generic"));
+    expect(genericDown.failed).toBe(false);
+    expect(genericDown.results.some((f) => f.dataset === "Branded")).toBe(true);
+    expect(genericDown.errors).toEqual(["USDA search failed (HTTP 500)"]);
+    // Common forms are saved USDA data, so they still lead.
+    expect(genericDown.results[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
+    const brandedDown = await searchRemote("banana", "KEY", usdaReplay("banana", "branded"));
+    expect(brandedDown.failed).toBe(false);
+    expect(brandedDown.results[0]!.name).toBe("Banana, raw");
+  });
+});
+
+describe("S-012 (Q3): disliking Cottage Cheese Pudding on a planned breakfast", () => {
+  const pudding = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const day = (offset: number) => {
+    const d = new Date(2026, 11, 14 + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const eaten = (m: PlannedMeal, date: string): MealTrackingEntry => ({
+    ...macrosForMeal(m),
+    status: "all",
+    loggedAt: `${date}T08:00:00.000Z`,
+    date,
+  } as MealTrackingEntry);
+
+  async function setup(profile: Partial<UserProfile> = { assumeMeals: false }) {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore(profile);
+    const plans = Object.fromEntries(
+      [-1, 0, 1, 2, 3].map((i) => [day(i), [meal("breakfast", pudding), meal("dinner", dinner)]]),
+    );
+    useAppStore.setState({
+      todayDateKey: day(0),
+      dailyPlans: plans,
+      plannedMeals: plans[day(0)]!,
+      favoriteIds: [pudding.id],
+      dislikedIds: [],
+      lockedDays: [],
+      lockedMeals: [],
+      unassumedMeals: {},
+      swapLog: [],
+      dislikeUndo: null,
+      mealTracking: { [day(-1)]: { breakfast: eaten(plans[day(-1)]![0]!, day(-1)) } },
+    });
+    return useAppStore;
+  }
+  const breakfastOn = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string) =>
+    s.dailyPlans[d]!.find((m) => m.slot === "breakfast")!.recipe;
+
+  it("comes off today and every future day, each replaced by another breakfast; the eaten past day keeps it", async () => {
+    const store = await setup();
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    expect(s.dislikedIds).toContain(pudding.id);
+    for (const d of [0, 1, 2, 3].map(day)) {
+      const r = breakfastOn(s, d);
+      expect(r.id).not.toBe(pudding.id);
+      expect(r.mealSlots).toContain("breakfast");
+      expect(s.dailyPlans[d]!.find((m) => m.slot === "dinner")!.recipe.id).toBe(dinner.id);
+    }
+    expect(s.plannedMeals.find((m) => m.slot === "breakfast")!.recipe.id).not.toBe(pudding.id);
+    expect(breakfastOn(s, day(-1)).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toMatchObject({ recipeName: "Cottage Cheese Pudding", days: 4 });
+  });
+
+  it("Undo puts every meal and the like back", async () => {
+    const store = await setup();
+    store.getState().toggleDislike(pudding.id);
+    store.getState().undoDislike();
+    const s = store.getState();
+    for (const d of [-1, 0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.plannedMeals.find((m) => m.slot === "breakfast")!.recipe.id).toBe(pudding.id);
+    expect(s.dislikedIds).not.toContain(pudding.id);
+    expect(s.favoriteIds).toContain(pudding.id);
+    expect(s.dislikeUndo).toBeNull();
+  });
+
+  it("an eaten, kept or locked meal keeps it; an unmarked one today is replaced (D11: nothing is assumed)", async () => {
+    const store = await setup();
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    const plans = store.getState().dailyPlans;
+    store.setState({
+      lockedMeals: [mealLockKey(day(1), "breakfast")],
+      dailyPlans: {
+        ...plans,
+        [day(2)]: plans[day(2)]!.map((m) => (m.slot === "breakfast" ? { ...m, kept: true } : m)),
+      },
+      mealTracking: {
+        ...store.getState().mealTracking,
+        [day(3)]: { breakfast: eaten(plans[day(3)]![0]!, day(3)) },
+      },
+    });
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    for (const d of [1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(breakfastOn(s, day(0)).id).not.toBe(pudding.id);
+  });
+
+  it("removing a dislike changes no plans", async () => {
+    const store = await setup();
+    store.setState({ dislikedIds: [pudding.id], favoriteIds: [] });
+    store.getState().toggleDislike(pudding.id);
+    const s = store.getState();
+    expect(s.dislikedIds).not.toContain(pudding.id);
+    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toBeNull();
+  });
+
+  it("a dislike from before the update comes off today and future days once, with Undo that keeps the dislike", async () => {
+    const store = await setup();
+    // Disliked days ago, before dislikes removed planned meals: still on every breakfast.
+    store.setState({ dislikedIds: [pudding.id], favoriteIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(4);
+    let s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) {
+      expect(breakfastOn(s, d).id).not.toBe(pudding.id);
+      expect(breakfastOn(s, d).mealSlots).toContain("breakfast");
+    }
+    expect(breakfastOn(s, day(-1)).id).toBe(pudding.id);
+    expect(s.dislikeUndo).toMatchObject({ recipeName: "Cottage Cheese Pudding", days: 4 });
+    expect(s.dislikeSweepDone).toBe(true);
+
+    // Undo puts the meals back; the recipe stays disliked.
+    s.undoDislike();
+    s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) expect(breakfastOn(s, d).id).toBe(pudding.id);
+    expect(s.dislikedIds).toEqual([pudding.id]);
+    expect(s.dislikeUndo).toBeNull();
+
+    // It runs once: a later open (or a disliked recipe the user picks on purpose) is left alone.
+    expect(s.sweepDislikedFromPlan()).toBe(0);
+    expect(breakfastOn(store.getState(), day(1)).id).toBe(pudding.id);
+  });
+
+  it("the one-time sweep covers every disliked recipe and names them all", async () => {
+    const store = await setup();
+    const plans = store.getState().dailyPlans;
+    store.setState({ dislikedIds: [pudding.id, dinner.id], favoriteIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(8);
+    const s = store.getState();
+    for (const d of [0, 1, 2, 3].map(day)) {
+      for (const m of s.dailyPlans[d]!) expect([pudding.id, dinner.id]).not.toContain(m.recipe.id);
+    }
+    expect(s.dailyPlans[day(-1)]).toEqual(plans[day(-1)]);
+    expect(s.dislikeUndo).toMatchObject({
+      recipeName: "Cottage Cheese Pudding and Turkey & Black Bean Chili",
+      recipeCount: 2,
+      days: 4,
+    });
+  });
+
+  it("the one-time sweep with nothing to replace shows no toast and still counts as done", async () => {
+    const store = await setup();
+    store.setState({ dislikedIds: [], dislikeSweepDone: false });
+    expect(store.getState().sweepDislikedFromPlan()).toBe(0);
+    expect(store.getState().dislikeUndo).toBeNull();
+    expect(store.getState().dislikeSweepDone).toBe(true);
+  });
+});
+
+describe("S-013 (D12): user never generates meals from the calendar", () => {
+  const pudding = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const yesterday = "2026-12-13";
+  const today = "2026-12-14";
+
+  async function setup() {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const plan = [meal("breakfast", pudding), meal("dinner", dinner)];
+    // The app was last open yesterday; only yesterday is planned.
+    useAppStore.setState({
+      todayDateKey: yesterday,
+      dailyPlans: { [yesterday]: plan },
+      plannedMeals: plan,
+      dislikedIds: [pudding.id],
+      favoriteIds: [],
+      lockedDays: [],
+      lockedMeals: [],
+      autoPlannedDateKey: null,
+      autoPlanNoteSeen: false,
+      groceryCheckedKeys: ["rice"],
+    });
+    return useAppStore;
+  }
+  const open = (store: Awaited<ReturnType<typeof setup>>) => {
+    store.getState().ensureTodaySynced();
+    return store.getState().planTodayIfEmpty();
+  };
+
+  it("opening on a day with no plan generates today, not a copy of yesterday", async () => {
+    const store = await setup();
+    expect(open(store)).toBe(true);
+    const s = store.getState();
+    expect(s.todayDateKey).toBe(today);
+    const meals = s.dailyPlans[today]!;
+    expect(meals.length).toBeGreaterThan(0);
+    expect(meals).not.toBe(s.dailyPlans[yesterday]);
+    expect(meals.map((m) => m.recipe.id)).not.toContain(pudding.id);
+    expect(s.plannedMeals).toBe(meals);
+    expect(s.autoPlannedDateKey).toBe(today);
+    expect(s.grocerySelectedDateKeys).toContain(today);
+    expect(s.groceryCheckedKeys).toEqual(["rice"]);
+    expect(s.dailyPlans[yesterday]![0]!.recipe.id).toBe(pudding.id);
+  });
+
+  it("a day that already has a meal, locked or not, is left as it is", async () => {
+    const store = await setup();
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    const locked = [meal("dinner", dinner)];
+    store.setState({
+      dailyPlans: { ...store.getState().dailyPlans, [today]: locked },
+      lockedMeals: [mealLockKey(today, "dinner")],
+    });
+    expect(open(store)).toBe(false);
+    expect(store.getState().dailyPlans[today]).toBe(locked);
+    expect(store.getState().plannedMeals).toBe(locked);
+  });
+
+  it("plans a day only once: a today cleared afterwards stays empty", async () => {
+    const store = await setup();
+    expect(open(store)).toBe(true);
+    store.getState().clearDayMeals(today);
+    expect(open(store)).toBe(false);
+    expect(store.getState().dailyPlans[today]).toBeUndefined();
+  });
+
+  it("doesn't plan a locked day or without a profile", async () => {
+    const store = await setup();
+    store.setState({ lockedDays: [today] });
+    expect(open(store)).toBe(false);
+    store.setState({ lockedDays: [], userProfile: null });
+    expect(open(store)).toBe(false);
+  });
+
+  it("signed in, it waits for the first sync, but never more than the 10 s account wait", async () => {
+    const { ACCOUNT_CHECK_TIMEOUT_MS, autoPlanReady } = await import("@/sync/accountGate");
+    expect(ACCOUNT_CHECK_TIMEOUT_MS).toBe(10_000);
+    // Signed out: right away.
+    expect(autoPlanReady(false, { status: "off", checkedAccount: false }, false)).toBe(true);
+    // Signed in: not while the first sync is under way, then once it's done (also when it failed).
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, false)).toBe(false);
+    expect(autoPlanReady(true, { status: "synced", checkedAccount: true }, false)).toBe(true);
+    expect(autoPlanReady(true, { status: "notSynced", checkedAccount: true }, false)).toBe(true);
+    // Offline or a sync that never finishes: the wait ends and today is planned anyway.
+    expect(autoPlanReady(true, { status: "syncing", checkedAccount: false }, true)).toBe(true);
+    expect(autoPlanReady(true, { status: "pending", checkedAccount: false }, true)).toBe(true);
+  });
+
+  it("the note shows until dismissed, then never again", async () => {
+    const store = await setup();
+    open(store);
+    const show = () => {
+      const s = store.getState();
+      return s.autoPlannedDateKey === s.todayDateKey && !s.autoPlanNoteSeen;
+    };
+    expect(show()).toBe(true);
+    store.getState().dismissAutoPlanNote();
+    expect(show()).toBe(false);
+  });
+});
+
+describe("S-014 (D13): turning lunch on in Settings (had breakfast and dinner only)", () => {
+  const breakfast = byName("Cottage Cheese Pudding");
+  const dinner = byName("Turkey & Black Bean Chili");
+  const day = (offset: number) => {
+    const d = new Date(2026, 11, 14 + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  async function setup(profile: Partial<UserProfile> = { assumeMeals: false }) {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ ...profile, eatenMeals: ["breakfast", "dinner"], snacksPerDay: 0 });
+    const plans = Object.fromEntries([-1, 0, 1, 2].map((i) => [day(i), [meal("breakfast", breakfast), meal("dinner", dinner)]]));
+    useAppStore.setState({
+      todayDateKey: day(0),
+      dailyPlans: plans,
+      plannedMeals: plans[day(0)]!,
+      lockedDays: [],
+      lockedMeals: [],
+      unassumedMeals: {},
+      mealTracking: {},
+    });
+    return useAppStore;
+  }
+  const slotsOn = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string) => s.dailyPlans[d]!.map((m) => m.slot);
+  const kcal = (s: { dailyPlans: Record<string, PlannedMeal[]> }, d: string, slot: MealSlotId) =>
+    s.dailyPlans[d]!.find((m) => m.slot === slot)!.portion!.target.calories;
+  const withMeals = (p: UserProfile, eatenMeals: UserProfile["eatenMeals"]): UserProfile => ({ ...p, eatenMeals });
+
+  it("lunch is added from today on and the other meals re-size; past days are left alone", async () => {
+    const store = await setup();
+    const dinnerBefore = kcal(store.getState(), day(1), "dinner");
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    const s = store.getState();
+    for (const d of [0, 1, 2].map(day)) {
+      expect(slotsOn(s, d)).toEqual(["breakfast", "lunch", "dinner"]);
+      expect(s.dailyPlans[d]!.find((m) => m.slot === "lunch")!.recipe.mealSlots).toContain("lunch");
+    }
+    expect(slotsOn(s, day(-1))).toEqual(["breakfast", "dinner"]);
+    expect(s.plannedMeals.map((m) => m.slot)).toEqual(["breakfast", "lunch", "dinner"]);
+    // The day's calories are now shared three ways.
+    expect(kcal(s, day(1), "dinner")).toBeLessThan(dinnerBefore);
+    expect(kcal(s, day(1), "lunch")).toBeGreaterThan(0);
+  });
+
+  it("the meal split shows lunch at once", async () => {
+    const store = await setup();
+    const { slotsForMealsPerDay } = await import("@/utils/generateDayPlan");
+    const { splitPreview } = await import("@/utils/mealTargets");
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    const p = store.getState().userProfile!;
+    // What Settings → Meal split reads: the saved profile, so it follows at once.
+    expect(slotsForMealsPerDay(p)).toEqual(["breakfast", "lunch", "dinner"]);
+    const preview = splitPreview(p, slotsForMealsPerDay(p), store.getState().targets.calories);
+    expect(preview.kcal.lunch ?? 0).toBeGreaterThan(0);
+  });
+
+  it("the change is saved right away and survives a reload and a sync", async () => {
+    const store = await setup();
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "lunch", "dinner"]));
+    // Reload: forget it in memory (without saving), then load what was saved.
+    const savedProfile = store.getState().userProfile!;
+    const { useAppStore } = await import("@/store/useAppStore");
+    const storage = useAppStore.persist.getOptions().storage!;
+    const stored = (await storage.getItem("dailyplate-storage"))!.state as { userProfile: UserProfile };
+    expect(stored.userProfile.eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    store.setState({ userProfile: withMeals(savedProfile, ["breakfast", "dinner"]) });
+    await storage.setItem("dailyplate-storage", { state: { ...stored } as never, version: 0 });
+    await useAppStore.persist.rehydrate();
+    expect(store.getState().userProfile!.eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    // Sync: the profile unit carries it, and reading it back keeps lunch on.
+    const { toUnits, fromUnits } = await import("@/sync/syncDoc");
+    const s = store.getState();
+    const back = fromUnits(toUnits(s as never), s as never, s.todayDateKey);
+    expect((back.userProfile as UserProfile).eatenMeals).toEqual(["breakfast", "lunch", "dinner"]);
+    expect(back.dailyPlans[day(1)]!.map((m) => m.slot)).toEqual(["breakfast", "lunch", "dinner"]);
+  });
+
+  it("turning a meal off removes it from today on, except a meal already marked or locked", async () => {
+    const store = await setup();
+    const { mealLockKey } = await import("@/utils/mealLocks");
+    store.setState({
+      lockedMeals: [mealLockKey(day(2), "breakfast")],
+      mealTracking: { [day(1)]: { breakfast: { status: "all", loggedAt: "2026-12-15T08:00:00.000Z" } } },
+    });
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
+    const s = store.getState();
+    // D11: today's unmarked breakfast isn't assumed eaten, so it goes.
+    expect(slotsOn(s, day(0))).toEqual(["dinner"]);
+    expect(slotsOn(s, day(1))).toEqual(["breakfast", "dinner"]);
+    expect(slotsOn(s, day(2))).toEqual(["breakfast", "dinner"]);
+    expect(slotsOn(s, day(-1))).toEqual(["breakfast", "dinner"]);
+  });
+
+  it("a meal turned on applies today too, even after its usual time; a day with no plan stays empty", async () => {
+    const store = await setup();
+    // Breakfast is off; it's noon. Nothing is assumed eaten (D11), so today gets a breakfast.
+    const plans = Object.fromEntries([0, 1].map((i) => [day(i), [meal("dinner", dinner)]]));
+    store.setState({ dailyPlans: plans, plannedMeals: plans[day(0)]! });
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["dinner"]));
+    store.getState().setUserProfile(withMeals(store.getState().userProfile!, ["breakfast", "dinner"]));
+    const s = store.getState();
+    expect(slotsOn(s, day(0))).toEqual(["breakfast", "dinner"]);
+    expect(slotsOn(s, day(1))).toEqual(["breakfast", "dinner"]);
+    expect(s.dailyPlans[day(5)]).toBeUndefined();
+  });
+
+  it("saving the same meals changes no plan", async () => {
+    const store = await setup();
+    const before = store.getState().dailyPlans;
+    store.getState().setUserProfile({ ...store.getState().userProfile! });
+    expect(store.getState().dailyPlans).toBe(before);
+  });
+});
+
+describe("S-015 (D11): 5:40 pm, nothing logged today", () => {
+  const today = "2026-12-14";
+  const plan = () => [
+    meal("breakfast", byName("Cottage Cheese Pudding")),
+    meal("lunch", recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!),
+    meal("dinner", byName("Turkey & Black Bean Chili")),
+  ];
+
+  it("breakfast and lunch stay as planned until marked: Today's totals count only what was marked", async () => {
+    vi.setSystemTime(new Date(2026, 11, 14, 17, 40));
+    const { sumTrackedMacros } = await import("@/utils/mealTracking");
+    const meals = plan();
+    expect(sumTrackedMacros(meals, undefined).eaten.calories).toBe(0);
+    const lunch = { status: "all" as const, loggedAt: new Date().toISOString() };
+    const marked = sumTrackedMacros(meals, { lunch }).eaten.calories;
+    expect(marked).toBeCloseTo(macrosForMeal(meals[1]!).calories, 0);
+    // Even late at night, before the day ends at 2 am (D14).
+    vi.setSystemTime(new Date(2026, 11, 15, 1, 30));
+    expect(sumTrackedMacros(meals, { lunch }).eaten.calories).toBe(marked);
+  });
+
+  it("nothing is greyed out or labeled Assumed, and Settings has no time-of-day row", async () => {
+    vi.setSystemTime(new Date(2026, 11, 14, 17, 40));
+    const { readFileSync } = await import("node:fs");
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TodayMealRow } = await import("@/components/TodayMealRow");
+    for (const m of plan()) {
+      const html = renderToStaticMarkup(
+        createElement(TodayMealRow, { meal: m, dateKey: today, expanded: false, upNext: false, onToggleExpand: () => {}, onLog: () => {} }),
+      );
+      expect(html).not.toMatch(/Assumed|grayscale|opacity-50/);
+      expect(html).toContain(`Mark ${m.slot.charAt(0).toUpperCase()}${m.slot.slice(1)} eaten`);
+    }
+    const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+    expect(src("../../components/HowIEatSettings.tsx")).not.toMatch(/Count (meals|unmarked meals) as eaten|assumeTimes/);
+    expect(src("../../screens/TodayScreen.tsx")).not.toMatch(/withAssumed|assumed/i);
+    expect(src("../../screens/GroceryScreen.tsx")).not.toMatch(/withAssumed|assumed/i);
+  });
+});
+
+describe("D14: the day starts at 2 am", () => {
+  it("at 1:30 am the app still shows the previous day; a log counts toward it; the new day starts at 2 am", async () => {
+    const { appTodayKey } = await import("@/utils/date");
+    expect(appTodayKey(new Date(2026, 11, 15, 1, 30))).toBe("2026-12-14");
+    expect(appTodayKey(new Date(2026, 11, 15, 1, 59))).toBe("2026-12-14");
+    expect(appTodayKey(new Date(2026, 11, 15, 2, 0))).toBe("2026-12-15");
+    expect(appTodayKey(new Date(2026, 11, 14, 23, 0))).toBe("2026-12-14");
+    // Across a month and a year.
+    expect(appTodayKey(new Date(2027, 0, 1, 0, 30))).toBe("2026-12-31");
+
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const meals = [meal("dinner", byName("Turkey & Black Bean Chili"))];
+    useAppStore.setState({
+      todayDateKey: "2026-12-14",
+      dailyPlans: { "2026-12-14": meals },
+      plannedMeals: meals,
+      mealTracking: {},
+      autoPlannedDateKey: null,
+      lockedDays: [],
+      lockedMeals: [],
+    });
+    vi.setSystemTime(new Date(2026, 11, 15, 1, 30));
+    useAppStore.getState().ensureTodaySynced();
+    expect(useAppStore.getState().planTodayIfEmpty()).toBe(false);
+    const s = useAppStore.getState();
+    expect(s.todayDateKey).toBe("2026-12-14");
+    expect(s.dailyPlans["2026-12-15"]).toBeUndefined();
+    s.setMealTracking(s.todayDateKey, "dinner", { status: "all", loggedAt: new Date().toISOString() } as MealTrackingEntry);
+    expect(useAppStore.getState().mealTracking["2026-12-14"]?.dinner?.status).toBe("all");
+
+    vi.setSystemTime(new Date(2026, 11, 15, 2, 0));
+    useAppStore.getState().ensureTodaySynced();
+    expect(useAppStore.getState().planTodayIfEmpty()).toBe(true);
+    expect(useAppStore.getState().todayDateKey).toBe("2026-12-15");
+    expect(useAppStore.getState().dailyPlans["2026-12-15"]!.length).toBeGreaterThan(0);
+  });
+});

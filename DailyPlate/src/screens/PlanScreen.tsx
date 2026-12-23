@@ -1,11 +1,14 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock, X } from "lucide-react";
 import { MealCard } from "@/components/MealCard";
+import { confirmAction, notify } from "@/components/ConfirmHost";
+import { clearDayConfirm, planDaysConfirm, planDaysNotice, replaceDayConfirm } from "@/utils/confirmWords";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import type { PlannedMeal, Recipe } from "@/types";
 import { RollingWeekCalendar } from "@/components/RollingWeekCalendar";
 import { useAppStore } from "@/store/useAppStore";
 import {
+  appDay,
   dateKeysInclusive,
   fromDateKey,
   isDateKeyBefore,
@@ -18,6 +21,7 @@ import { mealsForDateKey } from "@/utils/mealTracking";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useIsWide } from "@/hooks/useIsWide";
+import { weeklyPrepCapNote } from "@/utils/weeklyMealPrep";
 
 function formatDayHeading(key: string): string {
   return fromDateKey(key).toLocaleDateString("en-US", {
@@ -53,7 +57,7 @@ export function PlanScreen() {
   const selectedDateSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const visibleDays = useMemo(
     () =>
-      rollingVisibleWeeks(new Date(), 5 + extraFutureWeeks)
+      rollingVisibleWeeks(appDay(), 5 + extraFutureWeeks)
         .flat()
         .map((d) => toDateKey(d)),
     [extraFutureWeeks],
@@ -101,27 +105,16 @@ export function PlanScreen() {
     setRangeAnchor(null);
   }
 
-  function handleGenerateSelected() {
+  async function handleGenerateSelected() {
     const unlocked = selectedKeys.filter((key) => !lockedDays.includes(key));
     const lockedCount = selectedKeys.length - unlocked.length;
     if (unlocked.length === 0) {
-      window.alert(
-        lockedCount > 0
-          ? `${lockedCount} locked ${lockedCount === 1 ? "day" : "days"} will be skipped.`
-          : "Select days first.",
-      );
+      void notify(planDaysNotice(lockedCount));
       return;
     }
     const withMeals = unlocked.filter((key) => mealsOn(key).length > 0);
-    let message = "";
-    if (withMeals.length > 0) {
-      message = `Replace meals on ${withMeals.length} ${withMeals.length === 1 ? "day" : "days"}?`;
-    }
-    if (lockedCount > 0) {
-      const skip = `${lockedCount} locked ${lockedCount === 1 ? "day" : "days"} will be skipped.`;
-      message = message ? `${message} ${skip}` : skip;
-    }
-    if (message && !window.confirm(message)) return;
+    const ask = planDaysConfirm(withMeals.length, lockedCount);
+    if (ask && !(await confirmAction(ask))) return;
     generateForDateKeys(unlocked);
     exitSelectMode();
   }
@@ -134,6 +127,9 @@ export function PlanScreen() {
           <p className="mt-1 text-sm font-medium text-slate-600">
             {formatHouseholdPlanningLine(userProfile)}
           </p>
+        )}
+        {weeklyPrepCapNote(userProfile) && (
+          <p className="mt-1 text-xs text-slate-500">{weeklyPrepCapNote(userProfile)}</p>
         )}
       </header>
 
@@ -166,6 +162,7 @@ export function PlanScreen() {
       <RollingWeekCalendar
         todayDateKey={todayKey}
         selectedDateKeys={selectedDateSet}
+        viewedDateKey={selectedDateKey}
         selectMode={selectMode}
         onDayClick={(key) => handleDayClick(key)}
         onSelectWeek={handleSelectWeek}
@@ -218,17 +215,13 @@ export function PlanScreen() {
           onClose={() => setSelectedPlanDateKey(null)}
           onGoToDay={(key) => setSelectedPlanDateKey(key)}
           onToggleLock={() => toggleDayLock(selectedDateKey)}
-          onRegenerate={() => {
-            if (selectedMeals.length > 0) {
-              const ok = window.confirm("Replace meals on this day?");
-              if (!ok) return;
-            }
+          onRegenerate={async () => {
+            if (selectedMeals.length > 0 && !(await confirmAction(replaceDayConfirm(formatDayHeading(selectedDateKey))))) return;
             generateDay(selectedDateKey);
           }}
-          onClearDay={() => {
+          onClearDay={async () => {
             if (selectedMeals.length === 0) return;
-            const ok = window.confirm(`Remove meals for ${formatDayHeading(selectedDateKey)}?`);
-            if (!ok) return;
+            if (!(await confirmAction(clearDayConfirm(formatDayHeading(selectedDateKey))))) return;
             clearDayMeals(selectedDateKey);
           }}
           onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}
@@ -311,7 +304,11 @@ function DayDetailSheet({
   }
 
   return (
-    <div className={inline ? "" : "fixed inset-0 z-[80] flex items-end justify-center sm:items-center"}>
+    <div
+      className={inline ? "" : "fixed inset-0 z-[80] flex items-end justify-center sm:items-center"}
+      role={inline ? undefined : "dialog"}
+      aria-modal={inline ? undefined : true}
+    >
       {!inline && (
         <button
           type="button"

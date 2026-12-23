@@ -2,7 +2,6 @@ import type { Recipe } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import {
   DISLIKED_FOOD_CHIPS,
-  FAVORITE_FOOD_CHIPS,
   matchingDislikeChips,
   matchingFavoriteChips,
 } from "@/utils/chipMatching";
@@ -107,29 +106,10 @@ export function buildRecipePreferenceInsight(
   const generatedAt = new Date().toISOString();
 
   if (action === "favorite") {
-    const addedChips = newlyAdded(
-      previousProfile.favoriteFoodChips ?? [],
-      nextProfile.favoriteFoodChips ?? [],
-    );
-    const addedCuisines = newlyAdded(
-      previousProfile.preferredCuisines ?? [],
-      nextProfile.preferredCuisines ?? [],
-    );
-    const chipText = chipLabels(addedChips, FAVORITE_FOOD_CHIPS);
-    const cuisineText = chipLabels(addedCuisines, [...CUISINE_OPTIONS]);
-
-    let preferenceDetail = "";
-    if (chipText.length > 0 && cuisineText.length > 0) {
-      preferenceDetail = ` Updated your preferences with ${chipText.join(", ")} and ${cuisineText.join(", ")} cuisine.`;
-    } else if (chipText.length > 0) {
-      preferenceDetail = ` Updated your food preferences with ${chipText.join(", ")}.`;
-    } else if (cuisineText.length > 0) {
-      preferenceDetail = ` Added ${cuisineText.join(", ")} to your cuisine preferences.`;
-    }
-
+    // Q3: a like acts on this recipe only.
     return {
       id: `pref-fav-${recipe.id}-${Date.now()}`,
-      message: `Saved ${recipe.name} to favorites — future meal plans will suggest more like it.${preferenceDetail}`,
+      message: "We'll plan this recipe more often.",
       generatedAt,
     };
   }

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { BudgetFriendlyTag } from "@/components/BudgetFriendlyTag";
+import { isBudgetFriendly } from "@/utils/recipeFit";
 import { createPortal } from "react-dom";
 import {
   ChefHat,
@@ -10,6 +12,13 @@ import {
   ThumbsDown,
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
+import { AddMealSheet } from "@/components/AddMealSheet";
+import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
+import { foodLogForServings } from "@/utils/mealTracking";
+import { AddToMealSheet } from "@/components/AddToMealSheet";
+import { additionLabel } from "@/utils/freeAdditions";
+import { daySizeText } from "@/components/DaySizeRow";
+import { UndoToast } from "@/components/TodayMealRow";
 import { ReplaceMealSheet } from "@/components/ReplaceMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
@@ -42,8 +51,11 @@ import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { trackingBadgeClass, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
+import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
+import { fromDateKey } from "@/utils/date";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
+import { keepInPlace } from "@/utils/scrollAnchor";
 
 const slotLabel = SLOT_LABELS;
 
@@ -93,8 +105,25 @@ export function MealCard({
 }) {
   const { recipe, slot } = meal;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sizeUndo, setSizeUndo] = useState<{ message: string; undo: () => void } | null>(null);
+  const setMealDaySize = useAppStore((s) => s.setMealDaySize);
+  const moveLeftover = useAppStore((s) => s.moveLeftover);
+  // S10: a manual meal-prep portion more than 4 days after cooking.
+  const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey ?? s.todayDateKey, s.dailyPlans));
+  const restoreDailyPlans = useAppStore((s) => s.restoreDailyPlans);
+  useEffect(() => {
+    if (!sizeUndo) return;
+    const t = window.setTimeout(() => setSizeUndo(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [sizeUndo]);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  const [elseOpen, setElseOpen] = useState(false);
+  const setMealTracking = useAppStore((s) => s.setMealTracking);
+  const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
+  const restoreDay = useAppStore((s) => s.restoreDay);
+  const storedEntry = useAppStore((s) => (dateKey ? s.mealTracking[dateKey]?.[meal.slot] : undefined));
   const [swapFromNotice, setSwapFromNotice] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
@@ -167,6 +196,25 @@ export function MealCard({
   const fat = Math.round(macros.fat);
   const fiber = Math.round(macros.fiber ?? 0);
   const servingLine = formatHouseholdServesLine(userProfile, householdCounts);
+  const loggedEntry = trackingEntry ?? storedEntry;
+  const actions = mealCardActions({
+    isToday: effectiveDateKey === todayDateKey,
+    isPast: effectiveDateKey < todayDateKey,
+    logged: Boolean(loggedEntry),
+    locked: actionsDisabled,
+    eatenInstead: isEatenInstead(recipe),
+  });
+
+  function handleAteIt() {
+    const previous = loggedEntry ?? null;
+    setMealTracking(effectiveDateKey, slot, foodLogForServings(effectiveDateKey, meal, 1));
+    setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
+  }
+
+  /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
+  function handleDislike() {
+    toggleDislike(recipe.id);
+  }
 
   function handleVariationChange(nextVariationId: string) {
     setVariationId(nextVariationId);
@@ -194,6 +242,7 @@ export function MealCard({
         <RecipeImage recipe={recipe} fill priority />
       </div>
       <MealCardMainContent
+        freezer={freezer}
         meal={meal}
         recipe={recipe}
         slot={slot}
@@ -205,7 +254,15 @@ export function MealCard({
         fiber={fiber}
         servingLine={servingLine}
         portionLine={serving?.text ?? null}
-        sidesLine={meal.sides?.length ? `With ${meal.sides.map(sideLabel).join(" + ")}` : null}
+        sidesLine={
+          [
+            meal.sides?.length ? `With ${meal.sides.map(sideLabel).join(" + ")}` : null,
+            meal.additions?.length ? `Added ${meal.additions.map(additionLabel).join(" + ")}` : null,
+            meal.daySize ? `${daySizeText(meal.daySize)} size this day` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || null
+        }
         onPortionTap={() => setDetailsOpen(true)}
         beverageId={resolveBeverage(meal.beverageId).id}
         onBeverageChange={(id) => setMealBeverage(effectiveDateKey, slot, id)}
@@ -358,7 +415,7 @@ export function MealCard({
             type="button"
             aria-expanded={detailsOpen}
             aria-controls={`meal-details-${slot}`}
-            onClick={() => setDetailsOpen((open) => !open)}
+            onClick={(e) => keepInPlace(e.currentTarget, () => setDetailsOpen((open) => !open))}
             className="flex min-h-[44px] w-full items-center justify-between border-t border-slate-100 px-4 py-2.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-slate-50/80"
           >
             <span>Recipe/Prep details</span>
@@ -405,6 +462,8 @@ export function MealCard({
         )}
       </article>
 
+      {addOpen &&
+        createPortal(<AddToMealSheet dateKey={effectiveDateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
       {menuOpen &&
         createPortal(
           <MealActionsMenu
@@ -420,18 +479,89 @@ export function MealCard({
               setReplaceOpen(true);
             }}
             onRegenerate={() => regenerateSlot(slot, dateKey)}
+            canSwap={actions.swap}
+            onAteIt={actions.ateIt ? handleAteIt : undefined}
+            onAteSomethingElse={actions.ateSomethingElse ? () => setElseOpen(true) : undefined}
+            onDislike={actions.dislike ? handleDislike : undefined}
+            disliked={dislike}
             onRemove={handleRemove}
             onAddNote={onAddNote ?? onTrackTap}
             onToggleFavorite={() => toggleFavorite(recipe.id)}
             onToggleLock={() => toggleMealLock(effectiveDateKey, slot)}
             onMealPrep={
-              onMealPrep && variationIsMealPrep(recipe, variationId)
+              onMealPrep && !isLeftoverMeal(meal) && variationIsMealPrep(recipe, variationId)
                 ? () => onMealPrep(recipe, variationId)
                 : undefined
             }
             onDetails={
               inlineDetailsDropdown ? undefined : () => setDetailsOpen(true)
             }
+            onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
+            moveTargets={
+              // S10: a leftover not eaten yet can move within its fridge window.
+              !actionsDisabled && !mealLocked && !trackingEntry && isLeftoverMeal(meal)
+                ? useAppStore
+                    .getState()
+                    .leftoverMoveTargets(effectiveDateKey, slot)
+                    .map((d) => ({ dateKey: d, label: fromDateKey(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) }))
+                : undefined
+            }
+            onMoveLeftover={(to) => {
+              const before = moveLeftover(effectiveDateKey, slot, to);
+              if (!before) return;
+              setSizeUndo({
+                message: `Leftover moved to ${fromDateKey(to).toLocaleDateString(undefined, { weekday: "long" })}`,
+                undo: () => restoreDailyPlans(before),
+              });
+            }}
+            onDaySize={
+              // Eaten, kept or locked meals (and past or locked days) keep their amounts.
+              actionsDisabled || mealLocked || trackingEntry || meal.kept
+                ? undefined
+                : (size) => {
+                    const previous = setMealDaySize(effectiveDateKey, slot, size);
+                    if (previous === undefined || previous === size) return;
+                    const name = mealDisplayName(meal);
+                    setSizeUndo({
+                      message: size ? `${name}: ${daySizeText(size)} size this day` : `${name}: normal size this day`,
+                      undo: () => setMealDaySize(effectiveDateKey, slot, previous),
+                    });
+                  }
+            }
+          />,
+          document.body,
+        )}
+
+      {sizeUndo &&
+        createPortal(
+          <UndoToast
+            message={sizeUndo.message}
+            onUndo={() => {
+              sizeUndo.undo();
+              setSizeUndo(null);
+            }}
+            onDismiss={() => setSizeUndo(null)}
+          />,
+          document.body,
+        )}
+
+      {elseOpen &&
+        createPortal(
+          <AddMealSheet
+            dateKey={effectiveDateKey}
+            openSlots={[slot]}
+            fixedSlot={slot}
+            plannedName={mealDisplayName(meal)}
+            onLogSlot={(_slot, entry) => {
+              const previous = ateSomethingElse(effectiveDateKey, slot, entry);
+              if (!previous) return;
+              setSizeUndo({
+                message: `Logged ${entry.note?.trim() || "something else"} instead. The rest of today now fits`,
+                undo: () => restoreDay(effectiveDateKey, previous.meals, previous.tracking),
+              });
+            }}
+            onLogExtra={() => undefined}
+            onClose={() => setElseOpen(false)}
           />,
           document.body,
         )}
@@ -453,6 +583,7 @@ export function MealCard({
 }
 
 function MealCardMainContent({
+  freezer,
   meal,
   recipe,
   slot,
@@ -473,6 +604,7 @@ function MealCardMainContent({
   onEaten,
   onSkip,
 }: {
+  freezer?: boolean;
   meal: PlannedMeal;
   recipe: PlannedMeal["recipe"];
   slot: PlannedMeal["slot"];
@@ -504,9 +636,9 @@ function MealCardMainContent({
             Locked
           </span>
         )}
-        {isLowComplexityLeftover(meal) && (
+        {(isLowComplexityLeftover(meal) || (isLeftoverMeal(meal) && meal.mealPrep?.source !== "low_complexity")) && (
           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-900">
-            Leftover
+            {LEFTOVER_LABEL}
           </span>
         )}
         {isMealPrepBatchBadge(meal) && meal.mealPrep && (
@@ -530,7 +662,11 @@ function MealCardMainContent({
       >
         {mealDisplayName(meal)}
       </h3>
-      <p className="mt-0.5 line-clamp-1 text-xs capitalize text-slate-400">{tagLine(recipe)}</p>
+      {freezer && <p className="mt-0.5 text-xs font-medium text-sky-800">{FREEZE_NOTE}</p>}
+      <p className="mt-0.5 line-clamp-1 text-xs capitalize text-slate-400">
+        {tagLine(recipe)}
+        {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}
+      </p>
       <MealMacroLine
         compact
         kcal={kcal}

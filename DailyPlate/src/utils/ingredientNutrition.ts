@@ -18,6 +18,8 @@ export type IngredientRecord = {
   grams: Record<string, number | null>;
   aliases: string[];
   role?: IngredientRole;
+  /** Typical US grocery price tier (approved list A); used only to rank by budget. */
+  cost?: "low" | "medium" | "high";
   /** How recipe amounts are measured: raw, dry, cooked, or as sold. */
   state?: IngredientState;
   /** cookedPerRaw = cooked weight ÷ measured weight, with its source. */
@@ -172,6 +174,17 @@ export function cookedGramsFromMeasured(name: string, measuredGrams: number): nu
 function edibleFraction(food: IngredientRecord): number {
   const f = food.edible?.fraction;
   return f != null && f > 0 && f <= 1 ? f : 1;
+}
+
+/** Share of the as-bought weight that is eaten (below 1 only for bone-in cuts). */
+export function edibleFractionOf(name: string): number {
+  const food = matchIngredient(name);
+  return food ? edibleFraction(food) : 1;
+}
+
+/** S7: a bone-in cut (part of its weight is bone). */
+export function isBoneIn(name: string): boolean {
+  return edibleFractionOf(name) < 1;
 }
 
 /** Nutrients for a gram amount (as bought) of a matched food; bone-in cuts count only the edible part. */

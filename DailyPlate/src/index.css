@@ -24,6 +24,38 @@
   body {
     @apply min-h-dvh bg-cream text-slate-800;
   }
+  /* Dropdowns open in place: don't let the browser anchor scrolling to content below them
+     (e.g. the sticky bottom bar), which made the page jump to the bottom. */
+  html,
+  body {
+    overflow-anchor: none;
+  }
+}
+
+/* Outside any layer, so these win over text-sm and similar utilities. */
+/* On a phone, tapping a field with text under 16 px zooms the page in, and the zoomed page then
+   slides left and right while scrolling. Fields are never smaller than 16 px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+/* A sheet keeps its own scrolling: reaching its top or bottom doesn't scroll the page behind
+   (the page is also pinned while a sheet is open, see utils/scrollLock.ts). Only the sheet and
+   its up-and-down scroll areas: a sideways row inside must still hand a vertical swipe to the sheet. */
+[role="dialog"],
+[role="alertdialog"],
+[role="dialog"] .overflow-y-auto,
+[role="alertdialog"] .overflow-y-auto {
+  overscroll-behavior-y: contain;
+}
+/* Sheets and the page scroll up and down only; nothing can push them sideways. */
+html,
+body,
+[role="dialog"] {
+  overflow-x: clip;
 }
 
 @layer utilities {

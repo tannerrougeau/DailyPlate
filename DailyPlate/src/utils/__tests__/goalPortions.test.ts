@@ -103,27 +103,21 @@ describe("yield factors", () => {
 
 describe("fit notice threshold", () => {
   const t: DailyTargets = { calories: 600, protein: 45, carbs: 60, fat: 20, fiber: 8 };
-  it("fits at 9.9% off and does not fit at 10.1% off", () => {
-    expect(fitsTarget({ calories: 600 * 0.901, protein: 45 }, t)).toBe(true);
-    expect(fitsTarget({ calories: 600 * 0.899, protein: 45 }, t)).toBe(false);
-    expect(fitsTarget({ calories: 600 * 1.099, protein: 45 }, t)).toBe(true);
-    expect(fitsTarget({ calories: 600 * 1.101, protein: 45 }, t)).toBe(false);
+  it("F1: within 100 kcal fits, 101 kcal off does not", () => {
+    expect(fitsTarget({ calories: 600 - 100, protein: 45 }, t)).toBe(true);
+    expect(fitsTarget({ calories: 600 - 101, protein: 45 }, t)).toBe(false);
+    expect(fitsTarget({ calories: 600 + 100, protein: 45 }, t)).toBe(true);
+    expect(fitsTarget({ calories: 600 + 101, protein: 45 }, t)).toBe(false);
   });
 
-  it("small targets use a 50 kcal tolerance (larger than 10%)", () => {
-    const small: DailyTargets = { calories: 300, protein: 10, carbs: 35, fat: 10, fiber: 3 };
-    expect(fitsTarget({ calories: 300 - 49, protein: 10 }, small)).toBe(true);
-    expect(fitsTarget({ calories: 300 - 51, protein: 10 }, small)).toBe(false);
-    expect(fitsTarget({ calories: 300 + 50, protein: 10 }, small)).toBe(true);
-    expect(fitsTarget({ calories: 300 + 51, protein: 10 }, small)).toBe(false);
-  });
-
-  it("the switch from 50 kcal to 10% happens at a 500 kcal target", () => {
+  it("F1: the margin is the same 100 kcal for small and large targets", () => {
     const at = (calories: number): DailyTargets => ({ calories, protein: 10, carbs: 50, fat: 15, fiber: 5 });
-    expect(fitsTarget({ calories: 450, protein: 10 }, at(500))).toBe(true);
-    expect(fitsTarget({ calories: 449, protein: 10 }, at(500))).toBe(false);
-    expect(fitsTarget({ calories: 800 - 79, protein: 10 }, at(800))).toBe(true);
-    expect(fitsTarget({ calories: 800 - 81, protein: 10 }, at(800))).toBe(false);
+    for (const kcal of [300, 1400]) {
+      expect(fitsTarget({ calories: kcal - 100, protein: 10 }, at(kcal))).toBe(true);
+      expect(fitsTarget({ calories: kcal + 101, protein: 10 }, at(kcal))).toBe(false);
+    }
+    // A 1,400 kcal dinner used to get ±140 (10%); now ±100.
+    expect(fitsTarget({ calories: 1400 - 120, protein: 10 }, at(1400))).toBe(false);
   });
 
   it("snacks ignore protein", () => {
@@ -132,9 +126,9 @@ describe("fit notice threshold", () => {
     expect(fitsTarget({ calories: 200, protein: 4 }, snack)).toBe(false);
   });
 
-  it("protein must reach the target (2 g allowance)", () => {
-    expect(fitsTarget({ calories: 600, protein: 43 }, t)).toBe(true);
-    expect(fitsTarget({ calories: 600, protein: 42.9 }, t)).toBe(false);
+  it("F1: protein must reach the target (4 g allowance)", () => {
+    expect(fitsTarget({ calories: 600, protein: 41 }, t)).toBe(true);
+    expect(fitsTarget({ calories: 600, protein: 40.9 }, t)).toBe(false);
   });
 
   it("notice shows for a meal that does not fit and hides after Keep", () => {
@@ -148,13 +142,13 @@ describe("fit notice threshold", () => {
         fits: fitsTarget({ calories: t.calories + kcalGap, protein: t.protein }, t),
       },
     });
-    expect(fitNotice(at(-59))).toBeNull(); // 9.8% under
-    expect(fitNotice(at(-61))).toBe("This meal is about 60 kcal under your target.");
-    expect(fitNotice(at(61))).toBe("This meal is about 60 kcal over your target.");
-    expect(fitNotice({ ...at(-61), kept: true })).toBeNull();
+    expect(fitNotice(at(-99))).toBeNull();
+    expect(fitNotice(at(-121))).toBe("This meal is about 120 kcal under your target.");
+    expect(fitNotice(at(121))).toBe("This meal is about 120 kcal over your target.");
+    expect(fitNotice({ ...at(-121), kept: true })).toBeNull();
   });
 
-  it("notice uses the 50 kcal floor on small meals", () => {
+  it("notice uses the same 100 kcal margin on small meals", () => {
     const small: DailyTargets = { calories: 300, protein: 10, carbs: 35, fat: 10, fiber: 3 };
     const base: PlannedMeal = createPlannedMeal("snack", teriyaki);
     const at = (kcalGap: number): PlannedMeal => ({
@@ -166,8 +160,8 @@ describe("fit notice threshold", () => {
         fits: fitsTarget({ calories: small.calories + kcalGap, protein: small.protein }, small, { caloriesOnly: true }),
       },
     });
-    expect(fitNotice(at(-49))).toBeNull(); // 16% under but within 50 kcal
-    expect(fitNotice(at(-51))).toBe("This meal is about 50 kcal under your target.");
+    expect(fitNotice(at(-99))).toBeNull(); // a third under, but within 100 kcal
+    expect(fitNotice(at(-101))).toBe("This meal is about 100 kcal under your target.");
   });
 
   it("Teriyaki fits a 600 kcal target after sizing", () => {

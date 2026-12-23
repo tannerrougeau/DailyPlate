@@ -1,12 +1,17 @@
+import { PauseQuestionsLink } from "@/components/PauseQuestionsLink";
 import type { Question, QuestionAnswer } from "@/utils/questionQueue";
+import { questionAction } from "@/utils/confirmWords";
 
-/** One short question: Yes / Not now / No. Nothing changes without a Yes. */
+/** One short question; the first button names the action (P8), then Not now / No thanks. Nothing changes without it. */
 export function QuestionCard({
   question,
   onAnswer,
+  onPaused,
 }: {
   question: Question;
   onAnswer: (answer: QuestionAnswer) => void;
+  /** Called after the user pauses questions from this card. */
+  onPaused?: () => void;
 }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm" role="group" aria-label="Quick question">
@@ -18,7 +23,7 @@ export function QuestionCard({
           onClick={() => onAnswer("yes")}
           className="min-h-[40px] rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white"
         >
-          Yes
+          {questionAction(question)}
         </button>
         <button
           type="button"
@@ -32,9 +37,10 @@ export function QuestionCard({
           onClick={() => onAnswer("no")}
           className="min-h-[40px] rounded-xl px-3 text-sm font-semibold text-slate-500"
         >
-          No
+          No thanks
         </button>
       </div>
+      <PauseQuestionsLink onPaused={onPaused} />
     </div>
   );
 }

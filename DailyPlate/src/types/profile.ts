@@ -53,6 +53,30 @@ export type SnackStyle = "whole_food" | "packaged" | "both";
 
 export type { KitchenEquipmentId };
 
+/** How a meal is usually gotten ("fit your life" question 1). */
+export type MealSource = "cook" | "prep" | "buy";
+export type MealSourceSlot = "breakfast" | "lunch" | "dinner";
+export type CookingAmount = "little" | "some" | "most";
+export type BudgetPreference = "tight" | "moderate" | "flexible";
+export type CookingLimit = "microwave_only" | "no_oven" | "short_time" | "little_chopping";
+/** Per-meal size: Light is about 0.6x the default share, Large about 1.4x. */
+export type MealSize = "light" | "normal" | "large";
+export type MealSizes = Partial<Record<MealSourceSlot, MealSize>>;
+/** D2: how the day is shared between the main meals before Light/Large. Missing = standard. */
+export type DayPattern = "standard" | "even" | "bigger_breakfast" | "bigger_lunch" | "bigger_dinner";
+
+/**
+ * D9: the answer to "one meal is above 60% of the day", remembered for the meal setup it was given
+ * for (which meals, their sizes, number of snacks; see mealSetupKey).
+ */
+export interface MealCeilingChoice {
+  setup: string;
+  slot: MealSourceSlot;
+  /** The meal's share of the day when the answer was given (0–1). */
+  share: number;
+  choice: "keep" | "spread";
+}
+
 export interface UserProfile {
   age: number;
   sex: BiologicalSex;
@@ -81,6 +105,14 @@ export interface UserProfile {
   avoidedProteinSources?: string[];
   kitchenEquipment?: KitchenEquipmentId[];
   mealTiming: MealTimingPreference | null;
+  /** Light / Normal / Large per meal. Older saves use mealTiming (see effectiveMealSizes). */
+  mealSizes?: MealSizes;
+  /** D2: day pattern chosen in Settings → Meal split. Missing = standard. */
+  dayPattern?: DayPattern | null;
+  /** D4: calories freed by a skipped or Light meal stay unplanned (the day ends lower). */
+  declineFreedShare?: boolean;
+  /** D9: Keep or Spread out for a meal above 60% of the day. */
+  mealCeiling?: MealCeilingChoice | null;
   favoriteFoodChips: string[];
   dislikedFoodChips: string[];
   /** Comma-separated extra favorites matched against recipe text. */
@@ -116,6 +148,18 @@ export interface UserProfile {
   minimumProteinGrams?: number | null;
   /** True when the user typed a protein minimum; otherwise it follows goal, weight and preference. */
   minimumProteinCustom?: boolean;
+  /** T8: daily calories the user typed (hand-set, T5); null/undefined = automatic from the profile. */
+  customCaloriesKcal?: number | null;
+  /** T8: the user confirmed a typed target below the calorie floor. */
+  customCaloriesBelowFloorOk?: boolean;
+  /** F3: add sides to generated main meals automatically. Off (missing) = sides are offered. */
+  autoAddSides?: boolean;
+  /** D11: assume unmarked breakfast and lunch were eaten as planned after a set time. Missing = on. */
+  assumeMeals?: boolean;
+  /** D11: local times ("HH:MM") after which breakfast and lunch are assumed eaten. */
+  assumeTimes?: { breakfast?: string; lunch?: string } | null;
+  /** D2: the user's own share of the day per meal, in whole percents adding to 100. Counts as kept for D9. */
+  customShares?: Partial<Record<import("@/types").MealSlotId, number>> | null;
   /** ISO timestamp of most recent check-in submission. */
   lastCheckInAt?: string | null;
   /** Latest free-text experience note from check-in. */
@@ -126,4 +170,17 @@ export interface UserProfile {
   lowComplexityEnabled?: boolean;
   /** Preferred cuisines for recipe weighting (e.g. mediterranean, asian). */
   preferredCuisines?: string[];
+  /** "Fit your life" answers. Each is optional; unset keeps the default behavior. */
+  mealSources?: Partial<Record<MealSourceSlot, MealSource>>;
+  cookingAmount?: CookingAmount;
+  budget?: BudgetPreference;
+  cookingLimits?: CookingLimit[];
+  /** Basic mode: no questions or suggestions; likes, dislikes and swaps still count. */
+  basicMode?: boolean;
+  /** Questions paused until this ISO date, or "indefinite" (until I resume). */
+  questionsPausedUntil?: string | null;
+  /** Meals switched to quicker, no-cook versions by a "next best step" Yes. */
+  easyMeals?: MealSourceSlot[];
+  /** Fixed add-ons per meal from a "next best step" Yes (e.g. a Greek yogurt at breakfast). */
+  slotAddOns?: Partial<Record<RecipeMealSlotId, import("@/types").RecipeIngredient[]>>;
 }

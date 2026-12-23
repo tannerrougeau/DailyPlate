@@ -1,50 +1,67 @@
-import { registerSW } from "virtual:pwa-register";
+import { useAppStore } from "@/store/useAppStore";
+import { createUpdateFlow, pageIsBusy } from "@/utils/updateFlow";
 
 export const UPDATE_AVAILABLE_EVENT = "dailyplate:update-available";
-/** If a new version is installed but hasn't taken over by then, ask the user to reload. */
-const PROMPT_AFTER_MS = 8000;
+export const UPDATING_EVENT = "dailyplate:updating";
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 
+let flow: ReturnType<typeof createUpdateFlow> | null = null;
+
 /**
- * Register the service worker. New deploys take over on their own (skipWaiting + clientsClaim,
- * and the page reloads when the new worker controls it). The app also checks for a new version
- * every 30 minutes and when it comes back to the foreground. If a new version is installed but
- * still not in control after a few seconds, a "New version available. Reload." banner appears.
+ * Register the service worker. A new deploy takes over as soon as it's downloaded (skipWaiting +
+ * clientsClaim in vite.config.ts); see createUpdateFlow for when the page reloads onto it. The
+ * app checks for one each time it opens or comes back on screen, and every 30 minutes.
  */
 export function registerServiceWorker() {
-  const updateSW = registerSW({
-    immediate: true,
-    onRegisteredSW(_url, registration) {
-      if (!registration) return;
-      const check = () => void registration.update().catch(() => undefined);
-      setInterval(check, CHECK_EVERY_MS);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") check();
-      });
-      registration.addEventListener("updatefound", () => {
-        const installing = registration.installing;
-        installing?.addEventListener("statechange", () => {
-          if (installing.state !== "installed" || !navigator.serviceWorker.controller) return;
-          let tookOver = false;
-          navigator.serviceWorker.addEventListener("controllerchange", () => {
-            tookOver = true;
-          });
-          setTimeout(() => {
-            if (!tookOver) window.dispatchEvent(new CustomEvent(UPDATE_AVAILABLE_EVENT));
-          }, PROMPT_AFTER_MS);
-        });
-      });
-    },
+  // No worker in dev (the plugin builds sw.js for production only).
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  let registration: ServiceWorkerRegistration | undefined;
+  // Only a change of controller after one was already in charge is an update (not a first install).
+  let hadController = !!navigator.serviceWorker.controller;
+
+  flow = createUpdateFlow({
+    isBusy: () => pageIsBusy(document, useAppStore.getState().onboardingComplete === true),
+    reload: () => window.location.reload(),
+    showBar: () => window.dispatchEvent(new CustomEvent(UPDATE_AVAILABLE_EVENT)),
+    showUpdating: () => window.dispatchEvent(new CustomEvent(UPDATING_EVENT)),
+    check: () => void registration?.update().catch(() => undefined),
+    // Older workers (Dec 22 builds) waited for this message; the new one takes over by itself.
+    activateWaiting: () => registration?.waiting?.postMessage({ type: "SKIP_WAITING" }),
+    schedule: (fn, ms) => void window.setTimeout(fn, ms),
   });
-  return updateSW;
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController) flow?.onTakeover();
+    hadController = true;
+  });
+
+  // Registered here rather than with the plugin's helper, which reloads by itself on a new
+  // version even with a sheet open.
+  void navigator.serviceWorker
+    .register("/sw.js", { scope: "/" })
+    .then((reg) => {
+      registration = reg;
+      const watchWaiting = (w: ServiceWorker | null) => {
+        w?.addEventListener("statechange", () => {
+          if (w.state === "installed" && reg.waiting === w) flow?.onWaiting();
+        });
+      };
+      reg.addEventListener("updatefound", () => watchWaiting(reg.installing));
+      if (reg.waiting) flow?.onWaiting();
+      flow?.onVisible();
+    })
+    .catch(() => undefined);
+
+  setInterval(() => {
+    if (document.visibilityState === "visible") flow?.onVisible();
+  }, CHECK_EVERY_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") flow?.onVisible();
+  });
 }
 
-/** Activate a waiting worker (if any) and reload onto the new version. */
-export async function reloadToNewVersion() {
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
-  } finally {
-    window.location.reload();
-  }
+/** Update on the bar. */
+export function reloadToNewVersion() {
+  if (flow) flow.update();
+  else window.location.reload();
 }

@@ -85,11 +85,43 @@ export type CheckpointState = {
   preferredCuisines?: string[];
   favoriteFoodCustom?: string;
   dislikedFoodChips?: string[];
+  /** Plan fields changed by a "next best step" Yes (add-ons, meals, snacks, meal sources). */
+  profile?: NextStepProfileFields;
 };
+
+/** Profile fields a "next best step" can change (and a checkpoint can restore). */
+export type NextStepProfileFields = Partial<
+  Pick<
+    import("@/types/profile").UserProfile,
+    | "slotAddOns"
+    | "easyMeals"
+    | "eatenMeals"
+    | "snacksPerDay"
+    | "mealsPerDay"
+    | "mealSources"
+    | "weeklyMealPrepEnabled"
+    | "weeklyMealPrepSlot"
+    | "minimumProteinGrams"
+    | "minimumProteinCustom"
+    | "customShares"
+    | "goal"
+    | "weightKg"
+    | "dayPattern"
+    | "mealSizes"
+    | "mealTiming"
+    | "mealCeiling"
+    | "customCaloriesKcal"
+    | "customCaloriesBelowFloorOk"
+    | "assumeMeals"
+    | "assumeTimes"
+  >
+>;
 
 /** Plan settings a check-in question can turn on (and a checkpoint can restore). */
 export type PlanSettings = {
   prioritizeMinProtein?: boolean;
+  /** F3: add sides automatically (off by default). */
+  autoAddSides?: boolean;
   weeklyMealPrepEnabled?: boolean;
   weeklyMealPrepSlot?: import("@/types").MealSlotId | null;
   weeklyMealPrepRepeatCount?: WeeklyMealPrepRepeatCount;
@@ -105,4 +137,8 @@ export type Checkpoint = {
   why: string;
   before: CheckpointState;
   after: CheckpointState;
+  /** Where the change came from (a question's source). */
+  source?: "usage" | "check-in" | "taste" | "next-step" | "onboarding" | "follow-up" | "feedback";
+  /** Q3: a conclusion about tastes, listed at the next check-in with Undo and Adjust. */
+  conclusion?: true;
 };

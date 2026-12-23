@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { X } from "lucide-react";
-import { AccountSignupSection } from "@/components/AccountSignupSection";
+import { AccountSection } from "@/components/AccountSection";
+import { CustomCaloriesField } from "@/components/CustomCaloriesField";
+import { MealSplitEditor } from "@/components/MealSplitEditor";
 import { FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
 import { CheckInSheet } from "@/components/CheckInSheet";
 import { HouseholdPicker } from "@/components/HouseholdPicker";
@@ -13,7 +15,7 @@ import { ProteinPreferenceSection } from "@/components/ProteinPreferenceSection"
 import { PlanningPrefsSection, type PlanningPrefsValue } from "@/components/PlanningPrefsSection";
 import { CookingShoppingSection } from "@/components/CookingShoppingSection";
 import type { RecipeMealSlotId } from "@/types";
-import type { HouseholdMember, MacroSplitPreference, MealTimingPreference, ProteinPreference, UserProfile } from "@/types/profile";
+import type { HouseholdMember, MacroSplitPreference, ProteinPreference, UserProfile } from "@/types/profile";
 import {
   clampAdults,
   clampChildren,
@@ -25,10 +27,15 @@ import {
 import { MinimumProteinSettings } from "@/components/MinimumProteinSettings";
 import { MACRO_SPLIT_OPTIONS } from "@/utils/macroSplit";
 import { DisplaySettings } from "@/components/DisplaySettings";
+import { HowIEatSettings } from "@/components/HowIEatSettings";
+import { GoalWeightSettings } from "@/components/GoalWeightSettings";
+import { PersonalizationSettings } from "@/components/PersonalizationSettings";
+import { ScanSettings } from "@/components/ScanSettings";
+import { withMealSourcePlan } from "@/utils/fitYourLife";
 import { DevPanel } from "@/components/DevPanel";
-import { BUILD_INFO } from "@/utils/buildInfo";
+import { versionLabel } from "@/utils/buildInfo";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
-import { MealTimingPreferenceSection } from "@/components/MealTimingPreferenceSection";
+import { DayBalanceSettings } from "@/components/DayBalanceNotes";
 import { CuisinePreferenceSection } from "@/components/CuisinePreferenceSection";
 import {
   DEFAULT_COOKING_EVENTS,
@@ -61,10 +68,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const userProfile = useAppStore((s) => s.userProfile);
   const setUserProfile = useAppStore((s) => s.setUserProfile);
   const setTargets = useAppStore((s) => s.setTargets);
-  const targets = useAppStore((s) => s.targets);
-  const authSession = useAppStore((s) => s.authSession);
-  const logout = useAppStore((s) => s.logout);
-  const syncAccountSnapshot = useAppStore((s) => s.syncAccountSnapshot);
 
   const [adults, setAdults] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
@@ -77,7 +80,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [minProteinGrams, setMinProteinGrams] = useState("");
   const [macroSplitPreference, setMacroSplitPreference] =
     useState<MacroSplitPreference>("balanced");
-  const [mealTiming, setMealTiming] = useState<MealTimingPreference | null>(null);
   const [preferredCuisines, setPreferredCuisines] = useState<string[]>([]);
   const [proteinPreference, setProteinPreference] =
     useState<ProteinPreference>(DEFAULT_PROTEIN_PREFERENCE);
@@ -98,8 +100,17 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   });
   useOverlayBack(userProfile != null, onClose);
 
+  // Load the form once when the sheet opens; sections that apply right away (Personalization,
+  // How I eat) must not wipe unsaved edits here.
+  const loaded = useRef(false);
+  // True from the first render that shows the loaded form (never save the empty defaults).
+  const [draftReady, setDraftReady] = useState(false);
+  const dislikedAtOpen = useRef<string | null>(null);
   useEffect(() => {
-    if (!userProfile) return;
+    if (!userProfile || loaded.current) return;
+    loaded.current = true;
+    setDraftReady(true);
+    dislikedAtOpen.current = userProfile.dislikedFoodCustom ?? "";
     const counts = resolveHouseholdCounts(userProfile);
     setAdults(counts.adults);
     setChildrenCount(counts.children);
@@ -119,7 +130,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         : "",
     );
     setMacroSplitPreference(userProfile.macroSplitPreference ?? "balanced");
-    setMealTiming(userProfile.mealTiming ?? null);
     setPreferredCuisines(userProfile.preferredCuisines ?? []);
     setProteinPreference(preference);
     setEatenMeals(resolveEatenMeals(userProfile));
@@ -142,9 +152,46 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     });
   }, [userProfile]);
 
+  // D13: every change saves right away (closing never loses it). Meals on or off save at once,
+  // so the meal split and today's plan follow; typed fields save after a short pause.
+  const saveRef = useRef<() => void>(() => undefined);
+  saveRef.current = () => {
+    const current = useAppStore.getState().userProfile;
+    if (!draftReady || !current) return;
+    const next = withMealSourcePlan(buildProfile(current));
+    if (JSON.stringify(next) === JSON.stringify(current)) return;
+    setUserProfile(next);
+    // Keep current targets (e.g. an applied recommendation) unless a target input changed.
+    setTargets(
+      targetsAfterProfileChange(current, useAppStore.getState().userProfile ?? next, useAppStore.getState().targets),
+    );
+  };
+  const mealsKey = `${eatenMeals.join(",")}|${snacksPerDay}`;
+  useEffect(() => {
+    saveRef.current();
+  }, [mealsKey]);
+  const draftKey = JSON.stringify([
+    adults,
+    childrenCount,
+    members,
+    householdAvoidChips,
+    householdAvoidCustom,
+    minProteinGrams,
+    macroSplitPreference,
+    preferredCuisines,
+    proteinPreference,
+    planningPrefs,
+  ]);
+  useEffect(() => {
+    const t = window.setTimeout(() => saveRef.current(), 400);
+    return () => window.clearTimeout(t);
+  }, [draftKey]);
+  // Save anything still waiting when the sheet closes.
+  useEffect(() => () => saveRef.current(), []);
+
   if (!userProfile) return null;
 
-  const handleSave = () => {
+  function buildProfile(userProfile: UserProfile): UserProfile {
     const nextAdults = clampAdults(adults);
     const nextChildren = clampChildren(childrenCount);
     const parsedProtein = Number(minProteinGrams);
@@ -159,7 +206,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       householdCustomCount: null,
       prioritizeMinProtein: userProfile.prioritizeMinProtein ?? true,
       macroSplitPreference,
-      mealTiming,
+      // Meal sizes are saved by Settings → Meal split (MealSplitEditor), not by this form.
       preferredCuisines,
       ...deriveCookingFlags(planningPrefs),
       proteinPreference,
@@ -175,7 +222,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       preferredProteinSources: planningPrefs.preferredProteinSources,
       avoidedProteinSources: planningPrefs.avoidedProteinSources,
       kitchenEquipment: planningPrefs.kitchenEquipment,
-      dislikedFoodCustom: [userProfile.dislikedFoodCustom ?? "", planningPrefs.foodsToAvoid]
+      // From the list as it was when Settings opened, so saving while typing never keeps a half word.
+      dislikedFoodCustom: [dislikedAtOpen.current ?? userProfile.dislikedFoodCustom ?? "", planningPrefs.foodsToAvoid]
         .flatMap((s) => s.split(","))
         .map((s) => s.trim())
         .filter(Boolean)
@@ -194,12 +242,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               heightCm: userProfile.heightCm,
             }),
     };
-    setUserProfile(next);
-    // Keep current targets (e.g. an applied recommendation) unless a target input changed.
-    setTargets(targetsAfterProfileChange(userProfile, useAppStore.getState().userProfile ?? next, targets));
-    void syncAccountSnapshot();
-    onClose();
-  };
+    return next;
+  }
 
   return (
     <>
@@ -229,27 +273,13 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {authSession ? (
-          <section className="space-y-2 border-b border-slate-100 pb-5">
-            <h3 className="text-base font-semibold text-slate-900">Account</h3>
-            <p className="text-sm text-slate-600">Signed in as {authSession.email}</p>
-            <button
-              type="button"
-              onClick={() => {
-                void syncAccountSnapshot();
-                logout();
-                onClose();
-              }}
-              className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700"
-            >
-              Log out
-            </button>
-          </section>
-        ) : (
-          <div className="border-b border-slate-100 pb-5">
-            <AccountSignupSection />
-          </div>
-        )}
+        <GoalWeightSettings />
+
+        <div className="border-b border-slate-100 pb-5">
+          <AccountSection />
+        </div>
+
+        <CustomCaloriesField onProteinReset={() => setMinProteinGrams("")} />
 
         <MinimumProteinSettings
           derivedGrams={goalLinkedProteinGrams({
@@ -287,6 +317,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             compact
           />
         </section>
+
+        <MealSplitEditor />
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
           <CookingShoppingSection value={planningPrefs} onChange={setPlanningPrefs} />
@@ -328,18 +360,30 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
-          <MealTimingPreferenceSection
-            value={mealTiming}
-            onChange={setMealTiming}
-            eatenMeals={eatenMeals}
-          />
+          <DayBalanceSettings />
         </section>
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
           <CuisinePreferenceSection selected={preferredCuisines} onChange={setPreferredCuisines} />
         </section>
 
+        <PersonalizationSettings />
+
+        <HowIEatSettings
+          onApplied={(p) =>
+            setPlanningPrefs((prev) => ({
+              ...prev,
+              cookingEventsPerWeek: p.cookingEventsPerWeek ?? prev.cookingEventsPerWeek,
+              maxPrepMinutes: p.maxPrepMinutes === undefined ? prev.maxPrepMinutes : p.maxPrepMinutes,
+              maxLeftoverStreakDays: p.maxLeftoverStreakDays ?? prev.maxLeftoverStreakDays,
+              weeklyMealPrepSlot: p.weeklyMealPrepSlot ?? prev.weeklyMealPrepSlot,
+            }))
+          }
+        />
+
         <DisplaySettings />
+
+        <ScanSettings />
 
         <section className="space-y-3 border-b border-slate-100 pb-5">
           <h3 className="text-base font-semibold text-slate-900">Check-in</h3>
@@ -389,22 +433,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
-        <div className="mt-6 flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[52px] flex-1 rounded-2xl border-2 border-slate-200 bg-white py-3 text-base font-semibold text-slate-700"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="min-h-[52px] flex-1 rounded-2xl bg-[#2563EB] py-3 text-base font-semibold text-white"
-          >
-            Save
-          </button>
-        </div>
+        <p className="mt-6 text-center text-xs text-slate-500">Changes save as you make them.</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-3 min-h-[52px] w-full rounded-2xl bg-[#2563EB] py-3 text-base font-semibold text-white"
+        >
+          Done
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -418,7 +454,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           }}
           className="mt-6 block w-full text-center text-xs text-slate-400"
         >
-          Version {BUILD_INFO.version} ({BUILD_INFO.commit})
+          {versionLabel()}
         </button>
       </div>
     </div>

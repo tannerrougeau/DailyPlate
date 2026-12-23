@@ -1,6 +1,7 @@
 import { create } from "zustand";
+import { queuedTopics, startingDisplayFor, type OnboardingResult } from "@/onboarding/onboardingResult";
 import { persist } from "zustand/middleware";
-import type { BeverageId, DailyTargets, DayMealTracking, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe, RecipeIngredient, RecipeMealSlotId } from "@/types";
+import type { BeverageId, DailyTargets, DayMealTracking, DaySize, MealSlotId, MealTrackingEntry, PantryAmount, PlannedMeal, Recipe, RecipeIngredient, RecipeMealSlotId } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import { allRecipes, findRecipe } from "@/recipes/recipePool";
 import {
@@ -27,7 +28,7 @@ import {
   targetsWithCalories,
 } from "@/utils/adaptiveTdee";
 import { computeDailyTargets, targetsAfterProfileChange } from "@/utils/tdee";
-import { dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
+import { appDay, appTodayKey, dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
 import { migrateMealTracking } from "@/utils/mealTracking";
 import {
   applyWeeklyMealPrepToPlans,
@@ -37,8 +38,28 @@ import {
   applyLowComplexityFromDay,
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
-import { applyGoalPortions, samePortions } from "@/utils/mealPortions";
-import { splitMealTargets } from "@/utils/mealTargets";
+import { applyGoalPortions, loggedFixedNutrition, samePortions } from "@/utils/mealPortions";
+import { recipeFromEaten } from "@/utils/mealActions";
+import {
+  MAIN_MEALS,
+  MEAL_CEILING_SHARE,
+  SNACK_FILL_KCAL,
+  effectiveMealSizes,
+  mealAboveCeiling,
+  mealSetupKey,
+  slotShares,
+  splitMealTargets,
+  splitPrefs,
+} from "@/utils/mealTargets";
+import { mealsPerDayFromSelections } from "@/utils/planningPrefs";
+import type { MealCeilingChoice } from "@/types/profile";
+import {
+  applyTopic,
+  topicQuestions,
+  type PersonalizeDraft,
+  type PersonalizeTopic,
+  type TopicId,
+} from "@/utils/personalizeTopics";
 import { createPlannedMeal, resolveVariationId } from "@/utils/recipeDisplay";
 import {
   applySlotBeverageDefaults,
@@ -58,19 +79,7 @@ import {
 import {
   buildRecipePreferenceInsight,
 } from "@/utils/recipePreferenceSync";
-import {
-  accountExists,
-  getAccount,
-  hashPassword,
-  saveAccount,
-  verifyPassword,
-} from "@/auth/accountStorage";
-import {
-  savedStateToPatch,
-  snapshotAppState,
-  validateAccountCredentials,
-} from "@/auth/appStateSnapshot";
-import type { AuthSession, LoginResult, RegisterResult } from "@/auth/types";
+import type { AuthSession } from "@/auth/types";
 import type { HouseholdDayOverride } from "@/utils/household";
 import type { SavedSnack } from "@/utils/snackItems";
 import type { SwapLogEntry } from "@/utils/personalizationEngine";
@@ -83,6 +92,8 @@ import {
   type CheckpointState,
   type DisplayElement,
   type DisplayPrefs,
+  type NextStepProfileFields,
+  type PlanSettings,
 } from "@/utils/displayPrefs";
 import {
   applyChange,
@@ -94,14 +105,30 @@ import {
   tasteQuestions,
   usageQuestions,
   type Question,
+  type QuestionChange,
   type QuestionAnswer,
   type QuestionLog,
   type UsageEvent,
+  isPaused,
+  nextSkipStreak,
+  pauseUntil,
+  questionsAllowed,
+  nextStepQuestion,
+  easierMealQuestionId,
+  type PauseChoice,
 } from "@/utils/questionQueue";
+import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
+import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
+import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
+import { pantryKey } from "@/utils/grocery";
+import { isLeftoverMeal, leftoverMoveTargets, moveLeftover, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
+import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
+import type { MealSourceSlot } from "@/types/profile";
 
 export type NavTab = "today" | "plan" | "recipes" | "grocery" | "guide";
-export type UsageNoteKey = "today" | "plan" | "recipes" | "grocery";
+/** "calorieFloor": the one-time note that the daily calorie floor applies (T8). */
+export type UsageNoteKey = "today" | "plan" | "recipes" | "grocery" | "calorieFloor";
 
 function mealsForDate(
   s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey">,
@@ -109,6 +136,145 @@ function mealsForDate(
 ): PlannedMeal[] {
   const raw = s.dailyPlans[dateKey] ?? (dateKey === s.todayDateKey ? s.plannedMeals : []);
   return raw.filter((m) => !m.recipe.tags.includes("beverage") && !m.recipe.id.startsWith("bev-"));
+}
+
+/** Entries in the Favorites lists that can be removed one by one. */
+export type PreferenceKind = "favoriteChip" | "favoriteCustom" | "avoidChip" | "avoidCustom" | "avoidProtein" | "cuisine";
+
+/**
+ * Meals still to come that use this recipe: today and later, not logged, not kept, and not on a
+ * locked meal or day. Q3: a new dislike replaces these.
+ */
+export function upcomingRecipeMeals(
+  s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey" | "mealTracking" | "lockedMeals" | "lockedDays">,
+  recipeId: string,
+): { dateKey: string; slot: MealSlotId }[] {
+  const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
+  keys.add(s.todayDateKey);
+  const out: { dateKey: string; slot: MealSlotId }[] = [];
+  for (const dateKey of [...keys].sort()) {
+    if (s.lockedDays.includes(dateKey)) continue;
+    const meals = mealsForDate(s, dateKey);
+    for (const m of meals) {
+      if (m.recipe.id !== recipeId || m.kept) continue;
+      if (s.mealTracking[dateKey]?.[m.slot]) continue;
+      if (isMealLocked(s.lockedMeals, dateKey, m.slot)) continue;
+      out.push({ dateKey, slot: m.slot });
+    }
+  }
+  return out;
+}
+
+/**
+ * Replace a recipe on every upcomingRecipeMeals slot with another recipe for that meal
+ * (regenerateSlot: dislikes, avoids, Q4 variety, the day's other recipes). Returns what changed;
+ * a slot with nothing else that fits keeps its recipe.
+ */
+function replaceRecipeInPlan(get: () => AppState, recipeId: string): ReplacedMeal[] {
+  const out: ReplacedMeal[] = [];
+  for (const { dateKey, slot } of upcomingRecipeMeals(get(), recipeId)) {
+    const before = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+    if (!before) continue;
+    get().regenerateSlot(slot, dateKey);
+    const after = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+    if (after && after.recipe.id !== before.recipe.id) {
+      out.push({ dateKey, slot, before, afterRecipeId: after.recipe.id });
+    }
+  }
+  return out;
+}
+
+/**
+ * D13: the meals eaten changed from `prevSlots` to the profile's slots. From today on, on days
+ * that already have a plan (not locked): a meal turned off is removed unless it was logged or
+ * locked; a meal turned on gets a recipe, today included (D11: nothing is assumed eaten).
+ * Returns the new plans, or null when nothing changes.
+ */
+function plansAfterMealSlotChange(
+  s: AppState,
+  prevSlots: MealSlotId[],
+): Pick<AppState, "dailyPlans" | "plannedMeals" | "mealTracking"> | null {
+  if (!s.userProfile) return null;
+  const nextSlots = slotsForMealsPerDay(s.userProfile);
+  const added = nextSlots.filter((x) => !prevSlots.includes(x));
+  const removed = prevSlots.filter((x) => !nextSlots.includes(x));
+  if (added.length === 0 && removed.length === 0) return null;
+
+  const library = recipesFor(s);
+  let working: AppState = s;
+  let changed = false;
+  const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
+  keys.add(s.todayDateKey);
+  for (const dateKey of [...keys].sort()) {
+    if (working.lockedDays.includes(dateKey)) continue;
+    const meals = mealsForDate(working, dateKey);
+    if (meals.length === 0) continue; // An unplanned day stays empty (D12 plans today).
+    const tracking = working.mealTracking[dateKey];
+    const keepsRemoved = (m: PlannedMeal) =>
+      tracking?.[m.slot] != null || isMealLocked(working.lockedMeals, dateKey, m.slot);
+    let next = meals.filter((m) => !removed.includes(m.slot) || keepsRemoved(m));
+
+    const toAdd = added.filter((slot) => !next.some((m) => m.slot === slot));
+    if (toAdd.length > 0) {
+      const opts = buildGenerateOptions(working, undefined, dateKey);
+      if (opts) {
+        const fresh = generateSlotsPlan(library, opts, toAdd, new Set(next.map((m) => m.recipe.id)));
+        // D11: nothing is assumed eaten, so a meal turned on applies today too.
+        const order = opts.slots;
+        if (fresh.length > 0) {
+          next = applySlotBeverageDefaults(
+            [...next, ...fresh].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)),
+            working.lastBeverageBySlot,
+            next,
+          );
+        }
+      }
+    }
+
+    const same = next.length === meals.length && next.every((m, i) => m === meals[i]);
+    if (same) continue;
+    changed = true;
+    const removedSlots = meals.filter((m) => !next.includes(m)).map((m) => m.slot);
+    let mealTracking = working.mealTracking;
+    for (const slot of removedSlots) mealTracking = clearSlotTracking(mealTracking, dateKey, slot);
+    working = { ...working, ...setDayMeals(working, dateKey, next), mealTracking };
+  }
+  return changed
+    ? { dailyPlans: working.dailyPlans, plannedMeals: working.plannedMeals, mealTracking: working.mealTracking }
+    : null;
+}
+
+/** "A", "A and B", "A, B and C". */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function withoutToken(list: string | undefined, token: string): string {
+  const t = token.trim().toLowerCase();
+  return (list ?? "")
+    .split(/[,;\n]+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0 && x.toLowerCase() !== t)
+    .join(", ");
+}
+
+/** Profile with one Favorites-list entry removed. */
+export function profileWithoutPreference(p: UserProfile, kind: PreferenceKind, value: string): UserProfile {
+  switch (kind) {
+    case "favoriteChip":
+      return { ...p, favoriteFoodChips: p.favoriteFoodChips.filter((c) => c !== value) };
+    case "favoriteCustom":
+      return { ...p, favoriteFoodCustom: withoutToken(p.favoriteFoodCustom, value) };
+    case "avoidChip":
+      return { ...p, dislikedFoodChips: p.dislikedFoodChips.filter((c) => c !== value) };
+    case "avoidCustom":
+      return { ...p, dislikedFoodCustom: withoutToken(p.dislikedFoodCustom, value) };
+    case "avoidProtein":
+      return { ...p, avoidedProteinSources: (p.avoidedProteinSources ?? []).filter((c) => c !== value) };
+    case "cuisine":
+      return { ...p, preferredCuisines: (p.preferredCuisines ?? []).filter((c) => c !== value) };
+  }
 }
 
 function recipesFor(s: Pick<AppState, "userRecipes">): Recipe[] {
@@ -256,6 +422,17 @@ function patchMealInDay(
   }));
 }
 
+/** S10: what leftover placement needs to know about the plan. */
+function leftoverView(s: AppState, dailyPlans: Record<string, PlannedMeal[]>): PlanView {
+  return {
+    dailyPlans,
+    mealTracking: s.mealTracking,
+    lockedDays: s.lockedDays,
+    lockedMeals: s.lockedMeals,
+    isBought: (dateKey, slot) => isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, slot),
+  };
+}
+
 /** Remove a recipe's own name from a comma-separated list (older likes/dislikes added it). */
 function removeRecipeToken(list: string | undefined, recipeName: string): string {
   const name = recipeName.trim().toLowerCase();
@@ -284,9 +461,12 @@ function commitCheckpoint(
   why: string,
   before: CheckpointState,
   after: CheckpointState,
+  meta: Pick<Checkpoint, "source" | "conclusion"> = {},
 ): Checkpoint {
   const s = get();
   const cp: Checkpoint = { id: crypto.randomUUID(), at: new Date().toISOString(), what, why, before, after };
+  if (meta.source) cp.source = meta.source;
+  if (meta.conclusion) cp.conclusion = true;
   const patch: Partial<AppState> = { checkpoints: [cp, ...s.checkpoints].slice(0, 100) };
   if (after.displayPrefs) patch.displayPrefs = after.displayPrefs;
   const profileFields = {
@@ -299,12 +479,19 @@ function commitCheckpoint(
     ...(after.favoriteFoodCustom != null ? { favoriteFoodCustom: after.favoriteFoodCustom } : {}),
     ...(after.dislikedFoodChips ? { dislikedFoodChips: after.dislikedFoodChips } : {}),
   };
-  if (s.userProfile && Object.keys(profileFields).length > 0) {
-    patch.userProfile = { ...s.userProfile, ...profileFields };
+  const nextStepFields: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(after.profile ?? {})) nextStepFields[k] = v ?? undefined;
+  if (s.userProfile && Object.keys(profileFields).length + Object.keys(nextStepFields).length > 0) {
+    patch.userProfile = { ...s.userProfile, ...profileFields, ...nextStepFields };
+    // Target inputs (T8 calories, a protein minimum) recompute the targets, also on Restore.
+    patch.targets = targetsAfterProfileChange(s.userProfile, patch.userProfile, s.targets);
   }
   set(patch);
   return cp;
 }
+
+/** Q3: changes that are conclusions about tastes (from a pattern and a Yes), reviewed at the next check-in. */
+const CONCLUSION_KINDS = new Set<QuestionChange["kind"]>(["avoid", "preferCuisine", "favoriteFood", "unavoid"]);
 
 export type DayPlanBuildResult = {
   meals: PlannedMeal[];
@@ -317,6 +504,22 @@ export type GenerateDayResult =
 
 export type GenerateOverrides = {
   lowComplexity?: boolean;
+};
+
+/** One meal a replacement changed: what was there before and what took its place. */
+export type ReplacedMeal = { dateKey: string; slot: MealSlotId; before: PlannedMeal; afterRecipeId: string };
+
+/** Q3: everything a dislike changed, so Undo can put it back. */
+export type DislikeUndo = {
+  recipeId: string;
+  /** One name, or several joined ("A, B and C") after the one-time sweep. */
+  recipeName: string;
+  /** How many recipes recipeName covers (default 1). */
+  recipeCount?: number;
+  /** Days with a replaced meal. */
+  days: number;
+  meals: ReplacedMeal[];
+  before: Pick<AppState, "favoriteIds" | "dislikedIds" | "swapLog" | "personalizationInsight" | "macroRedistributionNotices">;
 };
 
 function buildDayPlanRespectingLocks(
@@ -340,7 +543,7 @@ function buildDayPlanRespectingLocks(
   keepSlots?: Set<MealSlotId>,
 ): DayPlanBuildResult | null {
   const library = recipesFor(state);
-  const opts = buildGenerateOptions(state, overrides);
+  const opts = buildGenerateOptions(state, overrides, dateKey);
   if (!opts) return null;
 
   const existing = mealsForDate(state, dateKey);
@@ -392,6 +595,8 @@ function buildGenerateOptions(
   > &
     Partial<Pick<AppState, "swapLog" | "tdeeFeedbackHistory">>,
   overrides?: GenerateOverrides,
+  /** The day being planned (Q4 repeat windows). */
+  dateKey?: string,
 ): GenerateOptions | null {
   if (!s.userProfile) return null;
   const minimumProteinGrams = effectiveMinimumProteinGrams(s.userProfile);
@@ -420,6 +625,7 @@ function buildGenerateOptions(
     favoriteCustom: s.userProfile.favoriteFoodCustom ?? "",
     slots: slotsForMealsPerDay(s.userProfile),
     mealTiming: s.userProfile.mealTiming,
+    mealSizes: effectiveMealSizes(s.userProfile),
     prioritizeMinProtein: s.userProfile.prioritizeMinProtein !== false,
     minimumProteinGrams,
     lowComplexity,
@@ -428,16 +634,27 @@ function buildGenerateOptions(
     preferredProteinSources: s.userProfile.preferredProteinSources ?? [],
     avoidedProteinSources: s.userProfile.avoidedProteinSources ?? [],
     kitchenEquipment: s.userProfile.kitchenEquipment,
+    cookingLimits: s.userProfile.cookingLimits,
+    budget: s.userProfile.budget,
+    dateKey,
     ingredientVariety: s.userProfile.ingredientVariety ?? "minimal",
     personalization: {
       profile: s.userProfile,
       signals,
     },
-    slotTargets: splitMealTargets({
-      daily: s.targets,
-      slots: slotsForMealsPerDay(s.userProfile).map((slot) => ({ slot, kind: "cooked" as const })),
-      timing: s.userProfile.mealTiming,
-    }),
+    slotTargets: (() => {
+      const slots = slotsForMealsPerDay(s.userProfile);
+      const prefs = splitPrefs(s.userProfile, slots);
+      return splitMealTargets({
+        daily: s.targets,
+        slots: slots.map((slot) => ({ slot, kind: "cooked" as const })),
+        sizes: prefs.sizes,
+        declineFreed: prefs.declineFreed,
+        spread: prefs.spread,
+        custom: prefs.custom,
+        pattern: prefs.pattern,
+      });
+    })(),
   };
 }
 
@@ -510,15 +727,41 @@ export interface AppState {
   questionQueue: Question[];
   questionLog: QuestionLog;
   lastQuestionAskedAt: string | null;
+  /** Skips / "Not now" in a row; 3 or more spaces questions to every 7 days. */
+  questionSkipStreak: number;
+  /** When the last "next best step" suggestion was queued (at most one a week). */
+  lastNextStepAt: string | null;
+  /** One-day changes: "Buy today" / "Cook this instead", by date and meal. */
+  slotSourceOverrides: SlotSourceOverrides;
   /** Every applied display or plan change, restorable from Settings. */
   checkpoints: Checkpoint[];
   /** Foods found by name or typed from a label, saved for reuse and offline. */
   myFoods: FoodItem[];
+  /** This device: the one-time "photos are sent to our AI provider" note was acknowledged. */
+  scanNoticeSeen: boolean;
+  /** This device: "Help improve scanning" (keep scan photos and corrections on the device). Off by default. */
+  scanCorrections: boolean;
+  /** Barcodes read offline, looked up once there's a connection. */
+  pendingBarcodes: string[];
   /** Dev panel: a question to show on Today right away (not persisted). */
   devForcedQuestionId: string | null;
+  /** Unused since D11 removed assumed meals; kept so older saves and synced data still load. */
+  unassumedMeals: Record<string, MealSlotId[]>;
+  /** S10: "Made the whole recipe?" answered No, as "date:slot". */
+  leftoverOfferDeclined: string[];
+  /** G7: how much of an ingredient is at home, keyed by lowercase name. */
+  pantryAmounts: Record<string, PantryAmount>;
   dismissedUsageNotes: Record<UsageNoteKey, boolean>;
   favoriteIds: string[];
   dislikedIds: string[];
+  /** Q3: what the last dislike took off the plan, for Undo (not persisted). */
+  dislikeUndo: DislikeUndo | null;
+  /** D12: the day the app last planned by itself; a day cleared after that stays empty. */
+  autoPlannedDateKey: string | null;
+  /** This device: "Today's meals are ready." was dismissed. */
+  autoPlanNoteSeen: boolean;
+  /** This device: dislikes made before Q3 removed recipes from plans have been swept once. */
+  dislikeSweepDone: boolean;
   profileAnchoredAt: string | null;
   tdeeFeedbackHistory: CheckInEntry[];
   lastFeedbackSubmittedAt: string | null;
@@ -536,11 +779,11 @@ export interface AppState {
   setTargets: (t: Partial<DailyTargets>) => void;
   setUserProfile: (p: UserProfile) => void;
   normalizeProfileDefaults: () => void;
-  login: (email: string, password: string) => Promise<LoginResult>;
-  logout: () => void;
-  registerAccount: (email: string, password: string) => Promise<RegisterResult>;
-  syncAccountSnapshot: () => Promise<void>;
+  /** Set by src/sync/account.ts from the Supabase session. Signing out never clears local data. */
+  setAuthSession: (session: AuthSession | null) => void;
   finishOnboarding: () => void;
+  /** Save what onboarding collected: profile, targets, starting display, questions for later. */
+  completeOnboarding: (result: OnboardingResult) => void;
   setTodayDateKey: (key: string) => void;
   ensureTodaySynced: () => void;
   setTodayHouseholdOverride: (override: HouseholdDayOverride | null) => void;
@@ -559,7 +802,27 @@ export interface AppState {
   generateMonth: (anchorDate?: Date, overrides?: GenerateOverrides) => void;
   addUserRecipe: (recipe: Recipe) => void;
   toggleFavorite: (recipeId: string) => void;
+  /** Q3: a new dislike also replaces the recipe on today (if not eaten) and future planned days. */
   toggleDislike: (recipeId: string) => void;
+  /** Undo the last dislike: the recipe is no longer disliked and its meals come back. */
+  undoDislike: () => void;
+  clearDislikeUndo: () => void;
+  /**
+   * Q3, once per device: take recipes disliked before Q3 off today (if not eaten) and future
+   * planned days. Undo puts the meals back; the recipes stay disliked. Returns meals replaced.
+   */
+  sweepDislikedFromPlan: () => number;
+  /** Replace a recipe on today (if not eaten, kept or locked) and upcoming days. Returns days changed. */
+  replaceRecipeUpcoming: (recipeId: string) => number;
+  /** D12: plan today when it has no plan (once per day). Returns whether it planned. */
+  planTodayIfEmpty: () => boolean;
+  dismissAutoPlanNote: () => void;
+  /** Queue onboarding questions that were skipped or not reached (none in Basic mode). */
+  queueTopicQuestions: (topics: PersonalizeTopic[]) => void;
+  /** Save one personalization answer (from a queued question on Today). */
+  applyTopicAnswer: (topic: TopicId, draft: PersonalizeDraft) => void;
+  /** Remove one entry from the Favorites lists; the next plan uses the change. */
+  removePreference: (kind: PreferenceKind, value: string) => void;
   regenerateSlot: (slot: PlannedMeal["slot"], dateKey?: string) => void;
   replaceMealSlot: (dateKey: string, slot: MealSlotId, recipeId: string) => void;
   removeMealSlot: (dateKey: string, slot: MealSlotId) => void;
@@ -576,6 +839,22 @@ export interface AppState {
   setMealBeverage: (dateKey: string, slot: PlannedMeal["slot"], beverageId: BeverageId) => void;
   /** Keep a meal that cannot fit its target: use the closest fit and stop showing the notice. */
   keepMeal: (dateKey: string, slot: MealSlotId) => void;
+  /**
+   * "Size today": this day's serving at 1/2 or 3/4 (null = normal). The removed calories move to the
+   * day's other open meals. Returns the previous size (for Undo), or undefined if there's no meal.
+   */
+  setMealDaySize: (dateKey: string, slot: MealSlotId, size: DaySize | null) => DaySize | null | undefined;
+  /** D7 / D10: Yes (or No / Undo) to re-balancing the day around a logged snack or a skipped meal. */
+  setRebalance: (dateKey: string, target: RebalanceTarget, on: boolean) => void;
+  /** D4: decline (or allow again) moving freed calories to other meals. */
+  setDeclineFreedShare: (decline: boolean) => void;
+  /**
+   * D9: Keep or Spread out for a meal above 60% of the day (null = Reset). Spread out adds a snack
+   * when the existing snacks can't take the excess (filled into today's and upcoming plans).
+   * Returns what's needed to undo it, or null when nothing applied.
+   */
+  setMealCeiling: (choice: MealCeilingChoice["choice"] | null) => MealCeilingUndo | null;
+  undoMealCeiling: (undo: MealCeilingUndo) => void;
   addSnackLog: (dateKey: string, entry: MealTrackingEntry) => void;
   /** Count a usage event (details opened, Adjust used, meal cards shown). */
   recordUsage: (kind: UsageEvent["kind"], n?: number) => void;
@@ -585,13 +864,32 @@ export interface AppState {
   markQuestionsAsked: () => void;
   /** Yes applies the change and returns its checkpoint; Not now / No change nothing. */
   answerQuestion: (id: string, answer: QuestionAnswer) => Checkpoint | null;
+  /** Apply a question's change now (a Yes, or a choice on a trade-off sheet), as a checkpoint. */
+  applyQuestionChange: (change: QuestionChange, why: string, source?: Question["source"]) => Checkpoint | null;
+  setBasicMode: (on: boolean) => void;
+  /** Save "fit your life" answers (from onboarding or Settings → How I eat); returns the new profile. */
+  setFitAnswers: (answers: FitAnswers) => UserProfile | null;
+  pauseQuestions: (choice: PauseChoice) => void;
+  resumeQuestions: () => void;
+  /** True when questions and suggestions may be shown (not Basic mode, not paused). */
+  questionsAllowedNow: () => boolean;
+  /** "Buy today" / "Cook this instead" for one date; null clears it. */
+  setSlotSourceOverride: (dateKey: string, slot: MealSourceSlot, source: "buy" | "cook" | null) => void;
   setDisplayPref: (element: DisplayElement, on: boolean) => void;
+  /** A plan setting changed in Settings (F3 auto sides…), saved as a checkpoint so it can be undone. */
+  setPlanSetting: <K extends keyof PlanSettings>(key: K, value: PlanSettings[K], what: string) => Checkpoint | null;
+  /** Profile fields changed in Settings (D2 meal split, T7 protein choice, T8 calories), as one checkpoint. */
+  setProfileFields: (fields: NextStepProfileFields, what: string) => Checkpoint | null;
   applySimplestView: () => Checkpoint;
   /** Restore how things were before a checkpoint (saved as a new checkpoint). */
   restoreCheckpoint: (id: string) => Checkpoint | null;
   /** Starting display switches from onboarding. */
   setStartingDisplay: (kind: "basic" | "detailed") => void;
   saveMyFood: (food: FoodItem) => void;
+  acknowledgeScanNotice: () => void;
+  setScanCorrections: (on: boolean) => void;
+  addPendingBarcode: (code: string) => void;
+  setPendingBarcodes: (codes: string[]) => void;
   /** Dev panel: show the next queued question on Today now, ignoring spacing. */
   devShowNextQuestion: () => string | null;
   /** Dev panel: clear the 3-day spacing and every Not now / No snooze. */
@@ -609,12 +907,44 @@ export interface AppState {
     | { ok: false };
   /** Put a day's meals and meal logs back (Undo for Regenerate today). */
   restoreDay: (dateKey: string, meals: PlannedMeal[], tracking: DayMealTracking | null) => void;
+  /**
+   * "I ate something else" for a planned meal, today only (D8): the slot shows what was eaten, the
+   * entry is logged, and the rest of the day re-sizes around it (D1). Returns the day before, for
+   * Undo (restoreDay), or null when refused.
+   */
+  ateSomethingElse: (
+    dateKey: string,
+    slot: MealSlotId,
+    entry: MealTrackingEntry,
+  ) => { meals: PlannedMeal[]; tracking: DayMealTracking | null } | null;
   /** Actual cooked batch weight (g) for a meal and every day of the same batch; null clears it. */
   setWeighedBatch: (dateKey: string, slot: MealSlotId, grams: number | null) => void;
   /** Add whole-food sides to a meal (from the "Add side" suggestion). */
   addMealSides: (dateKey: string, slot: MealSlotId, sides: RecipeIngredient[]) => void;
+  /**
+   * S10 (a): a batch's cook day was logged; put its leftover portions on the next open days.
+   * Returns what changed and the plans before, for Undo.
+   */
+  placeBatchLeftovers: (dateKey: string, slot: MealSlotId) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  /** S10: days this leftover can move to (same meal, within 4 days of cooking, open). */
+  leftoverMoveTargets: (dateKey: string, slot: MealSlotId) => string[];
+  /** S10: move a leftover to another day in its window; returns the plans before, for Undo. */
+  moveLeftover: (fromDateKey: string, slot: MealSlotId, toDateKey: string) => Record<string, PlannedMeal[]> | null;
+  /** S10 / G3: the cook day was skipped; the batch's later days get their regular meals back. */
+  restoreSkippedBatch: (dateKey: string, slot: MealSlotId) => { restored: string[]; before: Record<string, PlannedMeal[]> } | null;
+  /** S10 (b): "Made the whole recipe?" Yes turns the meal into a batch cooked today and places it. */
+  acceptLeftoverOffer: (dateKey: string, slot: MealSlotId, portionsCooked: number) => { placed: string[]; extra: number; before: Record<string, PlannedMeal[]> } | null;
+  declineLeftoverOffer: (dateKey: string, slot: MealSlotId) => void;
+  /** Put plans back (Undo after placing leftovers). */
+  restoreDailyPlans: (plans: Record<string, PlannedMeal[]>) => void;
+  /** D11: tap "Assumed" to unmark a meal for that day. */
+  /** G7: set (or clear with null) how much of an ingredient is at home. */
+  setPantryAmount: (name: string, amount: PantryAmount | null) => void;
   /** Remove one side from a meal. */
   removeMealSide: (dateKey: string, slot: MealSlotId, index: number) => void;
+  /** S9: "Add to this meal". */
+  addMealAddition: (dateKey: string, slot: MealSlotId, item: RecipeIngredient) => void;
+  removeMealAddition: (dateKey: string, slot: MealSlotId, index: number) => void;
   setMealFatVariation: (
     dateKey: string,
     slot: PlannedMeal["slot"],
@@ -647,7 +977,11 @@ export interface AppState {
   ) => CheckInResult;
   /** @deprecated Use submitCheckIn */
   submitTdeeFeedback: (entry: CheckInEntryInput) => CalorieRecommendation;
-  applyCalorieRecommendation: (calories: number) => void;
+  /**
+   * Check-in Apply. With `protein`, T7's "Use the recommended" choice also replaces a typed protein
+   * minimum. A typed calorie target (T8) follows the applied value, since the user chose it.
+   */
+  applyCalorieRecommendation: (calories: number, protein?: { recommendedG: number }) => void;
   assignMealPrepBatch: (params: {
     recipe: Recipe;
     slot: MealSlotId;
@@ -674,7 +1008,7 @@ export const useAppStore = create<AppState>()(
       onboardingComplete: false,
       userProfile: null,
       targets: defaultTargets,
-      todayDateKey: toDateKey(new Date()),
+      todayDateKey: appTodayKey(),
       plannedMeals: [],
       dailyPlans: {},
       lockedDays: [],
@@ -696,17 +1030,31 @@ export const useAppStore = create<AppState>()(
       questionQueue: [],
       questionLog: {},
       lastQuestionAskedAt: null,
+      questionSkipStreak: 0,
+      lastNextStepAt: null,
+      slotSourceOverrides: {},
       checkpoints: [],
       myFoods: [],
+      scanNoticeSeen: false,
+      scanCorrections: false,
+      pendingBarcodes: [],
       devForcedQuestionId: null,
+      unassumedMeals: {},
+      leftoverOfferDeclined: [],
+      pantryAmounts: {},
       dismissedUsageNotes: {
         today: false,
         plan: false,
         recipes: false,
         grocery: false,
+        calorieFloor: false,
       },
       favoriteIds: [],
       dislikedIds: [],
+      dislikeUndo: null,
+      autoPlannedDateKey: null,
+      autoPlanNoteSeen: false,
+      dislikeSweepDone: false,
       profileAnchoredAt: null,
       tdeeFeedbackHistory: [],
       lastFeedbackSubmittedAt: null,
@@ -726,7 +1074,14 @@ export const useAppStore = create<AppState>()(
         })),
 
       setUserProfile: (p) => {
+        const prev = get().userProfile;
         set({ userProfile: withPlanningDefaults(p) });
+        // D13: a meal turned on or off comes onto or off today (if not eaten) and later days;
+        // the portion subscription then re-sizes the other meals.
+        if (prev) {
+          const plans = plansAfterMealSlotChange(get(), slotsForMealsPerDay(prev));
+          if (plans) set(plans);
+        }
         const insight = computePersonalizationInsight(get(), "profile");
         if (insight) set({ personalizationInsight: insight });
       },
@@ -767,91 +1122,18 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      login: async (email, password) => {
-        if (validateAccountCredentials(email, password) !== "ok") return "invalid";
-        const account = getAccount(email);
-        if (!account) return "not-found";
-        if (!(await verifyPassword(account, password))) return "invalid";
-        const normalized = email.trim().toLowerCase();
-        set({
-          ...savedStateToPatch(account.state),
-          authSession: { email: normalized },
-        });
-        get().normalizeProfileDefaults();
-        return "ok";
-      },
+      setAuthSession: (session) => set({ authSession: session }),
 
-      logout: () => {
-        set({
-          authSession: null,
-          onboardingComplete: false,
-          userProfile: null,
-          targets: defaultTargets,
-          plannedMeals: [],
-          dailyPlans: {},
-          lockedDays: [],
-          lockedMeals: [],
-          selectedPlanDateKey: null,
-          grocerySelectedDateKeys: [],
-          groceryCheckedKeys: [],
-          groceryOwnedKeys: [],
-          pantryCheckedKeys: [],
-          userRecipes: [],
-          todayHouseholdOverride: null,
-          lastBeverageBySlot: {},
-          mealTracking: {},
-          snackLogs: {},
-          savedSnacks: [],
-          swapLog: [],
-          displayPrefs: null,
-          usageEvents: [],
-          questionQueue: [],
-          questionLog: {},
-          lastQuestionAskedAt: null,
-          checkpoints: [],
-          myFoods: [],
-          favoriteIds: [],
-          dislikedIds: [],
-          profileAnchoredAt: null,
-          tdeeFeedbackHistory: [],
-          lastFeedbackSubmittedAt: null,
-          lastFeedbackPromptDismissedAt: null,
-          adaptiveTdeeEstimate: null,
-          personalizationInsight: null,
-          nav: "today",
-        });
-      },
-
-      registerAccount: async (email, password) => {
-        if (validateAccountCredentials(email, password) !== "ok") return "invalid";
-        const normalized = email.trim().toLowerCase();
-        if (accountExists(normalized)) return "exists";
-        const state = get();
-        const saved = snapshotAppState(state);
-        if (state.userProfile) {
-          saved.onboardingComplete = true;
-        }
-        const passwordHash = await hashPassword(password);
-        saveAccount({
-          email: normalized,
-          passwordHash,
-          savedAt: new Date().toISOString(),
-          state: saved,
-        });
-        set({ authSession: { email: normalized } });
-        return "ok";
-      },
-
-      syncAccountSnapshot: async () => {
-        const { authSession } = get();
-        if (!authSession) return;
-        const account = getAccount(authSession.email);
-        if (!account) return;
-        saveAccount({
-          ...account,
-          savedAt: new Date().toISOString(),
-          state: snapshotAppState(get()),
-        });
+      completeOnboarding: (result) => {
+        if (!result.profile || !result.choice) return;
+        const s = get();
+        s.setUserProfile(result.profile);
+        s.setTargets(computeDailyTargets(result.profile));
+        s.setStartingDisplay(startingDisplayFor(result));
+        s.finishOnboarding();
+        const later = queuedTopics(result);
+        if (later.length > 0) get().queueTopicQuestions(later);
+        if (result.openSettingsAfter) get().requestOpenSettings();
       },
 
       finishOnboarding: () => {
@@ -860,7 +1142,6 @@ export const useAppStore = create<AppState>()(
           nav: "today",
           profileAnchoredAt: s.profileAnchoredAt ?? new Date().toISOString(),
         }));
-        void get().syncAccountSnapshot();
       },
 
       setTodayDateKey: (key) =>
@@ -870,20 +1151,15 @@ export const useAppStore = create<AppState>()(
             s.todayHouseholdOverride?.dateKey === key ? s.todayHouseholdOverride : null,
         })),
       ensureTodaySynced: () => {
-        const actual = toDateKey(new Date());
+        const actual = appTodayKey();
         const s = get();
         const nextPlans = { ...s.dailyPlans };
+        // Older saves kept the day's plan only in plannedMeals: file it under the day it was for.
         if (s.plannedMeals.length > 0 && (nextPlans[s.todayDateKey]?.length ?? 0) === 0) {
           nextPlans[s.todayDateKey] = s.plannedMeals;
         }
-        const sourceMeals =
-          (nextPlans[s.todayDateKey]?.length ? nextPlans[s.todayDateKey] : null) ??
-          (s.plannedMeals.length > 0 ? s.plannedMeals : null) ??
-          [];
-        if ((nextPlans[actual]?.length ?? 0) === 0 && sourceMeals.length > 0) {
-          nextPlans[actual] = sourceMeals;
-        }
-        const todayMeals = nextPlans[actual] ?? [];
+        // D12: a new day with no plan is no longer a copy of the last one; planTodayIfEmpty plans it.
+        const todayMeals = nextPlans[actual] ?? (s.plannedMeals.length === 0 ? s.plannedMeals : []);
         const plansUnchanged =
           nextPlans[actual] === s.dailyPlans[actual] &&
           nextPlans[s.todayDateKey] === s.dailyPlans[s.todayDateKey];
@@ -902,6 +1178,25 @@ export const useAppStore = create<AppState>()(
             s.todayHouseholdOverride?.dateKey === actual ? s.todayHouseholdOverride : null,
         });
       },
+      planTodayIfEmpty: () => {
+        const s = get();
+        const today = s.todayDateKey;
+        if (!s.userProfile || s.onboardingComplete !== true) return false;
+        if (s.autoPlannedDateKey === today || s.lockedDays.includes(today)) return false;
+        if (mealsForDate(s, today).length > 0) return false;
+        // Likes, dislikes and Q4 variety come from the generate options; locked meals are kept.
+        const built = buildDayPlanRespectingLocks(s, today);
+        if (!built || built.meals.length === 0) return false;
+        const meals = applySlotBeverageDefaults(built.meals, s.lastBeverageBySlot);
+        // Unlike generateDay, nothing logged today and no grocery checkmarks are cleared.
+        set((cur) => ({
+          ...setDayMeals(cur, today, meals),
+          autoPlannedDateKey: today,
+          grocerySelectedDateKeys: mergeGroceryDates(cur.grocerySelectedDateKeys, [today]),
+        }));
+        return true;
+      },
+      dismissAutoPlanNote: () => set({ autoPlanNoteSeen: true }),
       setTodayHouseholdOverride: (override) => set({ todayHouseholdOverride: override }),
       setSelectedPlanDateKey: (key) => set({ selectedPlanDateKey: key }),
       dismissUsageNote: (key) =>
@@ -976,11 +1271,10 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
         return { ok: true, dateKey: targetDateKey };
       },
 
-      generateWeek: (anchorDate = new Date(), overrides) => {
+      generateWeek: (anchorDate = appDay(), overrides) => {
         const state = get();
         const opts = buildGenerateOptions(state, overrides);
         if (!opts || !state.userProfile) return;
@@ -990,7 +1284,7 @@ export const useAppStore = create<AppState>()(
         const noticeKeys: string[] = [];
         for (const key of keys) {
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1034,7 +1328,6 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
       },
 
       generateDays: (startDate, dayCount, overrides) => {
@@ -1052,7 +1345,7 @@ export const useAppStore = create<AppState>()(
         const noticeKeys: string[] = [];
         for (const key of keys) {
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1096,7 +1389,6 @@ export const useAppStore = create<AppState>()(
               : s.macroRedistributionNotices,
           grocerySelectedDateKeys: mergeGroceryDates(s.grocerySelectedDateKeys, keys),
         }));
-        void get().syncAccountSnapshot();
       },
 
       clearDayMeals: (dateKey) => {
@@ -1104,7 +1396,6 @@ export const useAppStore = create<AppState>()(
         const patch = applyDayMealsClear(state, dateKey);
         if (!patch) return;
         set(patch);
-        void get().syncAccountSnapshot();
       },
 
       clearWeekMeals: (anchorDate) => {
@@ -1138,7 +1429,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals: nextPlannedMeals,
           macroRedistributionNotices: nextNotices,
         });
-        void get().syncAccountSnapshot();
       },
 
       clearRangeMeals: (dateKeys) => {
@@ -1171,10 +1461,9 @@ export const useAppStore = create<AppState>()(
           plannedMeals: nextPlannedMeals,
           macroRedistributionNotices: nextNotices,
         });
-        void get().syncAccountSnapshot();
       },
 
-      generateMonth: (anchorDate = new Date(), overrides) => {
+      generateMonth: (anchorDate = appDay(), overrides) => {
         const state = get();
         const opts = buildGenerateOptions(state, overrides);
         if (!opts || !state.userProfile) return;
@@ -1189,7 +1478,7 @@ export const useAppStore = create<AppState>()(
           const key = toDateKey(new Date(year, month, day));
           monthKeys.push(key);
           if (state.lockedDays.includes(key)) continue;
-          const built = buildDayPlanRespectingLocks(state, key, overrides);
+          const built = buildDayPlanRespectingLocks({ ...state, dailyPlans: nextDailyPlans }, key, overrides);
           if (built) {
             nextDailyPlans[key] = built.meals;
             if (built.redistributed) noticeKeys.push(key);
@@ -1235,14 +1524,12 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: [],
           pantryCheckedKeys: [],
         }));
-        void get().syncAccountSnapshot();
       },
 
       addUserRecipe: (recipe) => {
         set((s) => ({
           userRecipes: [...s.userRecipes.filter((r) => r.id !== recipe.id), recipe],
         }));
-        void get().syncAccountSnapshot();
       },
 
       toggleFavorite: (recipeId) => {
@@ -1282,7 +1569,6 @@ export const useAppStore = create<AppState>()(
           userProfile: nextProfile,
           personalizationInsight,
         });
-        void get().syncAccountSnapshot();
         // A liked recipe with an avoided food: ask, never remove it automatically.
         if (isAdding) get().refreshQuestions(avoidConflictQuestions(recipe, state.userProfile, new Date()));
       },
@@ -1318,13 +1604,115 @@ export const useAppStore = create<AppState>()(
           nextProfile,
         );
 
+        const before: DislikeUndo["before"] = {
+          favoriteIds: state.favoriteIds,
+          dislikedIds: state.dislikedIds,
+          swapLog: state.swapLog,
+          personalizationInsight: state.personalizationInsight,
+          macroRedistributionNotices: state.macroRedistributionNotices,
+        };
         set({
           favoriteIds: nextFavoriteIds,
           dislikedIds: nextDislikedIds,
           userProfile: nextProfile,
           personalizationInsight,
+          dislikeUndo: null,
         });
-        void get().syncAccountSnapshot();
+        if (!isAdding) return;
+
+        // Q3: off today (if not eaten) and every future planned day. The dislike is saved
+        // first, so each replacement already avoids it.
+        const meals = replaceRecipeInPlan(get, recipeId);
+        if (meals.length === 0) return;
+        set({
+          dislikeUndo: {
+            recipeId,
+            recipeName: recipe.name,
+            days: new Set(meals.map((m) => m.dateKey)).size,
+            meals,
+            before,
+          },
+        });
+      },
+
+      undoDislike: () => {
+        const undo = get().dislikeUndo;
+        if (!undo) return;
+        // Put each meal back unless it was changed again since the dislike.
+        for (const r of undo.meals) {
+          const day = mealsForDate(get(), r.dateKey);
+          const now = day.find((m) => m.slot === r.slot);
+          if (now?.recipe.id !== r.afterRecipeId) continue;
+          set((s) => setDayMeals(s, r.dateKey, day.map((m) => (m.slot === r.slot ? r.before : m))));
+        }
+        set({ ...undo.before, dislikeUndo: null });
+      },
+
+      clearDislikeUndo: () => set({ dislikeUndo: null }),
+
+      sweepDislikedFromPlan: () => {
+        const s = get();
+        if (s.dislikeSweepDone || !s.userProfile || s.onboardingComplete !== true) return 0;
+        set({ dislikeSweepDone: true });
+        // Nothing about the dislikes changes, so Undo restores the meals and keeps them disliked.
+        const before: DislikeUndo["before"] = {
+          favoriteIds: s.favoriteIds,
+          dislikedIds: s.dislikedIds,
+          swapLog: s.swapLog,
+          personalizationInsight: s.personalizationInsight,
+          macroRedistributionNotices: s.macroRedistributionNotices,
+        };
+        const meals: ReplacedMeal[] = [];
+        const names: string[] = [];
+        for (const id of s.dislikedIds) {
+          const replaced = replaceRecipeInPlan(get, id);
+          if (replaced.length === 0) continue;
+          meals.push(...replaced);
+          names.push(replaced[0].before.recipe.name);
+        }
+        if (meals.length === 0) return 0;
+        set({
+          dislikeUndo: {
+            recipeId: s.dislikedIds.length === 1 ? s.dislikedIds[0] : "",
+            recipeName: joinNames(names),
+            recipeCount: names.length,
+            days: new Set(meals.map((m) => m.dateKey)).size,
+            meals,
+            before,
+          },
+        });
+        return meals.length;
+      },
+
+      replaceRecipeUpcoming: (recipeId) =>
+        new Set(replaceRecipeInPlan(get, recipeId).map((m) => m.dateKey)).size,
+
+      queueTopicQuestions: (topics) => {
+        const s = get();
+        if (topics.length === 0 || s.userProfile?.basicMode) return;
+        const now = new Date();
+        let queue = s.questionQueue;
+        for (const q of topicQuestions(topics, now)) queue = enqueue(queue, s.questionLog, q, now);
+        // Count setup as the last time questions were asked, so the first card waits the usual spacing.
+        set({ questionQueue: queue, lastQuestionAskedAt: now.toISOString() });
+      },
+
+      applyTopicAnswer: (topic, draft) => {
+        const state = get();
+        const profile = state.userProfile;
+        if (!profile) return;
+        const next = applyTopic(profile, topic, draft);
+        set({
+          userProfile: next,
+          // T1: recalculated only when a target input changed; an applied target is kept otherwise.
+          ...(topic === "targets" ? { targets: targetsAfterProfileChange(profile, next, state.targets) } : {}),
+        });
+      },
+
+      removePreference: (kind, value) => {
+        const profile = get().userProfile;
+        if (!profile) return;
+        set({ userProfile: profileWithoutPreference(profile, kind, value) });
       },
 
       setMealVariation: (dateKey, slot, variationId) => {
@@ -1345,7 +1733,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealCarbVariation: (dateKey, slot, carbVariationId) => {
@@ -1365,7 +1752,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealFatVariation: (dateKey, slot, fatVariationId) => {
@@ -1385,7 +1771,6 @@ export const useAppStore = create<AppState>()(
           plannedMeals:
             dateKey === s.todayDateKey ? updateMeals(s.plannedMeals) : s.plannedMeals,
         }));
-        void get().syncAccountSnapshot();
       },
 
       setMealBeverage: (dateKey, slot, beverageId) => {
@@ -1407,7 +1792,6 @@ export const useAppStore = create<AppState>()(
             [canonicalBeverageSlot(slot)]: beverageId,
           },
         }));
-        void get().syncAccountSnapshot();
       },
 
       recordUsage: (kind, n) => {
@@ -1425,6 +1809,12 @@ export const useAppStore = create<AppState>()(
         const s = get();
         if (!s.userProfile) return;
         const now = new Date();
+        // An expired pause is cleared; nothing is queued in Basic mode or while paused.
+        if (s.userProfile.questionsPausedUntil && !isPaused(s.userProfile.questionsPausedUntil, now)) {
+          set({ userProfile: { ...s.userProfile, questionsPausedUntil: null } });
+          return get().refreshQuestions(extra);
+        }
+        if (!questionsAllowed(s.userProfile, now)) return;
         const prefs = resolveDisplayPrefs(s.displayPrefs);
         const library = recipesFor(s);
         const byId = new Map(library.map((r) => [r.id, r] as const));
@@ -1455,9 +1845,58 @@ export const useAppStore = create<AppState>()(
           ...usageQuestions(s.usageEvents, prefs, s.profileAnchoredAt, now),
           ...tasteQuestions(passes, s.userProfile.dislikedFoodCustom ?? "", now),
         ];
+        // Next best step: after 7 logged days, at most one a week.
+        let lastNextStepAt = s.lastNextStepAt;
+        if (nextStepDue(s.lastNextStepAt, now) && !s.questionQueue.some((q) => q.source === "next-step")) {
+          const days: DayLog[] = Object.keys(s.mealTracking).map((dateKey) => ({
+            dateKey,
+            meals: mealsForDate(s, dateKey),
+            tracking: s.mealTracking[dateKey],
+            snacks: s.snackLogs[dateKey] ?? [],
+          }));
+          const step = pickNextStep({
+            days,
+            todayKey: s.todayDateKey,
+            targets: s.targets,
+            profile: s.userProfile,
+            boughtLunch: (dateKey) => isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, "lunch"),
+            declinedEasier: (slot) => s.questionLog[easierMealQuestionId(slot)]?.answer === "no",
+          });
+          if (step) {
+            const q = nextStepQuestion(step, s.userProfile, now);
+            if (enqueue(s.questionQueue, s.questionLog, q, now) !== s.questionQueue) {
+              candidates.push(q);
+              lastNextStepAt = now.toISOString();
+            }
+          }
+        }
+        // T6 (targets missed most days) and D2 (a meal eaten bigger or smaller than planned).
+        const logDays: DayLog[] = Object.keys(s.mealTracking).map((dateKey) => ({
+          dateKey,
+          meals: mealsForDate(s, dateKey),
+          tracking: s.mealTracking[dateKey],
+          snacks: s.snackLogs[dateKey] ?? [],
+        }));
+        const followUp = targetFollowUp({ days: logDays, todayKey: s.todayDateKey, targets: s.targets, profile: s.userProfile, now });
+        const queuedCheckIn = [...s.questionQueue, ...candidates].some(
+          (q) => q.source === "next-step" && q.change.kind === "openCheckIn",
+        );
+        // Q6 may already be suggesting a check-in for the same thing.
+        if (followUp && !(followUp.change.kind === "openCheckIn" && queuedCheckIn)) candidates.push(followUp);
+        const split = splitFollowUp({
+          days: logDays,
+          todayKey: s.todayDateKey,
+          profile: s.userProfile,
+          slots: slotsForMealsPerDay(s.userProfile),
+          now,
+          dailyKcal: s.targets.calories,
+        });
+        if (split) candidates.push(split);
         let queue = s.questionQueue;
         for (const q of candidates) queue = enqueue(queue, s.questionLog, q, now);
-        if (queue !== s.questionQueue) set({ questionQueue: queue });
+        if (queue !== s.questionQueue || lastNextStepAt !== s.lastNextStepAt) {
+          set({ questionQueue: queue, lastNextStepAt });
+        }
       },
 
       markQuestionsAsked: () => set({ lastQuestionAskedAt: new Date().toISOString() }),
@@ -1467,9 +1906,23 @@ export const useAppStore = create<AppState>()(
         const question = s.questionQueue.find((q) => q.id === id);
         const now = new Date();
         const next = recordAnswer(s.questionQueue, s.questionLog, id, answer, now);
-        set({ questionQueue: next.queue, questionLog: next.log, lastQuestionAskedAt: now.toISOString() });
+        set({
+          questionQueue: next.queue,
+          questionLog: next.log,
+          lastQuestionAskedAt: now.toISOString(),
+          questionSkipStreak: nextSkipStreak(s.questionSkipStreak, answer),
+        });
         if (answer !== "yes" || !question || !s.userProfile) return null;
-        const change = applyChange(
+        // "Open a check-in" changes nothing; the screen opens the check-in.
+        if (question.change.kind === "openCheckIn" || question.change.kind === "askTopic") return null;
+        return get().applyQuestionChange(question.change, question.why, question.source);
+      },
+
+      applyQuestionChange: (change, why, source) => {
+        const s = get();
+        if (!s.userProfile) return null;
+        if (change.kind === "openCheckIn" || change.kind === "askTopic") return null;
+        const result = applyChange(
           {
             displayPrefs: resolveDisplayPrefs(s.displayPrefs),
             dislikedFoodCustom: s.userProfile.dislikedFoodCustom ?? "",
@@ -1479,6 +1932,7 @@ export const useAppStore = create<AppState>()(
             preferredCuisines: s.userProfile.preferredCuisines ?? [],
             favoriteFoodCustom: s.userProfile.favoriteFoodCustom ?? "",
             dislikedFoodChips: s.userProfile.dislikedFoodChips ?? [],
+            profile: s.userProfile,
             planSettings: {
               prioritizeMinProtein: s.userProfile.prioritizeMinProtein,
               weeklyMealPrepEnabled: s.userProfile.weeklyMealPrepEnabled,
@@ -1487,9 +1941,72 @@ export const useAppStore = create<AppState>()(
               prioritizeMinimalPrep: s.userProfile.prioritizeMinimalPrep,
             },
           },
-          question.change,
+          change,
         );
-        return commitCheckpoint(set, get, change.what, question.why, change.before, change.after);
+        return commitCheckpoint(set, get, result.what, why, result.before, result.after, {
+          source,
+          conclusion: CONCLUSION_KINDS.has(change.kind) || undefined,
+        });
+      },
+
+      setFitAnswers: (answers) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const next = withPlanningDefaults(applyFitAnswers(p, answers));
+        set({ userProfile: next });
+        return next;
+      },
+
+      setBasicMode: (on) => {
+        const p = get().userProfile;
+        if (!p) return;
+        set({ userProfile: { ...p, basicMode: on } });
+      },
+
+      pauseQuestions: (choice) => {
+        const p = get().userProfile;
+        if (!p) return;
+        set({ userProfile: { ...p, questionsPausedUntil: pauseUntil(choice, new Date()) } });
+      },
+
+      resumeQuestions: () => {
+        const p = get().userProfile;
+        if (!p) return;
+        set({ userProfile: { ...p, questionsPausedUntil: null } });
+      },
+
+      questionsAllowedNow: () => {
+        const p = get().userProfile;
+        return Boolean(p) && questionsAllowed(p!, new Date());
+      },
+
+      setSlotSourceOverride: (dateKey, slot, source) => {
+        set((s) => ({ slotSourceOverrides: withSlotSourceOverride(s.slotSourceOverrides, dateKey, slot, source, s.todayDateKey) }));
+      },
+
+      setPlanSetting: (key, value, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const was = (p as unknown as Record<string, unknown>)[key];
+        if ((was ?? false) === (value ?? false)) return null;
+        return commitCheckpoint(
+          set,
+          get,
+          what,
+          "Changed in Settings",
+          { planSettings: { [key]: was ?? false } as PlanSettings },
+          { planSettings: { [key]: value } as PlanSettings },
+        );
+      },
+
+      setProfileFields: (fields, what) => {
+        const p = get().userProfile;
+        if (!p) return null;
+        const before: Record<string, unknown> = {};
+        for (const key of Object.keys(fields)) before[key] = (p as unknown as Record<string, unknown>)[key] ?? null;
+        return commitCheckpoint(set, get, what, "Changed in Settings", { profile: before as NextStepProfileFields }, {
+          profile: { ...fields },
+        });
       },
 
       setDisplayPref: (element, on) => {
@@ -1530,6 +2047,13 @@ export const useAppStore = create<AppState>()(
         if (cp.before.preferredCuisines) current.preferredCuisines = s.userProfile.preferredCuisines ?? [];
         if (cp.before.favoriteFoodCustom != null) current.favoriteFoodCustom = s.userProfile.favoriteFoodCustom ?? "";
         if (cp.before.dislikedFoodChips) current.dislikedFoodChips = s.userProfile.dislikedFoodChips ?? [];
+        if (cp.before.profile) {
+          const now: Record<string, unknown> = {};
+          for (const key of Object.keys(cp.before.profile)) {
+            now[key] = (s.userProfile as unknown as Record<string, unknown>)[key] ?? null;
+          }
+          current.profile = now as typeof cp.before.profile;
+        }
         if (cp.before.planSettings) {
           const now: Record<string, unknown> = {};
           for (const key of Object.keys(cp.before.planSettings)) {
@@ -1557,11 +2081,19 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ myFoods: [food, ...s.myFoods.filter((f) => f.id !== food.id)].slice(0, 200) }));
       },
 
+      acknowledgeScanNotice: () => set({ scanNoticeSeen: true }),
+
+      setScanCorrections: (on) => set({ scanCorrections: on }),
+
+      addPendingBarcode: (code) =>
+        set((s) => ({ pendingBarcodes: s.pendingBarcodes.includes(code) ? s.pendingBarcodes : [...s.pendingBarcodes, code].slice(-20) })),
+
+      setPendingBarcodes: (codes) => set({ pendingBarcodes: codes }),
+
       addSnackLog: (dateKey, entry) => {
         set((s) => ({
           snackLogs: { ...s.snackLogs, [dateKey]: [...(s.snackLogs[dateKey] ?? []), entry] },
         }));
-        void get().syncAccountSnapshot();
       },
 
       removeSnackLog: (dateKey, loggedAt) => {
@@ -1572,19 +2104,16 @@ export const useAppStore = create<AppState>()(
           else delete snackLogs[dateKey];
           return { snackLogs };
         });
-        void get().syncAccountSnapshot();
       },
 
       saveSnack: (snack) => {
         const saved: SavedSnack = { ...snack, id: crypto.randomUUID() };
         set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => x.name !== saved.name), saved] }));
-        void get().syncAccountSnapshot();
         return saved;
       },
 
       deleteSavedSnack: (id) => {
         set((s) => ({ savedSnacks: s.savedSnacks.filter((x) => x.id !== id) }));
-        void get().syncAccountSnapshot();
       },
 
       regenerateToday: () => {
@@ -1622,7 +2151,6 @@ export const useAppStore = create<AppState>()(
             grocerySelectedDateKeys: mergeGroceryDates(s.grocerySelectedDateKeys, [dateKey]),
           };
         });
-        void get().syncAccountSnapshot();
         return {
           ok: true,
           previous: { dateKey, meals: before, tracking: state.mealTracking[dateKey] ?? null },
@@ -1636,12 +2164,148 @@ export const useAppStore = create<AppState>()(
           else delete mealTracking[dateKey];
           return { ...setDayMeals(s, dateKey, meals), mealTracking };
         });
-        void get().syncAccountSnapshot();
+      },
+
+      ateSomethingElse: (dateKey, slot, entry) => {
+        const state = get();
+        if (dateKey !== state.todayDateKey) return null;
+        const base = mealsForDate(state, dateKey);
+        const planned = base.find((m) => m.slot === slot);
+        if (!planned) return null;
+        const previous = {
+          meals: base,
+          tracking: state.mealTracking[dateKey] ? { ...state.mealTracking[dateKey] } : null,
+        };
+        // Logged at what was eaten, not as the planned recipe (D1).
+        const { recipeId: _r, variationId: _v, ...rest } = entry;
+        const logged: MealTrackingEntry = { ...rest, slot, date: dateKey, source: entry.source === "recipe" ? "manual" : entry.source };
+        const eaten: PlannedMeal = { slot, recipe: recipeFromEaten(logged, slot), scale: 1, beverageId: planned.beverageId };
+        set((s) => setDayMeals(s, dateKey, base.map((m) => (m.slot === slot ? eaten : m))));
+        get().setMealTracking(dateKey, slot, logged);
+        return previous;
       },
 
       keepMeal: (dateKey, slot) => {
         patchMealInDay(set, get, dateKey, slot, { kept: true });
-        void get().syncAccountSnapshot();
+      },
+
+      setMealDaySize: (dateKey, slot, size) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal) return undefined;
+        const previous = meal.daySize ?? null;
+        patchMealInDay(set, get, dateKey, slot, { daySize: size ?? undefined });
+        return previous;
+      },
+
+      setRebalance: (dateKey, target, on) => {
+        set((s) => {
+          if (target.kind === "snack") {
+            const list = s.snackLogs[dateKey];
+            if (!list) return {};
+            return {
+              snackLogs: {
+                ...s.snackLogs,
+                [dateKey]: list.map((e) => (e.loggedAt === target.loggedAt ? withRebalance(e, on) : e)),
+              },
+            };
+          }
+          const entry = s.mealTracking[dateKey]?.[target.slot];
+          if (!entry) return {};
+          return {
+            mealTracking: {
+              ...s.mealTracking,
+              [dateKey]: { ...s.mealTracking[dateKey], [target.slot]: withRebalance(entry, on) },
+            },
+          };
+        });
+      },
+
+      setDeclineFreedShare: (decline) => {
+        const profile = get().userProfile;
+        if (!profile) return;
+        set({ userProfile: { ...profile, declineFreedShare: decline ? true : undefined } });
+      },
+
+      setMealCeiling: (choice) => {
+        const state = get();
+        const profile = state.userProfile;
+        if (!profile) return null;
+        const previous: MealCeilingUndo["previous"] = {
+          mealCeiling: profile.mealCeiling ?? null,
+          snacksPerDay: profile.snacksPerDay,
+          mealsPerDay: profile.mealsPerDay,
+        };
+        if (choice === null) {
+          set({ userProfile: { ...profile, mealCeiling: null } });
+          return { previous, addedSnack: null, addedDays: [] };
+        }
+        const kcal = state.targets.calories;
+        const slots = slotsForMealsPerDay(profile);
+        const prefs = splitPrefs(profile, slots);
+        const over = mealAboveCeiling(slots, prefs, kcal);
+        if (!over) return null;
+        let next: UserProfile = profile;
+        let nextSlots = slots;
+        let addedSnack: MealSlotId | null = null;
+        if (choice === "spread") {
+          // Room left in the snacks (up to 400 kcal each); not enough: add one snack.
+          const shares = slotShares(slots, {
+            sizes: prefs.sizes,
+            dailyKcal: kcal,
+            declineFreed: prefs.declineFreed,
+            pattern: prefs.pattern,
+          });
+          const room = slots
+            .filter((x) => !(MAIN_MEALS as MealSlotId[]).includes(x))
+            .reduce((a, x) => a + Math.max(0, SNACK_FILL_KCAL - (shares[x] ?? 0) * kcal), 0);
+          const excess = (over.share - MEAL_CEILING_SHARE) * kcal;
+          const snacks = profile.snacksPerDay ?? 0;
+          if (room + 1 < excess && snacks < 3) {
+            const eaten = profile.eatenMeals ?? ["breakfast", "lunch", "dinner"];
+            next = {
+              ...profile,
+              snacksPerDay: snacks + 1,
+              mealsPerDay: mealsPerDayFromSelections(eaten, snacks + 1),
+            };
+            nextSlots = slotsForMealsPerDay(next);
+            addedSnack = nextSlots.find((x) => !slots.includes(x)) ?? null;
+          }
+        }
+        const share = mealAboveCeiling(nextSlots, prefs, kcal)?.share ?? over.share;
+        next = {
+          ...next,
+          mealCeiling: { setup: mealSetupKey(nextSlots, prefs.sizes, prefs.pattern), slot: over.slot, share, choice },
+        };
+        set({ userProfile: next });
+        const addedDays: string[] = [];
+        if (addedSnack) {
+          // Put the new snack into today's and upcoming plans right away.
+          const s = get();
+          for (const key of Object.keys(s.dailyPlans).sort()) {
+            if (key < s.todayDateKey || s.lockedDays.includes(key)) continue;
+            const meals = s.dailyPlans[key] ?? [];
+            if (meals.length === 0 || meals.some((m) => m.slot === addedSnack)) continue;
+            get().regenerateSlot(addedSnack, key);
+            if (mealsForDate(get(), key).some((m) => m.slot === addedSnack)) addedDays.push(key);
+          }
+        }
+        return { previous, addedSnack, addedDays };
+      },
+
+      undoMealCeiling: (undo) => {
+        const profile = get().userProfile;
+        if (!profile) return;
+        set({
+          userProfile: {
+            ...profile,
+            mealCeiling: undo.previous.mealCeiling,
+            snacksPerDay: undo.previous.snacksPerDay,
+            mealsPerDay: undo.previous.mealsPerDay,
+          },
+        });
+        if (undo.addedSnack) {
+          for (const key of undo.addedDays) get().removeMealSlot(key, undo.addedSnack);
+        }
       },
 
       setWeighedBatch: (dateKey, slot, grams) => {
@@ -1664,14 +2328,97 @@ export const useAppStore = create<AppState>()(
             plannedMeals: update(s.plannedMeals),
           }));
         }
-        void get().syncAccountSnapshot();
       },
+
+      placeBatchLeftovers: (dateKey, slot) => {
+        const s = get();
+        const cook = mealsForDate(s, dateKey).find((m) => m.slot === slot);
+        if (!cook?.mealPrep || isLeftoverMeal(cook)) return null;
+        const before = s.dailyPlans;
+        const plans = { ...s.dailyPlans, [dateKey]: mealsForDate(s, dateKey) };
+        const result = placeLeftovers(leftoverView(s, plans), dateKey, slot);
+        if (result.placed.length > 0) {
+          set({ dailyPlans: result.dailyPlans, plannedMeals: result.dailyPlans[s.todayDateKey] ?? s.plannedMeals });
+        }
+        return { placed: result.placed, extra: result.extra, before };
+      },
+
+      leftoverMoveTargets: (dateKey, slot) => {
+        const s = get();
+        return leftoverMoveTargets(leftoverView(s, { ...s.dailyPlans, [s.todayDateKey]: mealsForDate(s, s.todayDateKey) }), dateKey, slot);
+      },
+
+      moveLeftover: (fromDateKey, slot, toDateKey) => {
+        const s = get();
+        const before = s.dailyPlans;
+        const plans = moveLeftover(
+          leftoverView(s, { ...s.dailyPlans, [s.todayDateKey]: mealsForDate(s, s.todayDateKey) }),
+          fromDateKey,
+          slot,
+          toDateKey,
+        );
+        if (!plans) return null;
+        set({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals });
+        return before;
+      },
+
+      restoreSkippedBatch: (dateKey, slot) => {
+        const s = get();
+        const before = s.dailyPlans;
+        const plans = { ...s.dailyPlans, [dateKey]: mealsForDate(s, dateKey) };
+        const result = restoreSkippedBatch(plans, s.mealTracking, dateKey, slot);
+        if (result.restored.length === 0) return null;
+        set({ dailyPlans: result.dailyPlans, plannedMeals: result.dailyPlans[s.todayDateKey] ?? s.plannedMeals });
+        return { restored: result.restored, before };
+      },
+
+      acceptLeftoverOffer: (dateKey, slot, portionsCooked) => {
+        const s = get();
+        const meal = mealsForDate(s, dateKey).find((m) => m.slot === slot);
+        if (!meal || meal.mealPrep) return null;
+        const before = s.dailyPlans;
+        const batch = {
+          batchId: crypto.randomUUID(),
+          portionsCooked,
+          portionIndex: 1,
+          source: "manual" as const,
+          cookDateKey: dateKey,
+        };
+        const plans = {
+          ...s.dailyPlans,
+          [dateKey]: mealsForDate(s, dateKey).map((m) => (m.slot === slot ? { ...m, mealPrep: batch } : m)),
+        };
+        const result = placeLeftovers(leftoverView(s, plans), dateKey, slot);
+        const next = result.placed.length > 0 ? result.dailyPlans : plans;
+        set({ dailyPlans: next, plannedMeals: next[s.todayDateKey] ?? s.plannedMeals });
+        return { placed: result.placed, extra: result.extra, before };
+      },
+
+      declineLeftoverOffer: (dateKey, slot) =>
+        set((s) => ({
+          // Only today's answers matter; older ones are dropped.
+          leftoverOfferDeclined: [
+            ...s.leftoverOfferDeclined.filter((k) => k.startsWith(`${s.todayDateKey}:`)),
+            `${dateKey}:${slot}`,
+          ],
+        })),
+
+      restoreDailyPlans: (plans) =>
+        set((s) => ({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals })),
+
+      setPantryAmount: (name, amount) =>
+        set((s) => {
+          const key = pantryKey(name);
+          const next = { ...s.pantryAmounts };
+          if (amount && amount.quantity > 0) next[key] = amount;
+          else delete next[key];
+          return { pantryAmounts: next };
+        }),
 
       addMealSides: (dateKey, slot, sides) => {
         const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
         if (!meal || sides.length === 0) return;
         patchMealInDay(set, get, dateKey, slot, { sides: [...(meal.sides ?? []), ...sides] });
-        void get().syncAccountSnapshot();
       },
 
       removeMealSide: (dateKey, slot, index) => {
@@ -1679,7 +2426,19 @@ export const useAppStore = create<AppState>()(
         if (!meal?.sides) return;
         const next = meal.sides.filter((_, i) => i !== index);
         patchMealInDay(set, get, dateKey, slot, { sides: next.length > 0 ? next : undefined });
-        void get().syncAccountSnapshot();
+      },
+
+      addMealAddition: (dateKey, slot, item) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal) return;
+        patchMealInDay(set, get, dateKey, slot, { additions: [...(meal.additions ?? []), item] });
+      },
+
+      removeMealAddition: (dateKey, slot, index) => {
+        const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
+        if (!meal?.additions) return;
+        const next = meal.additions.filter((_, i) => i !== index);
+        patchMealInDay(set, get, dateKey, slot, { additions: next.length > 0 ? next : undefined });
       },
 
       swapMealSlots: (dateKey, slotA, slotB) => {
@@ -1702,7 +2461,6 @@ export const useAppStore = create<AppState>()(
           return m;
         });
         set(setDayMeals(state, dateKey, updated));
-        void get().syncAccountSnapshot();
       },
 
       moveMealToSlot: (fromDateKey, fromSlot, toDateKey, toSlot) => {
@@ -1724,7 +2482,6 @@ export const useAppStore = create<AppState>()(
           if (target) updated.push({ ...target, slot: fromSlot });
           updated.push({ ...moving, slot: toSlot });
           set(setDayMeals(state, fromDateKey, updated));
-          void get().syncAccountSnapshot();
           return;
         }
 
@@ -1739,7 +2496,6 @@ export const useAppStore = create<AppState>()(
         const afterFrom = setDayMeals(state, fromDateKey, newFrom);
         const afterBoth = setDayMeals({ ...state, ...afterFrom }, toDateKey, newTo);
         set(afterBoth);
-        void get().syncAccountSnapshot();
       },
 
       regenerateSlot: (slot, dateKey) => {
@@ -1747,7 +2503,7 @@ export const useAppStore = create<AppState>()(
         const targetDateKey = dateKey ?? state.todayDateKey;
         if (state.lockedDays.includes(targetDateKey)) return;
         if (isMealLocked(state.lockedMeals, targetDateKey, slot)) return;
-        const opts = buildGenerateOptions(state);
+        const opts = buildGenerateOptions(state, undefined, targetDateKey);
         if (!opts) return;
         const base = mealsForDate(state, targetDateKey);
         const others = base.filter((m) => m.slot !== slot);
@@ -1767,7 +2523,6 @@ export const useAppStore = create<AppState>()(
             ? [...new Set([...s.macroRedistributionNotices, targetDateKey])]
             : s.macroRedistributionNotices,
         }));
-        void get().syncAccountSnapshot();
       },
 
       replaceMealSlot: (dateKey, slot, recipeId) => {
@@ -1791,7 +2546,6 @@ export const useAppStore = create<AppState>()(
             ? [...new Set([...s.macroRedistributionNotices, dateKey])]
             : s.macroRedistributionNotices,
         }));
-        void get().syncAccountSnapshot();
       },
 
       removeMealSlot: (dateKey, slot) => {
@@ -1807,7 +2561,6 @@ export const useAppStore = create<AppState>()(
           mealTracking: clearSlotTracking(s.mealTracking, dateKey, slot),
           macroRedistributionNotices: s.macroRedistributionNotices.filter((k) => k !== dateKey),
         }));
-        void get().syncAccountSnapshot();
       },
 
       toggleDayLock: (dateKey) =>
@@ -1993,7 +2746,6 @@ export const useAppStore = create<AppState>()(
           personalizationInsight: personalizationInsight ?? state.personalizationInsight,
         });
 
-        void get().syncAccountSnapshot();
 
         return { calorie, experience, entry };
       },
@@ -2003,12 +2755,17 @@ export const useAppStore = create<AppState>()(
         return result.calorie;
       },
 
-      applyCalorieRecommendation: (calories) => {
+      applyCalorieRecommendation: (calories, protein) => {
         const state = get();
         if (!state.userProfile) return;
-        const nextTargets = targetsWithCalories(state.userProfile, calories);
-        set({ targets: nextTargets });
-        void get().syncAccountSnapshot();
+        const fields: NextStepProfileFields = {};
+        if (protein) Object.assign(fields, { minimumProteinGrams: protein.recommendedG, minimumProteinCustom: false });
+        if (state.userProfile.customCaloriesKcal != null) {
+          Object.assign(fields, { customCaloriesKcal: Math.round(calories), customCaloriesBelowFloorOk: false });
+        }
+        if (Object.keys(fields).length > 0) get().setProfileFields(fields, protein ? "Protein minimum set to the recommended amount" : "Calorie target updated");
+        const profile = get().userProfile!;
+        set({ targets: targetsWithCalories(profile, calories) });
       },
 
       assignMealPrepBatch: ({
@@ -2030,10 +2787,12 @@ export const useAppStore = create<AppState>()(
           : (["breakfast", "lunch", "dinner", "snack"] as MealSlotId[]);
 
         const nextDailyPlans = { ...state.dailyPlans };
+        const cookDateKey = keys.find((k) => !state.lockedDays.includes(k));
         keys.forEach((dateKey, index) => {
           if (state.lockedDays.includes(dateKey)) return;
-          const existing = mealsForDate(state, dateKey).filter((m) => m.slot !== slot);
-          const meal = createPlannedMeal(slot, recipe, {
+          const day = mealsForDate(state, dateKey);
+          const existing = day.filter((m) => m.slot !== slot);
+          const created = createPlannedMeal(slot, recipe, {
             scale,
             selectedVariationId,
             mealPrep: {
@@ -2041,8 +2800,11 @@ export const useAppStore = create<AppState>()(
               portionsCooked: portions,
               portionIndex: index + 1,
               source: "manual",
+              cookDateKey,
             },
           });
+          // S10: a leftover day remembers the meal it replaced, in case the cook day is skipped.
+          const meal = index > 0 ? withReplacedMeal(created, day.find((m) => m.slot === slot)) : created;
           const merged = [...existing, meal].sort(
             (a, b) => order.indexOf(a.slot) - order.indexOf(b.slot),
           );
@@ -2072,6 +2834,9 @@ export const useAppStore = create<AppState>()(
         groceryCheckedKeys: s.groceryCheckedKeys,
         groceryOwnedKeys: s.groceryOwnedKeys,
         pantryCheckedKeys: s.pantryCheckedKeys,
+        pantryAmounts: s.pantryAmounts,
+        unassumedMeals: s.unassumedMeals,
+        leftoverOfferDeclined: s.leftoverOfferDeclined,
         userRecipes: s.userRecipes,
         todayHouseholdOverride: s.todayHouseholdOverride,
         lastBeverageBySlot: s.lastBeverageBySlot,
@@ -2084,11 +2849,20 @@ export const useAppStore = create<AppState>()(
         questionQueue: s.questionQueue,
         questionLog: s.questionLog,
         lastQuestionAskedAt: s.lastQuestionAskedAt,
+        questionSkipStreak: s.questionSkipStreak,
+        lastNextStepAt: s.lastNextStepAt,
+        slotSourceOverrides: s.slotSourceOverrides,
         checkpoints: s.checkpoints,
         myFoods: s.myFoods,
+        scanNoticeSeen: s.scanNoticeSeen,
+        scanCorrections: s.scanCorrections,
+        pendingBarcodes: s.pendingBarcodes,
         dismissedUsageNotes: s.dismissedUsageNotes,
         favoriteIds: s.favoriteIds,
         dislikedIds: s.dislikedIds,
+        autoPlannedDateKey: s.autoPlannedDateKey,
+        autoPlanNoteSeen: s.autoPlanNoteSeen,
+        dislikeSweepDone: s.dislikeSweepDone,
         profileAnchoredAt: s.profileAnchoredAt,
         tdeeFeedbackHistory: s.tdeeFeedbackHistory,
         lastFeedbackSubmittedAt: s.lastFeedbackSubmittedAt,
@@ -2097,12 +2871,45 @@ export const useAppStore = create<AppState>()(
         personalizationInsight: s.personalizationInsight,
       }),
       onRehydrateStorage: () => (state) => {
+        // An on-device account from before item 48 ({ email } only) isn't a real sign-in.
+        if (state?.authSession && !state.authSession.userId) state.setAuthSession(null);
         state?.normalizeProfileDefaults();
         state?.ensureTodaySynced();
       },
     },
   ),
 );
+
+/** What a D7 / D10 Yes points at: a logged snack (by loggedAt) or a meal slot. */
+export type RebalanceTarget = { kind: "snack"; loggedAt: string } | { kind: "slot"; slot: MealSlotId };
+
+/** Everything setMealCeiling changed, so Undo can put it back. */
+export type MealCeilingUndo = {
+  previous: Pick<UserProfile, "snacksPerDay" | "mealsPerDay"> & { mealCeiling: MealCeilingChoice | null };
+  addedSnack: MealSlotId | null;
+  addedDays: string[];
+};
+
+function withRebalance(entry: MealTrackingEntry, on: boolean): MealTrackingEntry {
+  const { rebalance: _old, ...rest } = entry;
+  return on ? { ...rest, rebalance: true } : rest;
+}
+
+/** D7: logged snacks the user chose to re-balance around count first in that day's split. */
+export function rebalancedSnackTotals(entries: MealTrackingEntry[] | undefined): DailyTargets | null {
+  const yes = (entries ?? []).filter((e) => e.rebalance);
+  if (yes.length === 0) return null;
+  return yes.reduce<DailyTargets>(
+    (a, e) => ({
+      calories: a.calories + Math.round(e.calories ?? 0),
+      protein: a.protein + Math.round(e.protein ?? 0),
+      carbs: a.carbs + Math.round(e.carbs ?? 0),
+      fat: a.fat + Math.round(e.fat ?? 0),
+      fiber: (a.fiber ?? 0) + Math.round(e.fiber ?? 0),
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+  );
+}
 
 /** Apply profile to targets (call after profile save / activity change). */
 export function applyProfileToTargets(profile: UserProfile): DailyTargets {
@@ -2126,22 +2933,47 @@ function portionedPlans(
   s: AppState,
 ): Pick<AppState, "dailyPlans" | "plannedMeals"> | null {
   if (!s.userProfile || !(s.targets.calories > 0)) return null;
-  const timing = s.userProfile.mealTiming;
+  const prefs = splitPrefs(s.userProfile, slotsForMealsPerDay(s.userProfile));
   const resize = (dateKey: string, meals: PlannedMeal[]) => {
     const lockedSlots = new Set(
       meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
     );
     // Meals already logged as eaten keep the amounts they were eaten at.
     const day = s.mealTracking[dateKey] ?? {};
-    const fixedSlots = new Set(
-      meals
+    const fixedSlots = new Set([
+      ...meals
         .filter((m) => {
           const entry = day[m.slot];
           return entry != null && entry.status !== "skipped";
         })
         .map((m) => m.slot),
+    ]);
+    // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
+    const movedSlots = new Set(
+      meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
     );
-    return applyGoalPortions(meals, s.targets, { timing, lockedSlots, fixedSlots });
+    const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
+    // D1: a logged meal counts at what was eaten (something else, or more or fewer servings).
+    const fixedNutrition = new Map<MealSlotId, DailyTargets>();
+    for (const m of meals) {
+      if (!fixedSlots.has(m.slot)) continue;
+      const n = loggedFixedNutrition(m, day[m.slot]);
+      if (n) fixedNutrition.set(m.slot, n);
+    }
+    return applyGoalPortions(meals, s.targets, {
+      fixedNutrition,
+      sizes: prefs.sizes,
+      declineFreed: prefs.declineFreed,
+      spread: prefs.spread,
+      customShares: prefs.custom,
+      pattern: prefs.pattern,
+      lockedSlots,
+      fixedSlots,
+      movedSlots,
+      extraFixed,
+      addOns: s.userProfile?.slotAddOns,
+      autoAddSides: s.userProfile?.autoAddSides === true,
+    });
   };
   let dailyChanged = false;
   let todayChanged = false;
@@ -2185,6 +3017,8 @@ useAppStore.subscribe((s, prev) => {
     s.userProfile === prev.userProfile &&
     s.lockedMeals === prev.lockedMeals &&
     s.mealTracking === prev.mealTracking &&
+    s.snackLogs === prev.snackLogs &&
+    s.unassumedMeals === prev.unassumedMeals &&
     s.todayDateKey === prev.todayDateKey
   ) {
     return;

@@ -1,16 +1,21 @@
 import type { ReactNode } from "react";
 import {
   ArrowLeftRight,
+  CalendarDays,
   ChefHat,
   Heart,
   Lock,
   MessageSquarePlus,
+  Plus,
   Shuffle,
+  Check,
+  ThumbsDown,
   Trash2,
   Utensils,
   X,
 } from "lucide-react";
-import type { PlannedMeal } from "@/types";
+import type { DaySize, PlannedMeal } from "@/types";
+import { DaySizeRow } from "@/components/DaySizeRow";
 import { mealDisplayName } from "@/utils/recipeDisplay";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 
@@ -30,6 +35,22 @@ type MealActionsMenuProps = {
   onToggleLock: () => void;
   onMealPrep?: () => void;
   onDetails?: () => void;
+  /** S9: "Add to this meal"; omitted for past or locked meals. */
+  onAddToMeal?: () => void;
+  /** "Size today" for this day only; omitted when the meal is eaten, kept or locked. */
+  onDaySize?: (size: DaySize | null) => void;
+  /** S10: a leftover can move to these days (same meal, within 4 days of cooking). */
+  moveTargets?: { dateKey: string; label: string }[];
+  onMoveLeftover?: (toDateKey: string) => void;
+  /** Today only: log 1 serving (L1). */
+  onAteIt?: () => void;
+  /** Today only: log something else in this meal's place. */
+  onAteSomethingElse?: () => void;
+  /** Q3: dislike this recipe (or undo it); omitted for a one-off "eaten instead" meal. */
+  onDislike?: () => void;
+  disliked?: boolean;
+  /** Swap is offered (not for a logged or past meal). */
+  canSwap?: boolean;
 };
 
 export function MealActionsMenu({
@@ -47,6 +68,15 @@ export function MealActionsMenu({
   onToggleLock,
   onMealPrep,
   onDetails,
+  onAddToMeal,
+  onDaySize,
+  moveTargets,
+  onMoveLeftover,
+  onAteIt,
+  onAteSomethingElse,
+  onDislike,
+  disliked = false,
+  canSwap = true,
 }: MealActionsMenuProps) {
   useOverlayBack(true, onClose);
   function run(action: () => void) {
@@ -87,13 +117,39 @@ export function MealActionsMenu({
         </div>
 
         <div className="space-y-1">
-          <MenuAction
-            icon={<ArrowLeftRight className="h-5 w-5" />}
-            label="Replace meal"
-            hint="Pick a recipe from your library"
-            disabled={actionsDisabled}
-            onClick={() => run(onReplace)}
-          />
+          {onAteIt && (
+            <MenuAction
+              icon={<Check className="h-5 w-5" />}
+              label="Ate it"
+              hint="Log 1 serving"
+              onClick={() => run(onAteIt)}
+            />
+          )}
+          {canSwap && (
+            <MenuAction
+              icon={<ArrowLeftRight className="h-5 w-5" />}
+              label="Swap"
+              hint="Pick another recipe from your library"
+              disabled={actionsDisabled}
+              onClick={() => run(onReplace)}
+            />
+          )}
+          {onAteSomethingElse && (
+            <MenuAction
+              icon={<Utensils className="h-5 w-5" />}
+              label="I ate something else"
+              hint="Log it by ingredients or a quick estimate"
+              onClick={() => run(onAteSomethingElse)}
+            />
+          )}
+          {onDislike && (
+            <MenuAction
+              icon={<ThumbsDown className={`h-5 w-5 ${disliked ? "fill-current" : ""}`} />}
+              label={disliked ? "Undo dislike" : "Dislike"}
+              hint="This recipe only"
+              onClick={() => run(onDislike)}
+            />
+          )}
           <MenuAction
             icon={<Shuffle className="h-5 w-5" />}
             label="Regenerate meal"
@@ -142,6 +198,14 @@ export function MealActionsMenu({
               onClick={() => run(onMealPrep)}
             />
           )}
+          {onAddToMeal && (
+            <MenuAction
+              icon={<Plus className="h-5 w-5" />}
+              label="Add to this meal"
+              hint="Extra vegetables, fruit, sauce"
+              onClick={() => run(onAddToMeal)}
+            />
+          )}
           {onDetails && (
             <MenuAction
               icon={<Utensils className="h-5 w-5" />}
@@ -150,6 +214,29 @@ export function MealActionsMenu({
               onClick={() => run(onDetails)}
             />
           )}
+          {onMoveLeftover && moveTargets && moveTargets.length > 0 && (
+            <div className="flex items-center gap-3 rounded-2xl px-3 py-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <CalendarDays className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">Move leftover to</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {moveTargets.map((t) => (
+                    <button
+                      key={t.dateKey}
+                      type="button"
+                      onClick={() => run(() => onMoveLeftover(t.dateKey))}
+                      className="min-h-[36px] rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          {onDaySize && <DaySizeRow value={meal.daySize} onChoose={(size) => run(() => onDaySize(size))} />}
         </div>
 
         <button

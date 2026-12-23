@@ -1,10 +1,12 @@
+import "@/test/pinnedClock";
 import { describe, expect, it, vi } from "vitest";
 import {
   handleFoodSearchRequest,
   isNearDuplicate,
   normalizeOff,
   normalizeUsda,
-  OFF_USER_AGENT,
+  OFF_DEFAULT_CONTACT,
+  offUserAgent,
   rankAndDedupe,
   searchRemote,
   setOffRetryMs,
@@ -12,9 +14,13 @@ import {
   tidyUsdaName,
   USDA_DATA_TYPES,
   USDA_ENOUGH,
+  USDA_GENERIC_TYPES,
 } from "@/server/foodSources";
 import type { FoodItem } from "@/utils/foodTypes";
+import { foodWords, nameTier } from "@/utils/foodWords";
+import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import {
+  CACHE_PREFIX,
   fitLine,
   manualFood,
   proteinTopUp,
@@ -77,7 +83,9 @@ describe("server sources", () => {
     const r = await searchRemote("chobani", "KEY", f);
     expect(r.usdaCount).toBe(USDA_ENOUGH);
     expect(r.offCount).toBe(0);
-    expect(f).toHaveBeenCalledTimes(1);
+    // Two USDA requests (generic and Branded), no Open Food Facts.
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(f.mock.calls.every((call: unknown[]) => String(call[0]).includes("api.nal.usda.gov"))).toBe(true);
   });
 
   it("falls back to Open Food Facts with the DailyPlate User-Agent when USDA is thin", async () => {
@@ -85,8 +93,14 @@ describe("server sources", () => {
     const r = await searchRemote("turkey hoagie", "KEY", f);
     expect(r.results.map((x) => x.source)).toEqual(["usda", "off", "off"]);
     const offCall = f.mock.calls.find((call: unknown[]) => String(call[0]).includes("openfoodfacts"))!;
-    expect((offCall[1] as { headers: Record<string, string> }).headers["User-Agent"]).toBe(OFF_USER_AGENT);
-    expect(OFF_USER_AGENT).toBe("DailyPlate/1.0 (tannerrougeau@gmail.com)");
+    expect((offCall[1] as { headers: Record<string, string> }).headers["User-Agent"]).toBe(offUserAgent());
+  });
+
+  it("reads the Open Food Facts contact from OFF_CONTACT_EMAIL, with the site as the fallback", () => {
+    expect(offUserAgent({ OFF_CONTACT_EMAIL: "contact@example.com" })).toBe("DailyPlate/1.0 (contact@example.com)");
+    expect(offUserAgent({})).toBe(`DailyPlate/1.0 (${OFF_DEFAULT_CONTACT})`);
+    expect(offUserAgent({ OFF_CONTACT_EMAIL: "  " })).toBe(`DailyPlate/1.0 (${OFF_DEFAULT_CONTACT})`);
+    expect(offUserAgent({})).toBe("DailyPlate/1.0 (https://imaginative-starburst-a960e7.netlify.app)");
   });
 
   it("without a key, only Open Food Facts is searched (the key is never sent to the client)", async () => {
@@ -167,10 +181,15 @@ describe("when search fails", () => {
   it("USDA is called with POST and the data types in the body (GET with them in the URL gets HTTP 400)", async () => {
     const fetchImpl = vi.fn(async () => json({ foods: Array.from({ length: 5 }, (_, i) => usdaFood(i)) })) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
     await searchRemote("snickers", "KEY", fetchImpl);
-    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body)).dataType).toEqual(USDA_DATA_TYPES);
-    expect(url).not.toContain("dataType");
+    const calls = fetchImpl.mock.calls as [string, RequestInit][];
+    expect(calls).toHaveLength(2);
+    for (const [url, init] of calls) {
+      expect(init.method).toBe("POST");
+      expect(url).not.toContain("dataType");
+    }
+    const types = calls.map(([, init]) => JSON.parse(String(init.body)).dataType as string[]);
+    expect(types).toEqual([USDA_GENERIC_TYPES, ["Branded"]]);
+    expect([...types.flat()].sort()).toEqual([...USDA_DATA_TYPES].sort());
   });
 
   it("Open Food Facts is retried once after a 503", async () => {
@@ -229,7 +248,7 @@ describe("when search fails", () => {
     expect(SEARCH_FAILED_MESSAGE).toBe("Food search isn't working right now. Try again later or enter it manually.");
     expect(store.size).toBe(0);
     // An empty list cached earlier (while search was broken) is ignored.
-    store.set("dailyplate-food-search:snickers", JSON.stringify({ at: Date.now(), results: [] }));
+    store.set(`${CACHE_PREFIX}snickers`, JSON.stringify({ at: Date.now(), results: [] }));
     const ok = vi.fn(async () => json({ results: [normalizeOff(offProduct)] })) as unknown as typeof fetch;
     const again = await searchFoods("snickers", { myFoods: [], fetchImpl: ok, cache, online: true });
     expect(ok).toHaveBeenCalledTimes(1);
@@ -296,5 +315,111 @@ describe("search results cleanup", () => {
     const a = normalizeUsda(usda(8, "Turkey sandwich on wheat", "Survey (FNDDS)", 187))!;
     const b = normalizeUsda(usda(9, "Turkey sandwich on wheat, with cheese", "Survey (FNDDS)", 187))!;
     expect(isNearDuplicate(a, b)).toBe(false);
+  });
+});
+
+describe("Item 56: search ranking (L3)", () => {
+  // Real USDA responses (Dec 2026) for the two requests the server makes, replayed by request type.
+  type Fixture = { generic: unknown[]; branded: unknown[] };
+  const fixture = usdaSearch56 as unknown as Record<string, Fixture>;
+  const usdaReplay = (q: string, fail?: "generic" | "branded") =>
+    vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      const branded = (JSON.parse(String(init?.body)).dataType as string[]).includes("Branded");
+      if (fail === (branded ? "branded" : "generic")) return new Response("<html>error</html>", { status: 500 });
+      return new Response(JSON.stringify({ foods: branded ? fixture[q]!.branded : fixture[q]!.generic }), { status: 200 });
+    }) as unknown as typeof fetch;
+  const search = async (q: string, fixtureKey = q) => (await searchRemote(q, "KEY", usdaReplay(fixtureKey))).results;
+  const top = (list: FoodItem[], n = 5) => list.slice(0, n);
+  const label = (f: FoodItem) => (f.brand ? `${f.name} · ${f.brand}` : f.name);
+
+  it("eggs: scrambled, fried and hard-boiled first; no candy or other Branded eggs in the top 5", async () => {
+    const r = await search("eggs");
+    expect(top(r, 3).map((f) => f.name)).toEqual([
+      "Egg omelet or scrambled egg, no added fat",
+      "Egg, whole, fried no added fat",
+      "Egg, whole, cooked, hard-boiled",
+    ]);
+    expect(top(r).every((f) => f.dataset !== "Branded" && f.generic)).toBe(true);
+    const firstBranded = r.findIndex((f) => f.dataset === "Branded");
+    const lastGenericMatch = r.map((f) => f.dataset !== "Branded" && nameTier(foodWords("eggs"), foodWords(f.name)) <= 2).lastIndexOf(true);
+    expect(firstBranded).toBeGreaterThan(lastGenericMatch);
+    // Branded items still come, labeled with their brand.
+    expect(r.filter((f) => f.dataset === "Branded").map(label)).toContain("Eggs · Milky Way");
+  });
+
+  it("egg and eggs give the same order", async () => {
+    const plural = await search("eggs");
+    const singular = await search("egg", "eggs");
+    expect(singular.map((f) => f.id)).toEqual(plural.map((f) => f.id));
+  });
+
+  it("toast: white and whole wheat toasted bread first", async () => {
+    const r = await search("toast");
+    expect(top(r, 2).map((f) => f.name)).toEqual(["Bread, white, toasted", "Bread, whole wheat, toasted"]);
+  });
+
+  it("chicken breast: generic entries first; Branded after every generic name match", async () => {
+    const r = await search("chicken breast");
+    expect(top(r, 3).map((f) => f.name)).toEqual([
+      "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
+      "Chicken, breast, boneless, skinless, raw",
+    ]);
+    const q = foodWords("chicken breast");
+    const firstBranded = r.findIndex((f) => f.dataset === "Branded");
+    const lastGenericMatch = r.map((f) => f.dataset !== "Branded" && nameTier(q, foodWords(f.name)) <= 2).lastIndexOf(true);
+    expect(firstBranded).toBeGreaterThan(lastGenericMatch);
+    expect(r[firstBranded]!.brand).toBeTruthy();
+  });
+
+  it("banana: raw banana first; no Branded item in the top 5", async () => {
+    const r = await search("banana");
+    expect(r[0]!.name).toBe("Banana, raw");
+    expect(top(r).some((f) => f.dataset === "Branded")).toBe(false);
+  });
+
+  it("snickers: a brand search still shows the branded bar first, then Snickers Minis", async () => {
+    const r = await search("snickers");
+    expect(label(r[0]!)).toBe("Snickers Bar · Mars Snackfood");
+    expect(top(r, 3).map((f) => f.name)).toContain("Snickers Minis");
+    // No common forms are mixed into a brand search.
+    expect(r.some((f) => /^Egg|^Bread/.test(f.name))).toBe(false);
+  });
+
+  it("saved and recent foods stay first", async () => {
+    const savedEgg = manualFood({ name: "Egg", servingLabel: "1 large", calories: 72, protein: 6 });
+    expect(searchLocal("eggs", [savedEgg])).toHaveLength(1);
+    const remote = await search("eggs");
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ results: remote }), { status: 200 })) as unknown as typeof fetch;
+    const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
+    expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
+    expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=5");
+  });
+
+  it("names that start with the term rank above names that only contain it", () => {
+    const g = (fdcId: number, description: string) =>
+      normalizeUsda({ fdcId, description, dataType: "Survey (FNDDS)", foodNutrients: [{ nutrientId: 1008, value: 100 }, { nutrientId: 1003, value: 5 }] })!;
+    const names = rankAndDedupe("rice", [g(1, "Pudding, rice"), g(2, "Rice, white, cooked"), g(3, "Fried rice")]).map((f) => f.name);
+    expect(names[0]).toBe("Rice, white, cooked");
+  });
+
+  it("plural matching: eggs = egg, berries = berry; eggplant is not an egg", () => {
+    expect(foodWords("Eggs")).toEqual(["egg"]);
+    expect(foodWords("blueberries tomatoes glass hummus")).toEqual(["blueberry", "tomato", "glass", "hummus"]);
+    expect(nameTier(foodWords("egg"), foodWords("Eggplant, raw"))).toBe(3);
+    expect(nameTier(foodWords("eggs"), foodWords("Egg, whole, raw"))).toBe(1);
+  });
+
+  it("if one USDA request fails, the other's results are used", async () => {
+    const genericDown = await searchRemote("eggs", "KEY", usdaReplay("eggs", "generic"));
+    expect(genericDown.failed).toBe(false);
+    expect(genericDown.results.some((f) => f.dataset === "Branded")).toBe(true);
+    expect(genericDown.errors).toEqual(["USDA search failed (HTTP 500)"]);
+    // Common forms are saved USDA data, so they still lead.
+    expect(genericDown.results[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
+    const brandedDown = await searchRemote("banana", "KEY", usdaReplay("banana", "branded"));
+    expect(brandedDown.failed).toBe(false);
+    expect(brandedDown.results[0]!.name).toBe("Banana, raw");
   });
 });

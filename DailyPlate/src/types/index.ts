@@ -12,6 +12,18 @@ export type KitchenEquipmentId =
   | "blender"
   | "toaster_oven";
 
+/** How a recipe is cooked. */
+export type CookMethod = "oven" | "stovetop" | "microwave" | "no_cook";
+
+/** Equipment and effort, used by cooking limits. */
+export interface RecipeEffort {
+  /** Ways to make it; each way lists everything it needs (any one way is enough). */
+  methods: CookMethod[][];
+  chopping: "little" | "moderate";
+  /** Hands-on minutes (oven and simmer time are hands-off). */
+  activeMinutes: number;
+}
+
 /** Lower-calorie swap for white rice in rice-based recipes. */
 export type CarbVariationId = "white-rice" | "riced-cauliflower" | "riced-broccoli";
 
@@ -104,7 +116,16 @@ export interface Recipe {
   cookStyle?: "mixed" | "assembled";
   /** Saved by the current user; included in generation and the Recipes list. */
   isUserRecipe?: boolean;
+  /** Equipment and effort (built-ins get theirs from recipeEffort.ts). */
+  effort?: RecipeEffort;
 }
+
+/**
+ * A built-in recipe as authored: nutrition is computed from ingredients.json at load, so only
+ * packaged items (label values) carry calories and macros.
+ */
+export type RecipeSource = Omit<Recipe, "calories" | "protein" | "carbs" | "fat"> &
+  Partial<Pick<Recipe, "calories" | "protein" | "carbs" | "fat">>;
 
 /** Links meals cooked in one batch across multiple days. */
 export type MealPrepSource = "weekly_prep" | "low_complexity" | "manual";
@@ -116,6 +137,11 @@ export interface MealPrepInfo {
   source?: MealPrepSource;
   /** First day the batch was cooked (for leftover labeling). */
   cookDateKey?: string;
+  /**
+   * S10 / G3: on a leftover day, the regular meal the batch took the place of. If the cook day is
+   * skipped, it goes back on the plan (and the grocery list).
+   */
+  replacedMeal?: PlannedMeal;
 }
 
 export type BeverageId =
@@ -148,9 +174,15 @@ export interface PlannedMeal {
   weighedBatchGrams?: number;
   /** Whole-food sides added to reach the meal target (user's serving only). */
   sides?: RecipeIngredient[];
+  /** S9: what the user added to this meal ("Add to this meal"); always counted, re-sizes only past the free allowance. */
+  additions?: RecipeIngredient[];
   /** Set by plan generation until goal portions (and any automatic side) are applied. */
   generated?: boolean;
+  /** "Size today" for this day only (1/2 or 3/4 of its normal target). Omitted = normal. */
+  daySize?: DaySize;
 }
+
+export type DaySize = 0.5 | 0.75;
 
 export interface RoleMultipliers {
   protein: number;
@@ -186,16 +218,20 @@ export type MealTrackingStatus = "all" | "half" | "extra" | "skipped" | "custom"
  * also stored on the entry so a flat export stays readable.
  *
  * source: "recipe" (planned or chosen recipe), "manual" (typed kcal/protein),
- *         "scan" (reserved; this app does not write scans yet).
+ *         "scan" (logged from a photo, barcode or label scan; numbers still come from
+ *         the recipe, USDA/Open Food Facts or the label, never from the AI).
  * recipeId + variationId: set when source is "recipe".
  * portionMultiplier: 0 skipped, 0.5 half, 1 eaten, 1.5 extra. Manual and scan use 1.
  * calories/protein/carbs/fat/fiber: logged amounts, already multiplied.
  */
-export type FoodLogSource = "recipe" | "manual" | "scan";
+/** "estimate": F6/L9 quick estimate. */
+export type FoodLogSource = "recipe" | "manual" | "scan" | "estimate";
 
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
   status: MealTrackingStatus;
+  /** D11: filled in by time of day, not by the user. Doesn't count as logged for follow-ups (T6, Q6). */
+  assumed?: boolean;
   note?: string;
   loggedAt: string;
   date?: string;
@@ -209,7 +245,15 @@ export interface MealTrackingEntry {
   carbs?: number;
   fat?: number;
   fiber?: number;
+  /**
+   * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
+   * open meals get smaller (D7), or a skipped meal's calories move to the open meals (D10).
+   */
+  rebalance?: boolean;
 }
+
+/** G7: an amount of an ingredient at home. */
+export type PantryAmount = { quantity: number; unit: string };
 
 /** Per-day meal logs keyed by slot. */
 export type DayMealTracking = Partial<Record<MealSlotId, MealTrackingEntry>>;
@@ -220,4 +264,12 @@ export interface GroceryItem {
   quantity: number;
   unit: string;
   category: IngredientCategory;
+  /** G7: amount needed before the pantry amount was subtracted (set only when some is at home). */
+  needed?: number;
+  /** G7: the pantry amount, in this item's unit, that was subtracted. */
+  have?: number;
+  /** G7: a pantry amount is set but its unit can't be compared with this item's unit. */
+  pantryUnitMismatch?: boolean;
+  /** G7: with a unit mismatch, the pantry amount as entered (shown next to the full amount). */
+  pantryHave?: { quantity: number; unit: string };
 }

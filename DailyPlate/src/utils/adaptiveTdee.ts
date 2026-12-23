@@ -10,7 +10,7 @@ import {
   isMidLowScore,
 } from "@/utils/checkInScale";
 import { splitRemainingMacros } from "@/utils/macroSplit";
-import { computeDailyTargets, computeFormulaTdee } from "@/utils/tdee";
+import { calorieFloor, computeDailyTargets, computeFormulaTdee } from "@/utils/tdee";
 
 const KCAL_PER_KG = 7700;
 const MS_PER_DAY = 86_400_000;
@@ -181,7 +181,7 @@ export function buildCalorieRecommendation(
 
   if (usedAdaptive && estimatedTdee != null) {
     suggested = Math.round(
-      Math.max(1200, estimatedTdee + goalCalorieDelta(goal)),
+      Math.max(calorieFloor(profile.sex), estimatedTdee + goalCalorieDelta(goal)),
     );
     reasoning.push(
       `From your last ${history.length} check-ins over ${Math.round(weeksSinceAnchor(profileAnchoredAt ?? history[0]!.submittedAt))} weeks, we estimate maintenance near ${estimatedTdee.toLocaleString()} kcal.`,
@@ -228,6 +228,12 @@ export function buildCalorieRecommendation(
   let delta = suggested - currentCalories;
   delta = Math.max(-maxStep, Math.min(maxStep, delta));
   suggested = currentCalories + delta;
+  // T8: never recommend below the floor.
+  const floor = calorieFloor(profile.sex);
+  if (suggested < floor) {
+    suggested = Math.max(floor, currentCalories);
+    delta = suggested - currentCalories;
+  }
 
   if (delta === 0) {
     reasoning.push("Your current calorie target still looks like a good fit.");
@@ -247,6 +253,8 @@ export function targetsWithCalories(
   calories: number,
 ): ReturnType<typeof computeDailyTargets> {
   const base = computeDailyTargets(profile);
+  // T8: an applied recommendation never goes below the floor either.
+  calories = Math.max(calorieFloor(profile.sex), Math.round(calories));
   if (base.calories === calories) return base;
   // Keep protein; re-split the rest by the chosen carb/fat ratio at the new calorie level.
   const remainingKcal = Math.max(0, calories - base.protein * 4);

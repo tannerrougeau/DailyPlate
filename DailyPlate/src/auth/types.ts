@@ -4,10 +4,13 @@ import type { TdeeFeedbackEntry } from "@/types/tdeeFeedback";
 import type { UsageNoteKey } from "@/store/useAppStore";
 import type { HouseholdDayOverride } from "@/utils/household";
 
+/** The signed-in Supabase user. (Before item 48 this held only an email for an on-device account.) */
 export interface AuthSession {
+  userId: string;
   email: string;
 }
 
+/** The data copy kept by the old on-device accounts (read once by sync/legacyAccounts.ts). */
 export interface SavedAccountState {
   onboardingComplete: boolean;
   userProfile: UserProfile | null;
@@ -28,6 +31,7 @@ export interface SavedAccountState {
   snackLogs?: Record<string, import("@/types").MealTrackingEntry[]>;
   savedSnacks?: import("@/utils/snackItems").SavedSnack[];
   swapLog?: import("@/utils/personalizationEngine").SwapLogEntry[];
+  slotSourceOverrides?: import("@/utils/boughtMeals").SlotSourceOverrides;
   displayPrefs?: Partial<import("@/utils/displayPrefs").DisplayPrefs> | null;
   checkpoints?: import("@/utils/displayPrefs").Checkpoint[];
   myFoods?: import("@/utils/foodTypes").FoodItem[];
@@ -40,13 +44,3 @@ export interface SavedAccountState {
   lastFeedbackPromptDismissedAt: string | null;
   adaptiveTdeeEstimate: number | null;
 }
-
-export interface StoredAccount {
-  email: string;
-  passwordHash: string;
-  savedAt: string;
-  state: SavedAccountState;
-}
-
-export type LoginResult = "ok" | "not-found" | "invalid";
-export type RegisterResult = "ok" | "exists" | "invalid";

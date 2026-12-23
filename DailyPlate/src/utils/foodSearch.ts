@@ -1,21 +1,28 @@
 import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
+import { foodWords } from "@/utils/foodWords";
 
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
-const CACHE_PREFIX = "dailyplate-food-search:";
+/** v5: Items 56 and 57 changed the order (v4 and v5: cooked foods without added fat, L10), so results cached in the old order are not reused. */
+export const CACHE_PREFIX = "dailyplate-food-search-v5:";
+/** Sent with each search so a CDN copy of the old ranking isn't served either. */
+export const RANKING_VERSION = "5";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 
-/** Saved foods and recent snacks whose name or brand contains every word typed. */
+/**
+ * Saved foods and recent snacks whose name or brand contains every word typed. Singular and plural
+ * match ("eggs" finds a saved "Egg"), and a partly typed word still matches ("hoag" → "hoagie").
+ */
 export function searchLocal(query: string, myFoods: FoodItem[], recent: SnackItem[] = []): FoodItem[] {
-  const words = norm(query).split(" ").filter(Boolean);
+  const words = foodWords(query);
   if (words.length === 0) return [];
   const matches = (text: string) => {
-    const t = norm(text);
+    const t = foodWords(text).join(" ");
     return words.every((w) => t.includes(w));
   };
   const saved = myFoods.filter((f) => matches(`${f.name} ${f.brand ?? ""}`));
@@ -100,7 +107,7 @@ export async function searchFoods(
   const online = deps.online ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
   if (!online) return { local, remote: [], offline: true };
   try {
-    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}`);
+    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}&v=${RANKING_VERSION}`);
     if (!res.ok) return { local, remote: [], offline: false, failed: true };
     const body = (await res.json()) as { results?: FoodItem[] };
     const results = body.results ?? [];
@@ -128,6 +135,9 @@ export function manualFood(input: {
   protein: number;
   carbs?: number;
   fat?: number;
+  fiber?: number;
+  sodiumMg?: number;
+  servingGrams?: number | null;
 }): FoodItem {
   const slug = `${norm(input.name).replace(/\s/g, "-")}-${norm(input.servingLabel).replace(/\s/g, "-") || "serving"}`;
   return {
@@ -138,6 +148,9 @@ export function manualFood(input: {
     protein: Math.round(input.protein),
     carbs: input.carbs,
     fat: input.fat,
+    fiber: input.fiber,
+    sodiumMg: input.sodiumMg,
+    servingGrams: input.servingGrams ?? undefined,
     source: "manual",
     sourceId: slug,
   };
@@ -153,7 +166,7 @@ export function foodToSnackItem(food: FoodItem): SnackItem {
       protein: food.protein,
       carbs: food.carbs ?? 0,
       fat: food.fat ?? 0,
-      fiber: 0,
+      fiber: food.fiber ?? 0,
     },
     servingGrams: food.servingGrams ?? null,
     source: "manual",
@@ -197,6 +210,7 @@ export function foodLogFromFood(
   slot: import("@/types").MealSlotId,
   food: FoodItem,
   servings: number,
+  source: "manual" | "scan" = "manual",
 ): import("@/types").MealTrackingEntry {
   const name = food.brand ? `${food.name} (${food.brand})` : food.name;
   return {
@@ -205,13 +219,13 @@ export function foodLogFromFood(
     loggedAt: new Date().toISOString(),
     date,
     slot,
-    source: "manual",
+    source,
     portionMultiplier: servings,
     calories: Math.round(food.calories * servings),
     protein: Math.round(food.protein * servings),
     carbs: Math.round((food.carbs ?? 0) * servings),
     fat: Math.round((food.fat ?? 0) * servings),
-    fiber: 0,
+    fiber: Math.round((food.fiber ?? 0) * servings),
   };
 }
 
@@ -266,5 +280,7 @@ export function applyPortion(food: FoodItem, portion: FoodPortion): FoodItem {
     protein: r1(food.protein)!,
     carbs: r1(food.carbs),
     fat: r1(food.fat),
+    fiber: r1(food.fiber),
+    per100g: { protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber },
   };
 }

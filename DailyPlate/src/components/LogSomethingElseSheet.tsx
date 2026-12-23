@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { RecipeImage } from "@/components/RecipeImage";
-import { FoodPickConfirm } from "@/components/FoodPickConfirm";
-import { FoodSearchPanel } from "@/components/FoodSearchPanel";
-import type { FoodItem } from "@/utils/foodTypes";
-import { foodLogFromFood } from "@/utils/foodSearch";
+import { MealBuilder } from "@/components/MealBuilder";
+import { ScanButton } from "@/components/ScanButton";
+import { ScanPanel } from "@/components/ScanPanel";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { allRecipes } from "@/recipes/recipePool";
 import { useAppStore } from "@/store/useAppStore";
@@ -13,22 +12,28 @@ import { isBeverageRecipe } from "@/utils/beverages";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { foodLogFromRecipe, foodLogManual } from "@/utils/mealTracking";
 import { recipeMatchesSearch } from "@/utils/recipeProteinSource";
+import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
+import { estimateEntry } from "@/utils/quickEstimate";
 
 export function LogSomethingElseSheet({
   dateKey,
   meal,
   onClose,
   onSave,
+  bought,
 }: {
   dateKey: string;
   meal: PlannedMeal;
   onClose: () => void;
   onSave: (entry: MealTrackingEntry) => void;
+  /** A bought meal ("Log what you got"): no planned recipe to compare a scan with. */
+  bought?: boolean;
 }) {
   useOverlayBack(true, onClose);
-  const [tab, setTab] = useState<"search" | "recipe" | "amounts">("search");
-  const [picked, setPicked] = useState<FoodItem | null>(null);
-  const saveMyFood = useAppStore((s) => s.saveMyFood);
+  // F6: a bought meal starts on the quick estimate.
+  const [tab, setTab] = useState<"estimate" | "foods" | "recipe" | "amounts">(bought ? "estimate" : "foods");
+  const [creating, setCreating] = useState(false);
+  const [scanFile, setScanFile] = useState<File | null>(null);
   const [query, setQuery] = useState("");
   const [kcal, setKcal] = useState("");
   const [protein, setProtein] = useState("");
@@ -42,6 +47,11 @@ export function LogSomethingElseSheet({
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
       .slice(0, 40);
   }, [query, userRecipes]);
+
+  function logAndClose(entry: MealTrackingEntry) {
+    onSave(entry);
+    onClose();
+  }
 
   function saveRecipe(recipeId: string) {
     const recipe = allRecipes(userRecipes).find((r) => r.id === recipeId);
@@ -79,7 +89,7 @@ export function LogSomethingElseSheet({
             <h2 id="something-else-title" className="mt-0.5 text-lg font-bold text-slate-900">
               Log what you ate
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">Instead of {meal.recipe.name}</p>
+            {!bought && <p className="mt-0.5 text-xs text-slate-400">Instead of {meal.recipe.name}</p>}
           </div>
           <button
             type="button"
@@ -91,10 +101,34 @@ export function LogSomethingElseSheet({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 px-4 pt-3">
+        {scanFile ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
+            <ScanPanel
+              file={scanFile}
+              dateKey={dateKey}
+              slot={meal.slot}
+              mode="meal"
+              plannedMeal={bought ? null : meal}
+              target={meal.portion?.target ?? null}
+              forLabel={`for ${SLOT_LABELS[meal.slot].toLowerCase()}`}
+              onLog={(entry) => {
+                onSave(entry);
+                onClose();
+              }}
+              onDone={() => setScanFile(null)}
+            />
+          </div>
+        ) : null}
+          {/* Hidden, not removed, while a photo is scanned: the foods already added stay in the list. */}
+          <div className={scanFile ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+        <div className="px-4 pt-3">
+          <ScanButton onPhoto={setScanFile} />
+        </div>
+        <div className={`grid ${bought ? "grid-cols-4" : "grid-cols-3"} gap-1 px-4 pt-3`}>
           {(
             [
-              ["search", "Search foods"],
+              ...(bought ? ([["estimate", "Estimate"]] as const) : []),
+              ["foods", "Foods"],
               ["recipe", "A recipe"],
               ["amounts", "Amounts"],
             ] as const
@@ -114,26 +148,45 @@ export function LogSomethingElseSheet({
           ))}
         </div>
 
-        {tab === "search" ? (
+        <div className={tab === "foods" ? "min-h-0 flex-1 overflow-y-auto px-4 pt-3" : "hidden"}>
+          <MealBuilder
+            dateKey={dateKey}
+            slot={meal.slot}
+            target={meal.portion?.target ?? null}
+            forLabel={`for ${SLOT_LABELS[meal.slot].toLowerCase()}`}
+            onLog={logAndClose}
+          />
+        </div>
+        {tab === "foods" ? null : tab === "estimate" ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
-            {picked ? (
-              <FoodPickConfirm
-                food={picked}
-                target={meal.portion?.target ?? null}
-                forLabel={`for ${SLOT_LABELS[meal.slot].toLowerCase()}`}
-                onBack={() => setPicked(null)}
-                onLog={(servings, sized) => {
-                  saveMyFood(sized);
-                  onSave(foodLogFromFood(dateKey, meal.slot, sized, servings));
-                  onClose();
-                }}
-              />
-            ) : (
-              <FoodSearchPanel onPick={setPicked} />
-            )}
+            <QuickEstimatePanel onLog={(e) => logAndClose(estimateEntry(dateKey, meal.slot, e))} />
+          </div>
+        ) : tab === "recipe" && creating ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
+            <button type="button" onClick={() => setCreating(false)} className="mb-2 min-h-[40px] text-sm font-semibold text-[#2563EB]">
+              ← Back to recipes
+            </button>
+            <MealBuilder
+              mode="recipe"
+              dateKey={dateKey}
+              slot={meal.slot}
+              onLog={logAndClose}
+              onRecipeSaved={(recipe) => {
+                setCreating(false);
+                setQuery(recipe.name);
+              }}
+            />
           </div>
         ) : tab === "recipe" ? (
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3">
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="mb-2 flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-700"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Create a new recipe
+            </button>
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
               <Search className="h-4 w-4 shrink-0 text-slate-400" />
               <input
@@ -207,6 +260,7 @@ export function LogSomethingElseSheet({
             </button>
           </div>
         )}
+          </div>
       </section>
     </div>
   );

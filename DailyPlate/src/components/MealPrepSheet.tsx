@@ -3,19 +3,23 @@ import { ChefHat, X } from "lucide-react";
 import type { MealSlotId, Recipe } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
 import { formatQty } from "@/utils/grocery";
-import { fromDateKey } from "@/utils/date";
-import { countsFromOverride, formatHouseholdServingSplit, householdMultiplierFor } from "@/utils/household";
+import { appDay, fromDateKey } from "@/utils/date";
+import { countsFromOverride, householdMultiplierFor, resolveHouseholdCounts } from "@/utils/household";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { scaledIngredientsForMeal } from "@/utils/recipeDisplay";
 import {
-  MEAL_PREP_PORTION_PRESETS,
   defaultSlotForRecipe,
   formatMealPrepDayLabel,
+  maxSuggestedPortions,
   mealPrepDayPickerKeys,
+  mealPrepPlacement,
+  portionPresets,
+  snapPortions,
   resolveMealPrepVariationId,
   suggestMealPrepDateKeys,
 } from "@/utils/mealPrep";
 import { recipeFitsSlot, slotsForMealsPerDay } from "@/utils/generateDayPlan";
+import { mealPrepSheetSplit } from "@/utils/batchPrep";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 
 export function MealPrepSheet({
@@ -46,35 +50,52 @@ export function MealPrepSheet({
   );
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
-  const portionsCooked = useCustom
-    ? Math.min(20, Math.max(2, Math.round(Number(customPortions) || 2)))
-    : portions;
-
-  const startDate = defaultStartDateKey
-    ? fromDateKey(defaultStartDateKey)
-    : new Date();
-
-  const pickerKeys = useMemo(
-    () => mealPrepDayPickerKeys(startDate, portionsCooked, lockedDays),
-    [startDate, portionsCooked, lockedDays],
-  );
-
-  useEffect(() => {
-    setSelectedKeys(suggestMealPrepDateKeys(startDate, portionsCooked, lockedDays));
-  }, [portionsCooked, lockedDays, defaultStartDateKey]);
-
+  // S10: portions count everyone eating the meal (the household; today's "cooking for" override applies today).
   const householdCounts =
     defaultStartDateKey === todayDateKey
       ? countsFromOverride(todayHouseholdOverride, todayDateKey)
       : null;
+  const counts = resolveHouseholdCounts(userProfile, householdCounts);
+  const people = Math.max(1, counts.adults + counts.children);
+  const maxPortions = maxSuggestedPortions(people);
+  // Counts move in steps of the household size, so every count fills whole days. Presets stop at
+  // what keeps in the fridge; a higher count can still be typed under Custom.
+  const presets = portionPresets(people);
+  const portionsCooked = snapPortions(useCustom ? Number(customPortions) || people : portions, people);
+  const placement = mealPrepPlacement(portionsCooked, people, selectedKeys.length);
+
+  const startDate = defaultStartDateKey
+    ? fromDateKey(defaultStartDateKey)
+    : appDay();
+
+  const pickerKeys = useMemo(
+    () => mealPrepDayPickerKeys(startDate, placement.daysNeeded, lockedDays),
+    [startDate, placement.daysNeeded, lockedDays],
+  );
+
+  useEffect(() => {
+    setSelectedKeys(suggestMealPrepDateKeys(startDate, placement.daysNeeded, lockedDays));
+  }, [placement.daysNeeded, lockedDays, defaultStartDateKey]);
+
   const householdMult = householdMultiplierFor(userProfile, householdCounts);
   const prepVariationId = resolveMealPrepVariationId(recipe, variationId);
   const batchIngredients = scaledIngredientsForMeal(
     recipe,
     prepVariationId,
-    portionsCooked,
+    // Cooking amounts follow the days actually placed.
+    placement.placedDays,
     householdMult,
   );
+  // S6: who gets what, per person and day, the same split Recipe details shows.
+  const split = mealPrepSheetSplit({
+    recipe,
+    slot,
+    selectedVariationId: prepVariationId,
+    dateKeys: selectedKeys.slice(0, placement.daysNeeded),
+    todayKey: todayDateKey,
+    profile: userProfile,
+    todayOverride: todayHouseholdOverride,
+  });
   const profileSlots = userProfile
     ? slotsForMealsPerDay(userProfile)
     : (["breakfast", "lunch", "dinner", "snack"] as MealSlotId[]);
@@ -90,11 +111,11 @@ export function MealPrepSheet({
   }
 
   function applySuggestions() {
-    setSelectedKeys(suggestMealPrepDateKeys(startDate, portionsCooked, lockedDays));
+    setSelectedKeys(suggestMealPrepDateKeys(startDate, placement.daysNeeded, lockedDays));
   }
 
   const canSubmit =
-    selectedKeys.length >= 1 && selectedKeys.length <= portionsCooked;
+    selectedKeys.length >= 1 && selectedKeys.length <= placement.daysNeeded;
 
   return (
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
@@ -136,14 +157,14 @@ export function MealPrepSheet({
           <section className="mb-5 space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold text-slate-900">Portions to cook</p>
             <div className="flex flex-wrap gap-2">
-              {MEAL_PREP_PORTION_PRESETS.map((n) => (
+              {presets.map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => {
                     setUseCustom(false);
                     setPortions(n);
-                    setSelectedKeys(suggestMealPrepDateKeys(startDate, n, lockedDays));
+                    setSelectedKeys(suggestMealPrepDateKeys(startDate, Math.ceil(n / people), lockedDays));
                   }}
                   className={`min-h-[44px] min-w-[52px] rounded-xl border-2 px-3 text-sm font-semibold ${
                     !useCustom && portions === n
@@ -166,16 +187,27 @@ export function MealPrepSheet({
                 Custom
               </button>
             </div>
+            <p className="text-xs text-slate-500">
+              Up to {maxPortions} portions keep in the fridge
+              {people > 1 ? ` (${people} people × 5 days)` : " (5 days)"}.
+            </p>
             {useCustom && (
               <input
                 type="number"
-                min={2}
-                max={20}
+                min={people === 1 ? 2 : people}
+                max={99}
+                step={people}
                 value={customPortions}
                 onChange={(e) => setCustomPortions(e.target.value)}
-                placeholder="2–20"
+                onBlur={() => setCustomPortions(String(portionsCooked))}
+                placeholder={`${people === 1 ? 2 : people}–${maxPortions}`}
                 className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 px-4 text-lg font-semibold outline-none focus:border-[#2563EB]"
               />
+            )}
+            {useCustom && people > 1 && customPortions !== "" && Number(customPortions) !== portionsCooked && (
+              <p className="text-xs text-slate-500">
+                Using {portionsCooked}, so every day has a portion for each of the {people} people eating.
+              </p>
             )}
           </section>
 
@@ -217,8 +249,11 @@ export function MealPrepSheet({
               </button>
             </div>
             <p className="mb-3 text-xs text-slate-500">
-              Pick up to {portionsCooked} day(s) — we suggest consecutive open days.
+              Pick up to {placement.daysNeeded} day(s) — we suggest consecutive open days.
             </p>
+            {placement.unplacedText && (
+              <p className="mb-3 text-xs font-semibold text-amber-800">{placement.unplacedText}</p>
+            )}
             <ul className="space-y-2">
               {pickerKeys.map((key) => (
                 <li key={key}>
@@ -241,9 +276,10 @@ export function MealPrepSheet({
           <section className="mb-5 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
             <p className="text-sm font-semibold text-emerald-950">Batch ingredients</p>
             <p className="mt-1 text-xs text-emerald-900/80">
-              {portionsCooked} portion-days · {formatHouseholdServingSplit(userProfile, householdCounts)} each
+              {placement.placedPortions} portions over {placement.placedDays} day{placement.placedDays === 1 ? "" : "s"}
               {householdMult !== 1 ? ` (${householdMult.toFixed(2)}× recipe)` : ""}
             </p>
+            {split && <p className="mt-1 text-xs text-emerald-950">{split}</p>}
             <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-emerald-950">
               {batchIngredients.map((ing) => (
                 <li key={`${ing.name}-${ing.unit}`}>
@@ -260,8 +296,9 @@ export function MealPrepSheet({
               assignMealPrepBatch({
                 recipe,
                 slot,
-                portionsCooked,
-                dateKeys: selectedKeys.slice(0, portionsCooked),
+                // Only the days placed are cooked and bought for.
+                portionsCooked: placement.placedDays,
+                dateKeys: selectedKeys.slice(0, placement.daysNeeded),
                 selectedVariationId: prepVariationId,
               });
               onClose();

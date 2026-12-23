@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChefHat, Heart, Plus, Search, X } from "lucide-react";
+import { BudgetFriendlyTag } from "@/components/BudgetFriendlyTag";
+import { isBudgetFriendly } from "@/utils/recipeFit";
+import { ChefHat, Heart, Plus, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { AddRecipeSheet } from "@/components/AddRecipeSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
@@ -38,6 +40,8 @@ export function RecipesScreen() {
   const favoriteIds = useAppStore((s) => s.favoriteIds);
   const dislikedIds = useAppStore((s) => s.dislikedIds);
   const userRecipes = useAppStore((s) => s.userRecipes);
+  const toggleFavorite = useAppStore((s) => s.toggleFavorite);
+  const toggleDislike = useAppStore((s) => s.toggleDislike);
   const library = useMemo(() => allRecipes(userRecipes), [userRecipes]);
 
   useOverlayBack(selected != null, () => setSelected(null));
@@ -85,21 +89,22 @@ export function RecipesScreen() {
 
   return (
     <div className="mx-auto max-w-lg px-4 pb-32 pt-4 lg:max-w-6xl lg:pb-12">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Recipes</h1>
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-slate-900">Recipes</h1>
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#2563EB] px-3 py-2 text-sm font-semibold text-white shadow-sm"
+            aria-label="Add recipe"
+            className="flex min-h-[40px] items-center gap-1 rounded-full bg-[#2563EB] px-2.5 py-2 text-sm font-semibold text-white shadow-sm sm:gap-1.5 sm:px-3"
           >
             <Plus className="h-4 w-4" aria-hidden />
-            Add recipe
+            Add<span className="hidden sm:inline">&nbsp;recipe</span>
           </button>
           <button
             type="button"
             onClick={() => setPrefsOpen(true)}
-            className="flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300"
+            className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 sm:gap-2 sm:px-3"
           >
           <Heart className="h-4 w-4 text-red-500" aria-hidden />
           Favorites
@@ -239,8 +244,10 @@ export function RecipesScreen() {
         )}
         {filtered.map((recipe) => {
           const protein = getProteinSource(recipe);
+          const liked = favoriteIds.includes(recipe.id);
+          const disliked = dislikedIds.includes(recipe.id);
           return (
-            <li key={recipe.id}>
+            <li key={recipe.id} className="relative">
               <button
                 type="button"
                 onClick={() => setSelected(recipe)}
@@ -274,9 +281,35 @@ export function RecipesScreen() {
                   </p>
                   <p className="mt-2 text-xs tabular-nums text-slate-500">
                     {recipe.calories} kcal · P {recipe.protein}g
+                    {isBudgetFriendly(recipe) && <BudgetFriendlyTag />}
                   </p>
                 </div>
               </button>
+              {/* Like / dislike sit over the photo, outside the card's open button. */}
+              <div className="absolute right-1.5 top-1.5 flex gap-1">
+                <button
+                  type="button"
+                  aria-pressed={liked}
+                  aria-label={liked ? `Remove like for ${recipe.name}` : `Like ${recipe.name}`}
+                  onClick={() => toggleFavorite(recipe.id)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full shadow-sm ${
+                    liked ? "bg-[#2563EB] text-white" : "bg-white/90 text-slate-600"
+                  }`}
+                >
+                  <ThumbsUp className="h-4 w-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={disliked}
+                  aria-label={disliked ? `Remove dislike for ${recipe.name}` : `Dislike ${recipe.name}`}
+                  onClick={() => toggleDislike(recipe.id)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full shadow-sm ${
+                    disliked ? "bg-slate-800 text-white" : "bg-white/90 text-slate-600"
+                  }`}
+                >
+                  <ThumbsDown className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
             </li>
           );
         })}

@@ -4,12 +4,26 @@
  * User-Agent can be set (browsers don't allow it).
  */
 import type { FoodItem, FoodPortion } from "../utils/foodTypes";
+import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
+import { normalizeGtin, sameGtin } from "../utils/gtin";
+import commonForms from "../data/commonForms.json";
 
-export const OFF_USER_AGENT = "DailyPlate/1.0 (tannerrougeau@gmail.com)";
+/** Open Food Facts contact when OFF_CONTACT_EMAIL isn't set on the server. */
+export const OFF_DEFAULT_CONTACT = "https://imaginative-starburst-a960e7.netlify.app";
+/**
+ * The Open Food Facts User-Agent. The contact comes from the server's OFF_CONTACT_EMAIL
+ * environment variable, so no address lives in the code.
+ */
+export function offUserAgent(
+  env: Record<string, string | undefined> = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {},
+): string {
+  const contact = env.OFF_CONTACT_EMAIL?.trim() || OFF_DEFAULT_CONTACT;
+  return `DailyPlate/1.0 (${contact})`;
+}
 export const OFF_CREDIT = "Open Food Facts";
 /** Ask Open Food Facts only when USDA has fewer results than this. */
 export const USDA_ENOUGH = 5;
-/** Pause before retrying Open Food Facts after a 503/429. */
+/** Pause before retrying USDA or Open Food Facts after a 503 (or a 429 from Open Food Facts). */
 export let OFF_RETRY_MS = 600;
 /** Tests only: skip the retry pause. */
 export function setOffRetryMs(ms: number) {
@@ -28,6 +42,7 @@ type UsdaFood = {
   servingSize?: number;
   servingSizeUnit?: string;
   householdServingFullText?: string;
+  gtinUpc?: string;
   foodNutrients?: UsdaNutrient[];
 };
 
@@ -67,7 +82,8 @@ export function tidyUsdaName(food: Pick<UsdaFood, "description" | "dataType" | "
   name: string;
   brand?: string;
 } {
-  const desc = food.description.trim();
+  // "NFS" (not further specified) is a USDA note, not a brand: "Butter, NFS" → "Butter".
+  const desc = food.description.trim().replace(/,\s*NFS$/, "");
   const brandRaw = food.brandName || food.brandOwner || "";
   if (food.dataType === "Branded") {
     const brandKey = brandRaw.trim().toLowerCase();
@@ -105,22 +121,50 @@ export function tidyUsdaName(food: Pick<UsdaFood, "description" | "dataType" | "
 
 // ---------- Ranking and duplicates ----------
 
-const words = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 1);
-
-/** Lower is closer: exact name, then names starting with the query, then all words present; fewer extra words first. */
+/**
+ * Lower is closer: exact name, then names starting with the query, then all words present; fewer
+ * extra words first. Singular and plural match ("eggs" = "egg").
+ */
 export function matchScore(query: string, food: Pick<FoodItem, "name">): number {
   const q = words(query);
   const n = words(food.name);
-  const qs = q.join(" ");
-  const ns = n.join(" ");
-  const tier = ns === qs ? 0 : ns.startsWith(qs) ? 1 : q.every((w) => n.includes(w)) ? 2 : 3;
+  const tier = nameTier(q, n);
   const extra = n.filter((w) => !q.includes(w)).length;
-  return tier * 1000 + extra * 20 + Math.min(ns.length, 19);
+  return tier * 1000 + extra * 20 + Math.min(n.join(" ").length, 19);
+}
+
+type CommonForm = {
+  fdcId: number;
+  description: string;
+  dataType: string;
+  per100g: { calories: number; protein: number; carbs: number | null; fat: number | null };
+};
+const COMMON_FORMS = commonForms as { queries: Record<string, number[]>; foods: Record<string, CommonForm> };
+
+/** USDA IDs of the common prepared forms for a plain food name, in the order shown ("eggs" → scrambled, fried, …). */
+export function commonFormIds(query: string): string[] {
+  return (COMMON_FORMS.queries[queryKey(query)] ?? []).map(String);
+}
+
+/** The common prepared forms for a query as generic USDA foods (per 100 g, portions from USDA details). */
+export function commonFormItems(query: string): FoodItem[] {
+  return commonFormIds(query)
+    .map((id) => COMMON_FORMS.foods[id])
+    .filter((f): f is CommonForm => f != null)
+    .map((f) =>
+      normalizeUsda({
+        fdcId: f.fdcId,
+        description: f.description,
+        dataType: f.dataType,
+        foodNutrients: [
+          { nutrientId: 1008, value: f.per100g.calories },
+          { nutrientId: 1003, value: f.per100g.protein },
+          ...(f.per100g.carbs != null ? [{ nutrientId: 1005, value: f.per100g.carbs }] : []),
+          ...(f.per100g.fat != null ? [{ nutrientId: 1004, value: f.per100g.fat }] : []),
+        ],
+      }),
+    )
+    .filter((x): x is FoodItem => x != null);
 }
 
 /**
@@ -138,16 +182,38 @@ export function isNearDuplicate(a: FoodItem, b: FoodItem): boolean {
   return small.size >= 2 && [...small].every((w) => big.has(w));
 }
 
-/** USDA before Open Food Facts; within each, closest names first (stable). Then near-duplicates are dropped. */
-export function rankAndDedupe(query: string, foods: FoodItem[]): FoodItem[] {
-  const sourceOrder = (f: FoodItem) => (f.source === "usda" ? 0 : 1);
+/**
+ * L3 order for USDA and Open Food Facts results (saved and recent foods come before these, in the app):
+ * 0. common prepared forms of a plain food name, in the table's order ("eggs" → scrambled, fried, …);
+ * 1. generic USDA foods (Foundation, SR Legacy, FNDDS) whose name matches;
+ * 2. other name or brand matches (Branded products, shown with their brand);
+ * 3. other USDA results; 4. Open Food Facts.
+ * A brand search ("snickers") skips group 1, so branded and generic matches are ranked by name together.
+ * Within a group: closest name first (matchScore), then USDA's order. Then duplicates are dropped.
+ */
+export function rankAndDedupe(query: string, foods: FoodItem[], opts: { brandSearch?: boolean } = {}): FoodItem[] {
+  const q = words(query);
+  const key = q.join(" ");
+  const forms = commonFormIds(query);
+  const group = (f: FoodItem) => {
+    if (f.source !== "usda") return 4;
+    if (forms.includes(f.sourceId)) return 0;
+    const matches = nameTier(q, words(f.name)) <= 2;
+    if (matches && !opts.brandSearch && f.dataset !== "Branded") return 1;
+    const brandMatch = !!f.brand && (words(f.brand).join(" ") === key || words(f.brand).join(" ").startsWith(`${key} `));
+    return matches || brandMatch ? 2 : 3;
+  };
   const ranked = foods
-    .map((f, i) => ({ f, i, s: sourceOrder(f) * 100000 + matchScore(query, f) }))
-    .sort((x, y) => x.s - y.s || x.i - y.i)
+    .map((f, i) => {
+      const g = group(f);
+      const within = g === 0 ? forms.indexOf(f.sourceId) : matchScore(query, f);
+      return { f, i, g, within };
+    })
+    .sort((x, y) => x.g - y.g || x.within - y.within || x.i - y.i)
     .map((x) => x.f);
   const out: FoodItem[] = [];
   for (const f of ranked) {
-    if (!out.some((kept) => isNearDuplicate(kept, f))) out.push(f);
+    if (!out.some((kept) => kept.id === f.id || isNearDuplicate(kept, f))) out.push(f);
   }
   return out;
 }
@@ -221,23 +287,77 @@ export async function usdaPortions(fdcId: string, apiKey: string, fetchImpl: Fet
   return normalizePortions(body.foodPortions);
 }
 
+/** USDA data types for generic foods (whole foods, home-style dishes). */
+export const USDA_GENERIC_TYPES = ["Survey (FNDDS)", "SR Legacy", "Foundation"];
 /** USDA data types searched: Branded for packaged products, the rest for generic foods. */
-export const USDA_DATA_TYPES = ["Branded", "Survey (FNDDS)", "SR Legacy", "Foundation"];
+export const USDA_DATA_TYPES = ["Branded", ...USDA_GENERIC_TYPES];
+/** Results asked for per request. */
+export const USDA_GENERIC_PAGE = 25;
+export const USDA_BRANDED_PAGE = 10;
 
 /**
  * USDA search uses POST with a JSON body: the GET form with "Survey (FNDDS)" in the query string is
  * rejected by USDA's server with HTTP 400.
  */
-export async function searchUsda(query: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodItem[]> {
+async function usdaSearchRequest(query: string, apiKey: string, dataType: string[], pageSize: number, fetchImpl: Fetch): Promise<UsdaFood[]> {
   const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, dataType: USDA_DATA_TYPES, pageSize: 15 }),
-  });
+  const request = () =>
+    fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, dataType, pageSize }),
+    });
+  let res = await request();
+  if (res.status === 503) {
+    // Briefly overloaded, e.g. when "Describe it" searches several foods at once: one retry.
+    await new Promise((r) => setTimeout(r, OFF_RETRY_MS));
+    res = await request();
+  }
   if (!res.ok) throw new Error(`USDA search failed (HTTP ${res.status})`);
   const body = (await res.json()) as { foods?: UsdaFood[] };
-  return (body.foods ?? []).map(normalizeUsda).filter((x): x is FoodItem => x != null);
+  return body.foods ?? [];
+}
+
+export type UsdaSearch = {
+  foods: FoodItem[];
+  /** A Branded result's brand is exactly the query ("snickers"), so it's a search for a product. */
+  brandSearch: boolean;
+  errors: string[];
+  /** At least one of the two requests worked. */
+  ok: boolean;
+};
+
+/** True when some Branded food's brand name or owner is the query itself (plural ignored). */
+export function isBrandSearch(query: string, branded: Pick<UsdaFood, "brandName" | "brandOwner">[]): boolean {
+  const key = queryKey(query);
+  return key !== "" && branded.some((f) => [f.brandName, f.brandOwner].some((b) => !!b && queryKey(b) === key));
+}
+
+/**
+ * Two requests in parallel: generic foods and Branded products. In one request USDA ranks Branded
+ * first, so for "eggs" generic eggs never made the list (Item 56). If one fails, the other's results are used.
+ */
+export async function searchUsda(query: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<UsdaSearch> {
+  const [generic, branded] = await Promise.allSettled([
+    usdaSearchRequest(query, apiKey, USDA_GENERIC_TYPES, USDA_GENERIC_PAGE, fetchImpl),
+    usdaSearchRequest(query, apiKey, ["Branded"], USDA_BRANDED_PAGE, fetchImpl),
+  ]);
+  const errors = [
+    ...new Set(
+      [generic, branded]
+        .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+        .map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason))),
+    ),
+  ];
+  const genericFoods = generic.status === "fulfilled" ? generic.value : [];
+  const brandedFoods = branded.status === "fulfilled" ? branded.value : [];
+  const foods = [...genericFoods, ...brandedFoods].map(normalizeUsda).filter((x): x is FoodItem => x != null);
+  return {
+    foods: foods.filter((f, i) => foods.findIndex((g) => g.id === f.id) === i),
+    brandSearch: isBrandSearch(query, brandedFoods.filter((f) => f.dataType === "Branded")),
+    errors,
+    ok: generic.status === "fulfilled" || branded.status === "fulfilled",
+  };
 }
 
 type OffProduct = {
@@ -295,15 +415,91 @@ export async function searchOff(query: string, fetchImpl: Fetch = fetch): Promis
   url.searchParams.set("json", "1");
   url.searchParams.set("page_size", "10");
   url.searchParams.set("fields", "code,product_name,brands,serving_size,serving_quantity,nutriments");
-  let res = await fetchImpl(url.toString(), { headers: { "User-Agent": OFF_USER_AGENT } });
+  let res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
   if (res.status === 503 || res.status === 429) {
     // Often briefly overloaded: one retry after a short pause.
     await new Promise((r) => setTimeout(r, OFF_RETRY_MS));
-    res = await fetchImpl(url.toString(), { headers: { "User-Agent": OFF_USER_AGENT } });
+    res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
   }
   if (!res.ok) throw new Error(`Open Food Facts search failed (HTTP ${res.status})`);
   const body = (await res.json()) as { products?: OffProduct[] };
   return (body.products ?? []).map(normalizeOff).filter((x): x is FoodItem => x != null);
+}
+
+// ---------- Barcode lookup ----------
+
+/** USDA Branded foods whose GTIN/UPC is this code (a search by the code, then an exact GTIN match). */
+export async function usdaByGtin(code: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodItem[]> {
+  const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(apiKey)}`;
+  const queries = [...new Set([code, code.replace(/^0+/, "")])].filter(Boolean);
+  const found: FoodItem[] = [];
+  for (const query of queries) {
+    const res = await fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, dataType: ["Branded"], pageSize: 10 }),
+    });
+    if (!res.ok) throw new Error(`USDA barcode search failed (HTTP ${res.status})`);
+    const body = (await res.json()) as { foods?: UsdaFood[] };
+    for (const f of body.foods ?? []) {
+      if (!f.gtinUpc || !sameGtin(f.gtinUpc, code)) continue;
+      const item = normalizeUsda(f);
+      if (item && !found.some((x) => x.id === item.id)) found.push(item);
+    }
+    if (found.length > 0) break;
+  }
+  return found;
+}
+
+/** Open Food Facts product by barcode (a UPC-A is also tried as EAN-13); null when it isn't there. */
+export async function offByBarcode(code: string, fetchImpl: Fetch = fetch): Promise<FoodItem | null> {
+  const first = await offProductByCode(code, fetchImpl);
+  if (first || code.length !== 12) return first;
+  return offProductByCode(`0${code}`, fetchImpl);
+}
+
+async function offProductByCode(code: string, fetchImpl: Fetch): Promise<FoodItem | null> {
+  const url = new URL(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
+  url.searchParams.set("fields", "code,product_name,brands,serving_size,serving_quantity,nutriments");
+  let res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
+  if (res.status === 503 || res.status === 429) {
+    await new Promise((r) => setTimeout(r, OFF_RETRY_MS));
+    res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Open Food Facts product lookup failed (HTTP ${res.status})`);
+  const body = (await res.json()) as { status?: number; product?: OffProduct };
+  if (body.status !== 1 || !body.product) return null;
+  return normalizeOff({ ...body.product, code: body.product.code || code });
+}
+
+export type BarcodeLookup = { results: FoodItem[]; errors: string[]; failed: boolean };
+
+/** USDA Branded first, then Open Food Facts. failed = both sources errored (not the same as not found). */
+export async function lookupBarcode(
+  code: string,
+  apiKey: string | undefined,
+  fetchImpl: Fetch = fetch,
+): Promise<BarcodeLookup> {
+  const errors: string[] = [];
+  let usdaOk = false;
+  if (!apiKey) errors.push("USDA_API_KEY is not set");
+  else {
+    try {
+      const usda = await usdaByGtin(code, apiKey, fetchImpl);
+      usdaOk = true;
+      if (usda.length > 0) return { results: usda, errors, failed: false };
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  try {
+    const off = await offByBarcode(code, fetchImpl);
+    return { results: off ? [off] : [], errors, failed: false };
+  } catch (e) {
+    errors.push(e instanceof Error ? e.message : String(e));
+    return { results: [], errors, failed: !usdaOk };
+  }
 }
 
 export type RemoteSearch = {
@@ -325,15 +521,15 @@ export async function searchRemote(
   const errors: string[] = [];
   let usda: FoodItem[] = [];
   let usdaOk = false;
+  let brandSearch = false;
   if (!apiKey) {
     errors.push("USDA_API_KEY is not set");
   } else {
-    try {
-      usda = await searchUsda(query, apiKey, fetchImpl);
-      usdaOk = true;
-    } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
-    }
+    const r = await searchUsda(query, apiKey, fetchImpl);
+    usda = r.foods;
+    usdaOk = r.ok;
+    brandSearch = r.brandSearch;
+    errors.push(...r.errors);
   }
   let off: FoodItem[] = [];
   let offOk = false;
@@ -345,7 +541,9 @@ export async function searchRemote(
       errors.push(e instanceof Error ? e.message : String(e));
     }
   }
-  const results = rankAndDedupe(query, [...usda, ...off]);
+  // Common prepared forms are saved USDA data, so they show even when USDA is down.
+  const forms = brandSearch ? [] : commonFormItems(query);
+  const results = rankAndDedupe(query, [...forms, ...usda, ...off], { brandSearch });
   return {
     results,
     usdaCount: results.filter((f) => f.source === "usda").length,
@@ -367,6 +565,21 @@ export async function handleFoodSearchRequest(
   log: (msg: string) => void = (m) => console.error(m),
 ): Promise<Response> {
   const params = new URL(url).searchParams;
+  const upcRaw = params.get("upc");
+  if (upcRaw != null) {
+    const code = normalizeGtin(upcRaw);
+    if (!code) return Response.json({ error: "bad_request", results: [] }, { status: 400 });
+    const r = await lookupBarcode(code, apiKey, fetchImpl);
+    for (const err of r.errors) log(`food-search barcode ${code}: ${err}`);
+    if (r.failed) return Response.json({ error: "search_failed", upc: code, results: [] }, { status: 502 });
+    if (r.results.length === 0) {
+      return Response.json({ error: "not_found", upc: code, results: [] }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+    return Response.json(
+      { upc: code, results: r.results },
+      { headers: { "Cache-Control": r.errors.length ? "no-store" : "public, max-age=86400" } },
+    );
+  }
   const fdcId = (params.get("fdcId") ?? "").trim();
   if (fdcId) {
     if (!apiKey) {

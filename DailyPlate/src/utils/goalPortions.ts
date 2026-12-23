@@ -10,6 +10,7 @@ import type {
 import {
   addNutrients,
   cookedPerMeasured,
+  edibleFractionOf,
   gramsForIngredient,
   gramsPerUnit,
   ingredientRole,
@@ -31,10 +32,9 @@ export const ROLE_LIMITS: Record<keyof RoleMultipliers, { min: number; max: numb
   vegetable: { min: 0.85, max: 1.15 },
 };
 
-/** Fit: calories within 10% or 50 kcal of target (whichever is larger), protein at target (2 g allowance). */
-export const FIT_KCAL_TOLERANCE = 0.1;
-export const FIT_KCAL_MIN_TOLERANCE = 50;
-export const FIT_PROTEIN_ALLOWANCE_G = 2;
+/** F1. Fit: calories within 100 kcal of target, protein at target (4 g allowance). */
+export const FIT_KCAL_TOLERANCE = 100;
+export const FIT_PROTEIN_ALLOWANCE_G = 4;
 
 export const UNIFORM_MULTIPLIERS: RoleMultipliers = { protein: 1, carb: 1, fat: 1, vegetable: 1 };
 
@@ -312,9 +312,9 @@ export function nutritionOfLines(lines: PortionLine[], servings = 1): NutrientVe
   };
 }
 
-/** Allowed calorie miss for a target: 10% or 50 kcal, whichever is larger. */
-export function fitKcalTolerance(target: Pick<DailyTargets, "calories">): number {
-  return Math.max(target.calories * FIT_KCAL_TOLERANCE, FIT_KCAL_MIN_TOLERANCE);
+/** Allowed calorie miss for a target (F1): 100 kcal, for every meal and snack. */
+export function fitKcalTolerance(_target?: Pick<DailyTargets, "calories">): number {
+  return FIT_KCAL_TOLERANCE;
 }
 
 /** Snacks are checked on calories only (`caloriesOnly`). */
@@ -394,6 +394,12 @@ function cookedGramsForLine(line: PortionLine, cookedTogether: boolean): number 
   if (line.state === "cooked") return line.nutritionGrams;
   if (line.role === "vegetable" && !cookedTogether) return line.nutritionGrams;
   if (line.state === "raw" || line.state === "dry") {
+    // S7: plated weight includes the bone for bone-in cuts. The edible part cooks down; the bone
+    // keeps its weight. Nutrition still counts only the edible part (nutritionForGrams).
+    const edible = edibleFractionOf(name);
+    if (edible < 1) {
+      return line.nutritionGrams * edible * cookedPerMeasured(name) + line.nutritionGrams * (1 - edible);
+    }
     return line.nutritionGrams * cookedPerMeasured(name);
   }
   return line.nutritionGrams;
@@ -419,6 +425,8 @@ function householdMeasure(line: PortionLine): string | null {
   const unit = normalizeUnit(line.ingredient.unit);
   if (unit === "oz") {
     const oz = Math.round((line.grams / 28.3495) * 2) / 2;
+    // A pound or more reads better in pounds: 680 g → "1½ lb".
+    if (oz >= 16) return `${formatPracticalQty(Math.round((oz / 16) * 4) / 4)} lb`;
     return `${formatPracticalQty(oz)} oz`;
   }
   const cupG = gramsPerUnit(name, "cup");
@@ -448,26 +456,29 @@ function snapCup(cups: number): number {
   return whole + best;
 }
 
-/** e.g. "Cooked rice, 75 g dry (about ⅓ cup)", "Eggs, 3 large (150 g)", "Olive oil, 2 tsp". */
+/**
+ * e.g. "Ground turkey: 680 g raw (about 1½ lb)", "Rice: 300 g dry (about 1½ cups)",
+ * "Eggs: 3 large (150 g)", "Olive oil: 2 tsp".
+ */
 export function formatPortionLine(line: PortionLine): string {
   const ing = line.ingredient;
   const unit = normalizeUnit(ing.unit);
   const name = displayName(ing.name, line.stateLabel === "dry");
   if (line.grams == null) {
-    return `${name}, ${formatPracticalQty(ing.quantity)} ${ing.unit}`;
+    return `${name}: ${formatPracticalQty(ing.quantity)} ${ing.unit}`;
   }
   if (line.count != null) {
     const qty = formatPracticalQty(line.count);
     const u = line.count >= 1.5 && PLURAL_UNIT[unit] ? PLURAL_UNIT[unit]! : ing.unit;
-    return `${name}, ${qty} ${u} (${line.grams} g)`;
+    return `${name}: ${qty} ${u} (${line.grams} g)`;
   }
   if (unit === "tsp" || unit === "tbsp" || unit === "pinch") {
     const grams = line.grams >= 10 ? ` (${line.grams} g)` : "";
-    return `${name}, ${formatPracticalQty(ing.quantity)} ${ing.unit}${grams}`;
+    return `${name}: ${formatPracticalQty(ing.quantity)} ${ing.unit}${grams}`;
   }
   const label = line.stateLabel ? ` ${line.stateLabel}` : "";
   const measure = householdMeasure(line);
-  return `${name}, ${line.grams} g${label}${measure ? ` (about ${measure})` : ""}`;
+  return `${name}: ${line.grams} g${label}${measure ? ` (about ${measure})` : ""}`;
 }
 
 /** Drop "Cooked" from a name when the line is shown as a dry amount. */
