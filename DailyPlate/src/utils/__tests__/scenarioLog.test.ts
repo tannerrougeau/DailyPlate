@@ -7,13 +7,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import { allRecipes } from "@/recipes/recipePool";
-import { normalizeUsda, rankAndDedupe, searchRemote } from "@/server/foodSources";
+import { normalizeUsda, rankAndDedupe, searchRemote, usdaPortions } from "@/server/foodSources";
 import usdaBrands65 from "@/server/__tests__/fixtures/usdaBrands65.json";
+import usdaDescribe66 from "@/server/__tests__/fixtures/usdaDescribe66.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
-import { describedMatch, describedQuery } from "@/utils/describeMatch";
-import { newLine, resolveAmount, sizedLine, unitOptions } from "@/utils/mealBuilder";
+import { describedMatch, describedQuery, refineDescribed } from "@/utils/describeMatch";
+import { newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -991,5 +992,128 @@ describe("S-016 (L3, L10): a named brand brings its own products first", () => {
     expect(resolveAmount(food, unitOptions(food, []), { amount: 2, unit: null })).toEqual({ amount: 2, unit: "waffles" });
     const noWeight = { ...base, servingLabel: "2 waffles", servingGrams: undefined } as FoodItem;
     expect(resolveAmount(noWeight, unitOptions(noWeight, []), { amount: 2, unit: null })).toEqual({ amount: 1, unit: "serving" });
+  });
+});
+
+describe("Describe it, again and again (L10)", () => {
+  // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
+  const recorded = usdaDescribe66 as unknown as Record<string, unknown>;
+  const usda = (async (url: string | URL, init?: RequestInit) => {
+    const id = String(url).match(/\/food\/(\d+)/)?.[1];
+    if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
+    if (!String(url).includes("nal.usda.gov")) return Response.json({ products: [] });
+    const body = JSON.parse(String(init?.body)) as { query: string; dataType: string[] };
+    return Response.json({ foods: recorded[`${body.query}|${body.dataType.includes("Branded") ? "branded" : "generic"}`] ?? [] });
+  }) as unknown as typeof fetch;
+  type Split = [name: string, brand: string | null, amount: number | null, unit: string | null];
+  const row = async (food: FoodItem, item: ReturnType<typeof refineDescribed>[number]) => {
+    const line = newLine("k", food, item);
+    return line.loading ? withPortions(line, await usdaPortions(food.sourceId, "KEY", usda)) : line;
+  };
+  const kcal = (line: ReturnType<typeof newLine>) => {
+    const s = sizedLine(line)!;
+    return Math.round(s.food.calories * s.servings);
+  };
+  /** The rows for a description, given the AI's split of it. */
+  const describeIt = async (text: string, split: Split[]) =>
+    Promise.all(
+      refineDescribed(text, split.map(([name, brand, amount, unit]) => ({ name, brand, amount, unit, confidence: 0.9 }))).map(async (item) => {
+        const { results } = await searchRemote(describedQuery(item), "KEY", usda, item.brand);
+        const match = describedMatch(item, { local: [], remote: results });
+        return { item, results, line: match && (await row(match, item)) };
+      }),
+    );
+  const short = (rows: Awaited<ReturnType<typeof describeIt>>) =>
+    rows.map(({ line }) => ({ name: line!.food.name, brand: line!.food.brand, amount: line!.amount, unit: line!.unit, typical: line!.typical, kcal: kcal(line!) }));
+
+  describe("S-017: 2 kodiak waffles, a glass of milk and a kodiak muffin", () => {
+    const waffles: Split = ["waffles", "Kodiak", 2, null];
+    const muffin: Split = ["muffin", "Kodiak", 1, null];
+    it.each<[string, Split]>([
+      ["the AI returns the glass", ["milk", null, 1, "glass"]],
+      ["the AI drops the glass", ["milk", null, 1, null]],
+    ])("one at a time and all at once give the same three rows (%s)", async (_, milk) => {
+      const list: Awaited<ReturnType<typeof describeIt>> = [];
+      list.push(...(await describeIt("2 kodiak waffles", [waffles])));
+      list.push(...(await describeIt("a glass of milk", [milk])));
+      list.push(...(await describeIt("a kodiak muffin", [muffin])));
+      const once = await describeIt("2 kodiak waffles, a glass of milk and a kodiak muffin", [waffles, milk, muffin]);
+      expect(short(once)).toEqual(short(list));
+      expect(short(once)).toMatchObject([
+        { brand: "Kodiak Cakes", amount: "2", unit: "waffles", kcal: 230 },
+        { name: "Milk", amount: "1", unit: "cup", typical: true },
+        { brand: "Kodiak", amount: "1", unit: "serving" },
+      ]);
+      expect(once[2]!.line!.food.name).toMatch(/Muffin/);
+    });
+
+    it("a glass is only the food it's written with, and counts", () => {
+      const f = (name: string, amount: number | null = null, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
+      expect(refineDescribed("a glass of milk and a muffin", [f("milk", 1), f("muffin", 1)])).toMatchObject([{ amount: 1, unit: "cup", typical: true }, { amount: 1, unit: null }]);
+      expect(refineDescribed("2 glasses of 2% milk", [f("2% milk", 2, "glasses")])[0]).toMatchObject({ amount: 2, unit: "cup" });
+      expect(refineDescribed("a large glass of milk", [f("milk", 1, "large glass")])[0]).toMatchObject({ amount: 1, unit: "cup" });
+    });
+
+    it("a glass of a drink labeled in ml, or listed by the fluid ounce, is 8 fl oz", () => {
+      const glass = { amount: 1, unit: "cup", typical: true };
+      const bottle = { ...manualFood({ name: "Milk", servingLabel: "1 bottle (480 ml)", calories: 300, protein: 26 }), servingGrams: 480 } as FoodItem;
+      expect(kcal(newLine("k", bottle, glass))).toBe(150);
+      const juice: FoodItem = { id: "usda:1", source: "usda", sourceId: "1", name: "Juice", servingLabel: "100 g", servingGrams: 100, calories: 50, protein: 1, generic: true };
+      expect(kcal(withPortions(newLine("k", juice, glass), [{ label: "1 individual school container", grams: 124 }, { label: "1 fl oz (with ice)", grams: 23 }, { label: "1 fl oz (NFS)", grams: 31 }]))).toBe(124);
+    });
+  });
+
+  describe("S-018: 2 sushi rolls", () => {
+    it("2 whole rolls of 8 pieces, about 500 kcal for a California roll, marked to check", async () => {
+      const [r] = await describeIt("2 california rolls", [["california roll", null, 2, null]]);
+      const line = await row(r!.results.find((f) => f.name === "Sushi roll, California")!, r!.item);
+      expect(line).toMatchObject({ amount: "2", unit: "roll, 8 pieces", typical: true });
+      expect(kcal(line)).toBeGreaterThan(400);
+      expect(kcal(line)).toBeLessThan(550);
+    });
+
+    it.each<[string, Split]>([
+      ["the unit in the name", ["sushi roll", null, 2, null]],
+      ["the unit apart", ["sushi", null, 2, "roll"]],
+    ])("every USDA sushi roll offered counts whole rolls (%s)", async (_, split) => {
+      const [r] = await describeIt("2 sushi rolls", [split]);
+      const rolls = r!.results.filter((f) => f.generic && /^Sushi roll/.test(f.name)).slice(0, 3);
+      expect(rolls).toHaveLength(3);
+      for (const f of rolls) expect(kcal(await row(f, r!.item))).toBeGreaterThan(350);
+    });
+
+    it("2 pieces are 2 pieces, and USDA's own roll is used when it lists one", async () => {
+      const [r] = await describeIt("2 pieces of sushi roll", [["sushi roll", null, 2, "piece"]]);
+      const food = r!.results.find((f) => /^Sushi roll/.test(f.name))!;
+      expect(await row(food, r!.item)).toMatchObject({ amount: "2", unit: "piece", typical: false });
+      const listed = withPortions(newLine("k", food, { amount: 2, unit: null, name: "sushi roll" }), [{ label: "1 piece", grams: 30 }, { label: "1 roll", grams: 200 }]);
+      expect(listed).toMatchObject({ amount: "2", unit: "roll", typical: false });
+    });
+
+    const generic = (name: string): FoodItem => ({ id: "usda:1", source: "usda", sourceId: "1", name, servingLabel: "100 g", servingGrams: 100, calories: 250, protein: 8, generic: true });
+    const p = (label: string, grams: number) => ({ label, grams });
+    // USDA's real portions, in its order.
+    it.each([
+      ["bagel", "Bagel", [p("1 Bagel Thin", 46), p("1 miniature", 26), p("1 small", 69), p("1 regular", 105), p("1 large", 131)], 105],
+      ["burrito", "Burrito", [p("1 cup", 120), p("1 miniature", 95), p("1 small/regular", 190), p("1 large", 285)], 190],
+      ["turkey sandwich", "Turkey sandwich on wheat", [p("1 large", 175), p('1 regular or 6" submarine', 175), p("1 miniature/slider", 60), p("1 regular", 115)], 115],
+      ["blueberry muffin", "Muffins, blueberry, commercially prepared", [p("1 extra large", 168), p("1 muffin", 31), p('1 mini (1-1/4" dia)', 17), p("1 medium", 113)], 113],
+    ])("a %s is a whole regular one, not a mini", (name, food, portions, grams) => {
+      for (const unit of [null, name.split(" ").at(-1)!]) {
+        const line = withPortions(newLine("k", generic(food), { amount: 1, unit, name }), portions);
+        expect(line.units.find((o) => o.unit === line.unit)!.grams).toBe(grams);
+        expect(line).toMatchObject({ amount: "1", typical: false });
+      }
+      const large = portions.find((x) => /^1 (extra )?large$/.test(x.label))!;
+      expect(withPortions(newLine("k", generic(food), { amount: 1, unit: "large", name }), portions).units.find((o) => o.grams === large.grams)).toBeTruthy();
+    });
+
+    it.each([
+      ["pizza", "Pizza, cheese", [p('1 pizza (12" dia)', 1188), p("1 piece", 108)], "piece"],
+      ["chocolate cake", "Cake, chocolate", [p("1 cake", 900), p("1 piece/slice, any size", 109)], "piece/slice, any size"],
+    ])("a %s is asked in slices, starting at 2, never logged whole (L6)", (name, food, portions, unit) => {
+      expect(withPortions(newLine("k", generic(food), { amount: 1, unit: null, name }), portions)).toMatchObject({ amount: "2", unit, typical: true });
+      expect(withPortions(newLine("k", generic(food), { amount: 3, unit: "slice", name }), portions)).toMatchObject({ amount: "3", unit, typical: false });
+    });
   });
 });

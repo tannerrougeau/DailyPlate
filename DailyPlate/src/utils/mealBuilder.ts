@@ -13,7 +13,8 @@ import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
 export type UnitOption = { unit: string; grams: number | null };
-export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean };
+/** name: the food as described ("sushi roll"), to tell a whole item from its parts. */
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string };
 
 export type BuilderLine = {
   key: string;
@@ -120,6 +121,21 @@ export function defaultAmount(food: FoodItem, units: UnitOption[]): { amount: nu
   return pick ? { amount: 1, unit: pick.unit } : { amount: 100, unit: "g" };
 }
 
+/** Foods eaten whole that USDA also lists in minis or parts (L10): "a bagel" is a regular one, not a "Bagel Thin". */
+const WHOLE_ITEM = new Set(foodWords("bagel burrito sandwich muffin wrap hoagie burger roll"));
+const MINI_OR_PART = /\b(mini\w*|bite|bagel thin|slider|piece|slice|half|package|submarine|toaster)\b/i;
+const SIZE = /^(small|medium|large|extra|jumbo|regular|mini|miniature)$/;
+
+/** USDA's unit for one whole item: the size named, else regular or medium, else the first that isn't a mini or a part. */
+function wholeUnit(counts: UnitOption[], sizes: string[]): UnitOption | undefined {
+  if (sizes.length > 0) {
+    const sized = counts.find((o) => sizes.every((w) => foodWords(o.unit).some((u) => u === w || (w === "mini" && u === "miniature"))));
+    if (sized) return sized;
+  }
+  const whole = counts.filter((o) => !MINI_OR_PART.test(o.unit));
+  return whole.find((o) => /\b(medium|regular)\b/i.test(o.unit)) ?? whole.find((o) => !/\b(small|large)\b/i.test(o.unit)) ?? whole[0];
+}
+
 /** "2 eggs", "4 oz", "1 tbsp" as a unit this food has, or null when it doesn't fit (then the user sets it). */
 export function resolveAmount(
   food: FoodItem,
@@ -129,7 +145,9 @@ export function resolveAmount(
   const { amount } = wanted;
   if (amount == null || !(amount > 0)) return null;
   const raw = (wanted.unit ?? "").trim();
-  if (units.some((o) => o.unit === raw)) return { amount, unit: raw };
+  // A described "muffin" isn't USDA's 31 g "1 muffin" when it also lists a medium one: see WHOLE_ITEM below.
+  const describedWhole = wanted.name != null && foodWords(raw).some((w) => WHOLE_ITEM.has(w));
+  if (!describedWhole && units.some((o) => o.unit === raw)) return { amount, unit: raw };
   const unit = normalizeUnit(raw);
   const has = (u: string) => units.some((o) => o.unit === u);
   if (/^(lbs?|pounds?)$/.test(unit)) return has("oz") ? { amount: amount * 16, unit: "oz" } : null;
@@ -155,6 +173,17 @@ export function resolveAmount(
   // "a diet coke": one of what the label describes, not one fluid ounce.
   if (!unit && !food.generic && has(SERVING)) return { amount, unit: SERVING };
   const counts = units.filter(isCount);
+  if (/^pieces?$/.test(unit)) {
+    const piece = counts.find((o) => foodWords(o.unit).includes("piece"));
+    if (piece) return { amount, unit: piece.unit };
+  }
+  const asked = foodWords(wanted.name ?? food.name);
+  if (food.generic && asked.some((w) => WHOLE_ITEM.has(w))) {
+    const said = foodWords(unit).filter((w) => !asked.includes(w) && w !== "whole");
+    const sizes = [...said, ...(wanted.name ? asked : [])].filter((w) => SIZE.test(w));
+    const whole = said.every((w) => SIZE.test(w)) ? wholeUnit(counts, sizes) : undefined;
+    if (whole) return { amount, unit: whole.unit };
+  }
   const words = foodWords(unit).filter((w) => !["whole", "piece", "each"].includes(w));
   // "slice" of pizza is USDA's "piece".
   const alike = (w: string, unit: string) => foodWords(unit).includes(w) || (w === "slice" && foodWords(unit).includes("piece"));
@@ -176,12 +205,41 @@ export function resolveAmount(
  * usual portion (1 cup rice, 1 egg), marked typical so the user checks it (L10).
  */
 function settle(line: BuilderLine): BuilderLine {
+  const guess = line.wanted && line.described ? wholeOrSlices(line, line.wanted) : null;
+  if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
   const fit = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
   const chosen = fit ?? (line.described ? typicalAmount(line.food, line.units) : defaultAmount(line.food, line.units));
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;
   return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
+}
+
+const ROLL_PIECES = 8;
+const SUSHI_ROLL = /\b(sushi|maki|california)\b.*\brolls?\b|\brolls?\b.*\bsushi\b/i;
+/** Shared dishes (L6), but not "rice cake" or "personal pizza". */
+const SHARED_DISH = /(?<!\b(?:rice|crab|fish|personal|mini|cup|pan)[\s-]?)\b(pizzas?|cakes?)$/i;
+const SLICES = 2;
+
+/**
+ * Whole items USDA lists only by the piece (L10): "2 sushi rolls" is 2 rolls of 8 pieces, not 2 pieces. A shared
+ * dish is asked in slices, starting at 2 (L6), so "a pizza" isn't logged whole. Null when the amount is clear.
+ */
+function wholeOrSlices(line: BuilderLine, wanted: WantedAmount): Pick<BuilderLine, "amount" | "unit" | "units"> | null {
+  const { amount } = wanted;
+  const unit = (wanted.unit ?? "").trim().toLowerCase();
+  if (amount == null || !(amount > 0)) return null;
+  const counts = line.units.filter(isCount);
+  const piece = counts.find((o) => /^(pieces?|slices?)(\/slice)?(,|$)/i.test(o.unit));
+  if (!piece) return null;
+  const asked = wanted.name ?? line.food.name;
+  if (SHARED_DISH.test(asked.trim()) && /^(|whole|pizzas?|cakes?)$/.test(unit)) {
+    return { amount: String(SLICES), unit: piece.unit, units: line.units };
+  }
+  const roll = /^(whole |sushi )*rolls?$/.test(unit) || (/^(|whole)$/.test(unit) && /\brolls?$/i.test(asked.trim()));
+  if (!roll || !SUSHI_ROLL.test(`${line.food.name} ${asked}`) || counts.some((o) => /\brolls?\b/i.test(o.unit))) return null;
+  const whole = { unit: `roll, ${ROLL_PIECES} pieces`, grams: piece.grams! * ROLL_PIECES };
+  return { amount: String(round2(amount)), unit: whole.unit, units: [whole, ...line.units] };
 }
 
 const MEAT_OR_FISH =
@@ -205,8 +263,13 @@ function withSpoons(line: BuilderLine, wanted: WantedAmount): BuilderLine {
   const unit = normalizeUnit((wanted.unit ?? "").trim());
   if (!(unit in TSP_PER) || line.units.some((o) => volumeOf(o.unit) === unit)) return line;
   const ref = line.units.find((o) => volumeOf(o.unit) && o.grams != null);
-  if (!ref) return line;
-  const grams = (ref.grams! / TSP_PER[volumeOf(ref.unit)!]!) * TSP_PER[unit]!;
+  // USDA lists some drinks only by the fluid ounce.
+  const flOz = line.units.find((o) => /^fl oz( \((nfs|no ice)\))?$/i.test(o.unit) && o.grams != null);
+  // A drink's label serving in ml ("1 bottle (414 ml)") has cups too: 1 cup = 8 fl oz = 240 ml.
+  const inMl = !line.food.generic && /\bml\)?$/i.test(line.food.servingLabel) && Boolean(line.food.servingGrams);
+  if (!ref && !flOz && !inMl) return line;
+  const perTsp = ref ? ref.grams! / TSP_PER[volumeOf(ref.unit)!]! : (flOz ? flOz.grams! * 8 : 240) / TSP_PER.cup!;
+  const grams = perTsp * TSP_PER[unit]!;
   const at = line.units.findIndex((o) => o.unit === "g");
   const units = [...line.units];
   units.splice(at < 0 ? units.length : at, 0, { unit, grams });
