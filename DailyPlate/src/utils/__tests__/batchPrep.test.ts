@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { PlannedMeal } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
-import { batchPrepFor, type BatchPrepInput } from "@/utils/batchPrep";
+import { batchPrepFor, mealPrepSheetSplit, type BatchPrepInput } from "@/utils/batchPrep";
 import { formatPortionLine, multiplierForRole, roundPortionLine } from "@/utils/goalPortions";
 import { groceriesFromMeals } from "@/utils/grocery";
 import { householdPersonPortions } from "@/utils/household";
@@ -121,5 +123,52 @@ describe("servings in the prep area", () => {
     const p = batchPrepFor({ ...input(dinnerTonight, TODAY), todayOverride: { dateKey: TODAY, adults: 3, children: 0 } })!;
     expect(p.title).toBe("Making 5 servings");
     expect(p.breakdown).toBe("You + 2 adults · 2 days (dinner tonight, lunch tomorrow)");
+  });
+});
+
+describe("S6: the Meal prep sheet shows the same per-person split as Recipe details", () => {
+  const family = { ...profile, householdAdults: 2, householdChildren: 1 } as UserProfile;
+  const keys = [TODAY, TOMORROW];
+  const sheet = mealPrepSheetSplit({ recipe: teriyaki, slot: "dinner", dateKeys: keys, todayKey: TODAY, profile: family })!;
+  // What Recipe details shows once the same batch is placed on those days.
+  const placed = keys.map((_, i) =>
+    createPlannedMeal("dinner", teriyaki, { mealPrep: { batchId: "b2", portionsCooked: 2, portionIndex: i + 1, source: "manual", cookDateKey: TODAY } }),
+  );
+  const details = batchPrepFor({
+    meal: placed[0]!,
+    dateKey: TODAY,
+    todayKey: TODAY,
+    dailyPlans: { [TODAY]: [placed[0]!], [TOMORROW]: [placed[1]!] },
+    profile: family,
+  })!.split;
+
+  it("matches Recipe details and names each person by role", () => {
+    expect(sheet).toBe(details);
+    expect(sheet).toMatch(/^Pack 6 containers: /);
+    expect(sheet).toMatch(/\byou\b/);
+    expect(sheet).toMatch(/other adult/);
+    expect(sheet).toMatch(/\bchild\b/);
+  });
+
+  it("gives the child a smaller portion than you", () => {
+    const grams = (who: string) => {
+      const m = sheet.match(new RegExp(`about (\\d+) g \\(${who}\\)`)) ?? sheet.match(new RegExp(`for ${who}: [^;]*?(\\d+) g`));
+      return Number(m?.[1]);
+    };
+    expect(grams("child")).toBeGreaterThan(0);
+    expect(grams("child")).toBeLessThan(grams("you"));
+  });
+
+  it("one day, and no days picked yet", () => {
+    expect(mealPrepSheetSplit({ recipe: teriyaki, slot: "dinner", dateKeys: [TOMORROW], todayKey: TODAY, profile: family })).toMatch(
+      /^Your portion: .* · Other adult: .* · Child: /,
+    );
+    expect(mealPrepSheetSplit({ recipe: teriyaki, slot: "dinner", dateKeys: [], todayKey: TODAY, profile: family })).toBeNull();
+  });
+
+  it("the sheet uses it in place of the serves-each line", () => {
+    const src = readFileSync(path.resolve(__dirname, "../../components/MealPrepSheet.tsx"), "utf8");
+    expect(src).toContain("mealPrepSheetSplit(");
+    expect(src).not.toContain("formatHouseholdServingSplit");
   });
 });
