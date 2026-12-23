@@ -32,6 +32,8 @@ export type BuilderLine = {
   described: boolean;
   /** A typical amount filled in for a missing or vague one (L10): the row says "typical amount, check it". */
   typical: boolean;
+  /** From a scan. */
+  scanned?: boolean;
 };
 
 export const OZ_GRAMS = 28.3495;
@@ -305,6 +307,44 @@ export function withPortions(line: BuilderLine, portions: FoodPortion[]): Builde
   const fromUsda = unitOptions(line.food, portions);
   const extra = line.units.filter((o) => !fromUsda.some((u) => u.unit === o.unit));
   return settle({ ...line, units: [...extra, ...fromUsda] });
+}
+
+/**
+ * A scanned food as a row with exactly the amount confirmed in the scan ("2 slices" of 80 g stays 160 g), never
+ * the amount used last time. It's ready at once; `addPortions` fills in the unit menu later.
+ */
+export function scannedLine(key: string, { food: sized, servings }: AddedLine): BuilderLine {
+  const { last: _last, ...scanned } = sized;
+  const food = toBase(scanned);
+  const grams = sized.servingGrams && sized.servingGrams > 0 ? sized.servingGrams : null;
+  const parsed = parseLabel(withoutWeight(sized.servingLabel));
+  const units = unitOptions(food, parsed && grams ? [{ label: `${parsed.amount} ${parsed.unit}`, grams }] : []);
+  const named = parsed && units.find((o) => o.unit === normalizeUnit(parsed.unit));
+  // Only a unit that weighs what the scan said; otherwise the weight itself, or label servings.
+  const same = named && grams && named.grams && Math.abs(named.grams * parsed.amount - grams) <= grams * 0.01;
+  const chosen = same
+    ? { amount: parsed.amount * servings, unit: named.unit }
+    : food.generic && grams
+      ? { amount: grams * servings, unit: "g" }
+      : { amount: servings, unit: SERVING };
+  return {
+    key,
+    food,
+    loading: false,
+    units,
+    amount: String(round2(chosen.amount)),
+    unit: chosen.unit,
+    wanted: null,
+    described: false,
+    typical: false,
+    scanned: true,
+  };
+}
+
+/** USDA's portions added to a scanned row's unit menu. The scan's own unit keeps its weight. */
+export function addPortions(line: BuilderLine, portions: FoodPortion[]): BuilderLine {
+  const own = line.units.filter((o) => !isWeight(o.unit));
+  return { ...line, units: [...own, ...unitOptions(line.food, portions).filter((u) => !own.some((o) => o.unit === u.unit))] };
 }
 
 /** Changing between weight and a portion keeps about the same amount of food; other changes keep the number. */

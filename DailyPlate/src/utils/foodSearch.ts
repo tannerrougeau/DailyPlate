@@ -160,23 +160,6 @@ export function manualFood(input: {
   };
 }
 
-export function foodToSnackItem(food: FoodItem): SnackItem {
-  return {
-    key: `food:${food.id}`,
-    name: food.brand ? `${food.name} (${food.brand})` : food.name,
-    servingLabel: food.servingLabel,
-    nutrition: {
-      calories: food.calories,
-      protein: food.protein,
-      carbs: food.carbs ?? 0,
-      fat: food.fat ?? 0,
-      fiber: food.fiber ?? 0,
-    },
-    servingGrams: food.servingGrams ?? null,
-    source: "manual",
-  };
-}
-
 /**
  * How a pick fits a target, without judging the food:
  * "About 520 kcal and 22 g protein: 80 kcal under and 18 g short on protein for lunch."
@@ -206,32 +189,6 @@ export function proteinTopUp(proteinGap: number): string | null {
   const pick = (key: string) => common.find((c) => c.key === key)!;
   const choice = proteinGap >= 18 ? pick("common:protein-drink") : pick("common:greek-cup");
   return `Add a ${choice.name} to close the protein gap.`;
-}
-
-/** Log a found or typed food in place of a planned meal (existing log fields only). */
-export function foodLogFromFood(
-  date: string,
-  /** undefined = an extra meal on the day. */
-  slot: import("@/types").MealSlotId | undefined,
-  food: FoodItem,
-  servings: number,
-  source: "manual" | "scan" = "manual",
-): import("@/types").MealTrackingEntry {
-  const name = food.brand ? `${food.name} (${food.brand})` : food.name;
-  return {
-    status: "custom",
-    note: servings === 1 ? name : `${name} · ${servings} servings`,
-    loggedAt: new Date().toISOString(),
-    date,
-    ...(slot ? { slot } : {}),
-    source,
-    portionMultiplier: servings,
-    calories: Math.round(food.calories * servings),
-    protein: Math.round(food.protein * servings),
-    carbs: Math.round((food.carbs ?? 0) * servings),
-    fat: Math.round((food.fat ?? 0) * servings),
-    fiber: Math.round((food.fiber ?? 0) * servings),
-  };
 }
 
 /**

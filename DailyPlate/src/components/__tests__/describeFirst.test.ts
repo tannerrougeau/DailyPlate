@@ -7,7 +7,7 @@ import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import { useAppStore } from "@/store/useAppStore";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { MealSlotId, PlannedMeal } from "@/types";
-import { foodLogFromFood } from "@/utils/foodSearch";
+import { addedMealEntry } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
 
 const egg: FoodItem = {
@@ -121,8 +121,21 @@ describe("Item 64: Describe it comes first", () => {
   });
 
   it("a scan logs to the meal's place, or as an extra meal without one", () => {
-    expect(foodLogFromFood("2026-12-23", "lunch", egg, 1, "scan").slot).toBe("lunch");
-    expect(foodLogFromFood("2026-12-23", undefined, egg, 1, "scan")).not.toHaveProperty("slot");
+    const scan = { dateKey: "2026-12-23", name: "", lines: [{ food: egg, servings: 1 }], made: 1, ate: 1, source: "scan" as const };
+    expect(addedMealEntry({ ...scan, slot: "lunch" })).toMatchObject({ slot: "lunch", source: "scan" });
+    expect(addedMealEntry(scan)).not.toHaveProperty("slot");
+  });
+
+  it("every sheet's scan adds to its list, which is hidden, not removed, meanwhile", () => {
+    for (const f of ["AddMealSheet.tsx", "AddSnackSheet.tsx", "LogSomethingElseSheet.tsx"]) {
+      const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+      const scan = src.slice(src.indexOf("<ScanPanel"), src.indexOf("/>", src.indexOf("onDone=")));
+      expect(scan, f).toMatch(/onAdd=\{\(foods\) => \{\s*list\.current\?\.addScanned\(foods\);\s*setScanFile\(null\);/);
+      expect(scan, f).not.toMatch(/onLog=|onClose/);
+      expect(src, f).toMatch(/scanFile( \|\| estimating)? \? "hidden"/);
+      expect(src, f).toMatch(/<MealBuilder\s+ref=\{list\}/);
+    }
+    expect(readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8")).toMatch(/function addScanned[\s\S]*?setRows\(\(rs\) => \[\.\.\.rs, /);
   });
 
   it("added foods show right under Describe it, above the smaller options, and scroll into view", () => {

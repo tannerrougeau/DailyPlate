@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { MealSlotId, MealTrackingEntry } from "@/types";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
-import { MealBuilder } from "@/components/MealBuilder";
+import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
@@ -45,6 +45,8 @@ export function AddMealSheet({
   );
   const [estimating, setEstimating] = useState(false);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  /** A scan adds its foods to the list. */
+  const list = useRef<FoodListHandle>(null);
   const logSlot = slot === "extra" || slot === null ? undefined : slot;
 
   function finish(entry: MealTrackingEntry) {
@@ -100,11 +102,10 @@ export function AddMealSheet({
                     file={scanFile}
                     dateKey={dateKey}
                     slot={logSlot}
-                    mode="meal"
-                    plannedMeal={null}
-                    target={null}
-                    forLabel={logSlot ? `for ${SLOT_LABELS[logSlot].toLowerCase()}` : ""}
-                    onLog={finish}
+                    onAdd={(foods) => {
+                      list.current?.addScanned(foods);
+                      setScanFile(null);
+                    }}
                     onDone={() => setScanFile(null)}
                   />
                 </div>
@@ -124,6 +125,7 @@ export function AddMealSheet({
               {/* Hidden, not removed, during a scan or estimate: the foods already added stay in the list. */}
               <div className={scanFile || estimating ? "hidden" : "pb-4"}>
                 <MealBuilder
+                  ref={list}
                   dateKey={dateKey}
                   slot={logSlot}
                   onLog={finish}

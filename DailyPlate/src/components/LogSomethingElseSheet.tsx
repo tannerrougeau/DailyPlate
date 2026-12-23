@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { RecipeImage } from "@/components/RecipeImage";
-import { MealBuilder } from "@/components/MealBuilder";
+import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
@@ -34,6 +34,8 @@ export function LogSomethingElseSheet({
   const [tab, setTab] = useState<"estimate" | "foods" | "recipe" | "amounts">(bought ? "estimate" : "foods");
   const [creating, setCreating] = useState(false);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  /** A scan adds its foods to the list. */
+  const list = useRef<FoodListHandle>(null);
   const [query, setQuery] = useState("");
   const [kcal, setKcal] = useState("");
   const [protein, setProtein] = useState("");
@@ -107,14 +109,13 @@ export function LogSomethingElseSheet({
               file={scanFile}
               dateKey={dateKey}
               slot={meal.slot}
-              mode="meal"
               plannedMeal={bought ? null : meal}
-              target={meal.portion?.target ?? null}
-              forLabel={`for ${SLOT_LABELS[meal.slot].toLowerCase()}`}
-              onLog={(entry) => {
-                onSave(entry);
-                onClose();
+              onAdd={(foods) => {
+                list.current?.addScanned(foods);
+                setScanFile(null);
+                setTab("foods");
               }}
+              onLogPlanned={logAndClose}
               onDone={() => setScanFile(null)}
             />
           </div>
@@ -150,6 +151,7 @@ export function LogSomethingElseSheet({
 
         <div className={tab === "foods" ? "min-h-0 flex-1 overflow-y-auto px-4 pt-3" : "hidden"}>
           <MealBuilder
+            ref={list}
             dateKey={dateKey}
             slot={meal.slot}
             target={meal.portion?.target ?? null}

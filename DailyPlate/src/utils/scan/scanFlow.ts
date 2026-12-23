@@ -158,29 +158,6 @@ export function sizeFood(food: FoodItem, grams: number, label: string): FoodItem
   };
 }
 
-/** Several sized foods as one loggable food: "Hamburger + French fries" with the sums. */
-export function combineFoods(foods: FoodItem[]): FoodItem {
-  if (foods.length === 1) return foods[0]!;
-  const sum = (k: "calories" | "protein" | "carbs" | "fat" | "fiber") =>
-    Math.round(foods.reduce((t, f) => t + (f[k] ?? 0), 0) * 10) / 10;
-  // USDA names contain commas ("Rice, white, cooked"), so items are joined with " + ".
-  const name = foods.map((f) => f.name).join(" + ");
-  const grams = foods.every((f) => f.servingGrams) ? foods.reduce((t, f) => t + (f.servingGrams ?? 0), 0) : null;
-  return {
-    id: `scan:${foods.map((f) => f.id).join("+")}`,
-    name,
-    servingLabel: "as scanned",
-    servingGrams: grams,
-    calories: Math.round(sum("calories")),
-    protein: sum("protein"),
-    carbs: sum("carbs"),
-    fat: sum("fat"),
-    fiber: sum("fiber"),
-    source: "manual",
-    sourceId: foods.map((f) => f.sourceId).join("+"),
-  };
-}
-
 export type LabelForm = {
   name: string;
   serving: string;

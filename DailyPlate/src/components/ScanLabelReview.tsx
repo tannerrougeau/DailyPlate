@@ -1,8 +1,6 @@
 import { useState } from "react";
 import type { ScanLabel } from "@/server/scan/types";
-import type { DailyTargets } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
-import { fitLine } from "@/utils/foodSearch";
 import { formatServings, servingsFromGrams } from "@/utils/mealTracking";
 import { LABEL_MISMATCH_WARNING, labelDoesntAddUp, labelFood, labelForm, type LabelForm } from "@/utils/scan/scanFlow";
 
@@ -18,23 +16,19 @@ const FIELDS: [keyof LabelForm, string][] = [
 ];
 
 /**
- * The label as read (per serving), editable before logging. Logged by servings; grams too when
- * the label prints the serving weight. Saved to My foods. Without a visible product name it's
- * named "Scanned label (date)" so it logs in one tap.
+ * The label as read (per serving), editable before it joins the list. Added by servings; grams too
+ * when the label prints the serving weight. Without a visible product name it's named
+ * "Scanned label (date)" so it's added in one tap.
  */
 export function ScanLabelReview({
   label,
   dateKey,
-  target,
-  forLabel,
-  onLog,
+  onAdd,
 }: {
   label: ScanLabel;
   /** The day being logged, for the default name. */
   dateKey: string;
-  target: Pick<DailyTargets, "calories" | "protein"> | null;
-  forLabel: string;
-  onLog: (food: FoodItem, servings: number, values: LabelForm) => void;
+  onAdd: (food: FoodItem, servings: number, values: LabelForm) => void;
 }) {
   const [form, setForm] = useState<LabelForm>(() => labelForm(label, dateKey));
   const [servings, setServings] = useState(1);
@@ -113,22 +107,13 @@ export function ScanLabelReview({
         </label>
       )}
 
-      {food && target && (
-        <p className="mt-2 text-sm leading-relaxed text-slate-700">
-          {fitLine(
-            { calories: food.calories * amount, protein: food.protein * amount },
-            target,
-            forLabel,
-          )}
-        </p>
-      )}
       <button
         type="button"
         disabled={!food}
-        onClick={() => food && onLog(food, amount, form)}
+        onClick={() => food && onAdd(food, amount, form)}
         className="mt-3 min-h-[44px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
       >
-        {food ? `Log ${formatServings(amount)}` : "Name, calories and protein are needed"}
+        {food ? `Add ${formatServings(amount)} to the list` : "Name, calories and protein are needed"}
       </button>
     </div>
   );

@@ -2,12 +2,10 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ScanItem } from "@/server/scan/types";
 import { useAppStore } from "@/store/useAppStore";
-import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
-import { applyPortion, fetchPortions, fitLine, proteinTopUp, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
+import { applyPortion, fetchPortions, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
 import { recentSnacks } from "@/utils/snackItems";
 import {
-  combineFoods,
   itemQuery,
   pickMatch,
   portionLabel,
@@ -39,7 +37,7 @@ type Row = {
 const AI = "ai";
 const GRAMS = "grams";
 
-/** The food as logged for a row: never the AI's calories, always the match's values at a weight. */
+/** The food as added for a row: never the AI's calories, always the match's values at a weight. */
 function sizedFor(row: Row): FoodItem | null {
   const m = row.match;
   if (!m) return null;
@@ -59,28 +57,19 @@ function sizedFor(row: Row): FoodItem | null {
 
 /**
  * Each identified food matched to USDA (or Open Food Facts) through the normal search, with the
- * scan's portion filled in. The user can change the match or portion; then one combined log.
- * Unsure items are listed underneath ("Not sure: … Keep or remove?") and are logged only if kept.
+ * scan's portion filled in. The user can change the match or portion; then they join the list.
+ * Unsure items are listed underneath ("Not sure: … Keep or remove?") and are added only if kept.
  */
 export function ScanFoodsReview({
   items,
   unsure = [],
-  target,
-  forLabel,
   onSearchInstead,
-  onLog,
+  onAdd,
 }: {
   items: ScanItem[];
   unsure?: ScanItem[];
-  target: Pick<DailyTargets, "calories" | "protein"> | null;
-  forLabel: string;
   onSearchInstead: () => void;
-  onLog: (
-    combined: FoodItem,
-    parts: { aiName: string; food: FoodItem }[],
-    servings: number,
-    unsure: UnsureChoice[],
-  ) => void;
+  onAdd: (parts: { aiName: string; food: FoodItem }[], unsure: UnsureChoice[]) => void;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -125,9 +114,7 @@ export function ScanFoodsReview({
 
   const sized = rows.map((r) => ({ row: r, food: sizedFor(r) }));
   const ready = rows.length > 0 && sized.every((s) => s.food) && rows.every((r) => r.results !== null);
-  const combined = ready ? combineFoods(sized.map((s) => s.food!)) : null;
   const notIncluded = unsureNotIncluded(unsureChoices.filter((c) => c.choice === "unanswered").length);
-  const topUp = combined && target ? proteinTopUp(Math.round(target.protein - combined.protein)) : null;
 
   return (
     <div className="space-y-2">
@@ -258,18 +245,14 @@ export function ScanFoodsReview({
         ) : null,
       )}
 
-      {combined && target && <p className="text-sm leading-relaxed text-slate-700">{fitLine(combined, target, forLabel)}</p>}
-      {topUp && <p className="text-sm leading-relaxed text-slate-700">{topUp}</p>}
       <div className="flex items-center gap-2">
         <button
           type="button"
-          disabled={!combined}
-          onClick={() =>
-            combined && onLog(combined, sized.map((s) => ({ aiName: s.row.item.name, food: s.food! })), 1, unsureChoices)
-          }
+          disabled={!ready}
+          onClick={() => onAdd(sized.map((s) => ({ aiName: s.row.item.name, food: s.food! })), unsureChoices)}
           className="min-h-[44px] flex-1 rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
         >
-          Log it
+          Add to the list
         </button>
         {notIncluded && (
           <span role="status" className="max-w-[7.5rem] text-xs leading-tight text-amber-800">

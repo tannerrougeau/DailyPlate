@@ -7,12 +7,12 @@ import { ScanFoodsReview } from "@/components/ScanFoodsReview";
 import { ScanLabelReview } from "@/components/ScanLabelReview";
 import type { ScanContext, ScanResult } from "@/server/scan/types";
 import { useAppStore } from "@/store/useAppStore";
-import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
+import type { MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
+import type { AddedLine } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
-import { foodLogFromFood, foodToSnackItem, SEARCH_FAILED_MESSAGE } from "@/utils/foodSearch";
+import { SEARCH_FAILED_MESSAGE } from "@/utils/foodSearch";
 import { formatServings, foodLogForServings } from "@/utils/mealTracking";
 import { mealIngredients, mixedServingGrams } from "@/utils/mealPortions";
-import { snackLogEntry } from "@/utils/snackItems";
 import { readBarcode } from "@/utils/scan/barcode";
 import { newCorrection, saveCorrection } from "@/utils/scan/corrections";
 import { resizeForScan, type ScanPhoto } from "@/utils/scan/image";
@@ -42,36 +42,32 @@ type Screen =
 const OPTIONS = [0.5, 1, 1.5, 2];
 
 /**
- * The scan flow, shown inside the snack or meal-log sheet in place of search:
- * photo → on-device barcode (lookup, no AI) → otherwise the AI scan → confirm → log.
+ * The scan flow, shown in a sheet while its food list is hidden:
+ * photo → on-device barcode (lookup, no AI) → otherwise the AI scan → confirm → add to the list, which logs it.
  * Numbers come from the planned recipe, USDA / Open Food Facts or the label; never from the AI.
  */
 export function ScanPanel({
   file,
   dateKey,
   slot,
-  mode,
-  plannedMeal,
-  target,
-  forLabel,
-  onLog,
+  plannedMeal = null,
+  onAdd,
+  onLogPlanned,
   onDone,
 }: {
   file: File;
   dateKey: string;
   /** undefined = an extra meal on the day. */
   slot: MealSlotId | undefined;
-  /** "snack" logs a snack entry; "meal" logs the meal slot. */
-  mode: "snack" | "meal";
   /** Sent as context so the model can say whether the photo is the planned meal. */
-  plannedMeal: PlannedMeal | null;
-  target: Pick<DailyTargets, "calories" | "protein"> | null;
-  forLabel: string;
-  onLog: (entry: MealTrackingEntry) => void;
-  /** Back to the sheet without logging. */
+  plannedMeal?: PlannedMeal | null;
+  /** The foods as checked, for the sheet's list. */
+  onAdd: (foods: AddedLine[]) => void;
+  /** The photo is the planned meal: logs the recipe itself. Needed with plannedMeal. */
+  onLogPlanned?: (entry: MealTrackingEntry) => void;
+  /** Back to the sheet without adding anything. */
   onDone: () => void;
 }) {
-  const saveMyFood = useAppStore((s) => s.saveMyFood);
   const addPendingBarcode = useAppStore((s) => s.addPendingBarcode);
   const corrections = useAppStore((s) => s.scanCorrections);
   // A retake (several labels in one photo) replaces the photo in place.
@@ -109,18 +105,11 @@ export function ScanPanel({
     ).catch(() => undefined);
   }
 
-  function finish(entry: MealTrackingEntry, final: ScanFinal) {
+  function add(foods: AddedLine[], final: ScanFinal) {
+    if (finishedRef.current) return;
     finishedRef.current = true;
     record(final);
-    onLog(entry);
-  }
-
-  function logFood(food: FoodItem, servings: number, final: ScanFinal) {
-    const entry =
-      mode === "snack"
-        ? snackLogEntry(dateKey, foodToSnackItem(food), servings, "scan")
-        : foodLogFromFood(dateKey, slot, food, servings, "scan");
-    finish(entry, final);
+    onAdd(foods);
   }
 
   function cancel() {
@@ -300,13 +289,8 @@ export function ScanPanel({
     body = (
       <FoodPickConfirm
         food={food}
-        target={target}
-        forLabel={forLabel}
         onBack={() => setScreen({ kind: "search" })}
-        onLog={(servings, sized) => {
-          saveMyFood(sized);
-          logFood(sized, servings, { kind: "barcode", code, matchId: food.id });
-        }}
+        onAdd={(servings, sized) => add([{ food: sized, servings }], { kind: "barcode", code, matchId: food.id })}
       />
     );
   } else if (screen.kind === "search") {
@@ -322,29 +306,24 @@ export function ScanPanel({
     body = (
       <FoodPickConfirm
         food={food}
-        target={target}
-        forLabel={forLabel}
         onBack={() => setScreen({ kind: "search", query })}
-        onLog={(servings, sized) => {
-          saveMyFood(sized);
-          logFood(sized, servings, { kind: "search", query, matchId: food.id });
-        }}
+        onAdd={(servings, sized) => add([{ food: sized, servings }], { kind: "search", query, matchId: food.id })}
       />
     );
   } else if (screen.kind === "manual") {
     body = (
       <FoodSearchPanel
         startWithManual
-        onPick={(food) => {
-          saveMyFood(food);
-          logFood(food, 1, { kind: "manual" });
-        }}
+        onPick={(food) => add([{ food, servings: 1 }], { kind: "manual" })}
       />
     );
   } else if (screen.view.kind === "planned" && plannedMeal) {
     const meal = plannedMeal;
-    const logPlanned = (servings: number) =>
-      finish(foodLogForServings(dateKey, meal, servings), { kind: "planned", recipeId: meal.recipe.id, servings });
+    const logPlanned = (servings: number) => {
+      finishedRef.current = true;
+      record({ kind: "planned", recipeId: meal.recipe.id, servings });
+      onLogPlanned?.(foodLogForServings(dateKey, meal, servings));
+    };
     body = (
       <div className="rounded-2xl border border-slate-200 p-3">
         <p className="text-sm font-semibold text-slate-900">Looks like your {meal.recipe.name}. Log it?</p>
@@ -395,18 +374,18 @@ export function ScanPanel({
       <ScanFoodsReview
         items={screen.view.items}
         unsure={screen.view.unsure}
-        target={target}
-        forLabel={forLabel}
         onSearchInstead={() => setScreen({ kind: "search" })}
-        onLog={(combined, parts, servings, unsureChoices) => {
-          for (const p of parts) saveMyFood(p.food);
-          logFood(combined, servings, {
-            kind: "foods",
-            servings,
-            items: parts.map((p) => ({ aiName: p.aiName, matchId: p.food.id, matchName: p.food.name, grams: p.food.servingGrams ?? null })),
-            unsure: unsureChoices,
-          });
-        }}
+        onAdd={(parts, unsureChoices) =>
+          add(
+            parts.map((p) => ({ food: p.food, servings: 1 })),
+            {
+              kind: "foods",
+              servings: 1,
+              items: parts.map((p) => ({ aiName: p.aiName, matchId: p.food.id, matchName: p.food.name, grams: p.food.servingGrams ?? null })),
+              unsure: unsureChoices,
+            },
+          )
+        }
       />
     );
   } else if (screen.view.kind === "label") {
@@ -414,12 +393,7 @@ export function ScanPanel({
       <ScanLabelReview
         label={screen.view.label}
         dateKey={dateKey}
-        target={target}
-        forLabel={forLabel}
-        onLog={(food, servings, values) => {
-          saveMyFood(food);
-          logFood(food, servings, { kind: "label", values, servings });
-        }}
+        onAdd={(food, servings, values) => add([{ food, servings }], { kind: "label", values, servings })}
       />
     );
   } else if (screen.view.kind === "multipleLabels") {

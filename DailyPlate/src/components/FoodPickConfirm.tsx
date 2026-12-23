@@ -1,27 +1,22 @@
 import { useEffect, useState } from "react";
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
-import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
-import { applyPortion, fetchPortions, fitLine, proteinTopUp } from "@/utils/foodSearch";
+import { applyPortion, fetchPortions } from "@/utils/foodSearch";
 
 const GRAMS = "grams";
 
 /**
- * After picking a food: choose a household portion for generic USDA foods (grams stay an option),
- * see how it fits the target (no judging), then log 1 serving or adjust.
+ * After a scan finds or the user picks one food: choose a household portion for generic USDA foods (grams
+ * stay an option), then add 1 serving to the list or adjust.
  */
 export function FoodPickConfirm({
   food,
-  target,
-  forLabel,
-  onLog,
+  onAdd,
   onBack,
 }: {
   food: FoodItem;
-  target: Pick<DailyTargets, "calories" | "protein"> | null;
-  forLabel: string;
   /** Called with the servings and the food as sized (portion or grams applied). */
-  onLog: (servings: number, sized: FoodItem) => void;
+  onAdd: (servings: number, sized: FoodItem) => void;
   onBack: () => void;
 }) {
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -51,8 +46,6 @@ export function FoodPickConfirm({
     const p = portions?.[Number(choice)];
     return p ? applyPortion(food, p) : food;
   })();
-
-  const topUp = target ? proteinTopUp(Math.round(target.protein - sized.protein)) : null;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3">
@@ -103,8 +96,9 @@ export function FoodPickConfirm({
         <p className="text-xs text-slate-500">{food.servingLabel}</p>
       )}
 
-      {target && <p className="mt-2 text-sm leading-relaxed text-slate-700">{fitLine(sized, target, forLabel)}</p>}
-      {topUp && <p className="mt-1 text-sm leading-relaxed text-slate-700">{topUp}</p>}
+      <p className="mt-2 text-sm tabular-nums text-slate-700">
+        {Math.round(sized.calories)} kcal · {Math.round(sized.protein)} g protein
+      </p>
       {food.sourceName && food.sourceName !== food.name && (
         <p className="mt-1 text-[11px] text-slate-400">
           {food.source === "usda" ? "USDA" : "Listed as"}: {food.sourceName}
@@ -114,11 +108,11 @@ export function FoodPickConfirm({
       <div className="mt-3 flex gap-2">
         <button
           type="button"
-          onClick={() => onLog(1, sized)}
+          onClick={() => onAdd(1, sized)}
           disabled={food.generic && portions === null}
           className="min-h-[44px] flex-1 rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
         >
-          Log 1 serving
+          Add 1 serving to the list
         </button>
         <button
           type="button"
@@ -135,7 +129,7 @@ export function FoodPickConfirm({
         <AdjustServingsSheet
           title={food.name}
           servingGrams={sized.servingGrams ?? null}
-          onChoose={(servings) => onLog(servings, sized)}
+          onChoose={(servings) => onAdd(servings, sized)}
           onClose={() => setAdjustOpen(false)}
         />
       )}

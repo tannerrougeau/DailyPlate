@@ -44,6 +44,8 @@ export function addedMealEntry(input: {
   lines: AddedLine[];
   made: number;
   ate: number;
+  /** "scan" when any of the foods were scanned. */
+  source?: "manual" | "scan";
 }): MealTrackingEntry {
   const n = eatenFromPot(input.lines, input.made, input.ate);
   const name = input.name.trim() || "Home-cooked meal";
@@ -53,7 +55,7 @@ export function addedMealEntry(input: {
     loggedAt: new Date().toISOString(),
     date: input.dateKey,
     ...(input.slot ? { slot: input.slot } : {}),
-    source: "manual",
+    source: input.source ?? "manual",
     portionMultiplier: input.ate,
     calories: Math.round(n.calories),
     protein: Math.round(n.protein),
