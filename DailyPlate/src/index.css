@@ -27,6 +27,23 @@
   }
 }
 
+/* Outside any layer, so these win over text-sm and similar utilities. */
+/* On a phone, tapping a field with text under 16 px zooms the page in, and the zoomed page then
+   slides left and right while scrolling. Fields are never smaller than 16 px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+/* Sheets and the page scroll up and down only; nothing can push them sideways. */
+html,
+body,
+[role="dialog"] {
+  overflow-x: clip;
+}
+
 @layer utilities {
   .card-surface {
     @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm;
