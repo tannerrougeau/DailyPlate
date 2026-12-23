@@ -3,6 +3,7 @@ import { goalLabel } from "@/utils/goals";
 import { useSyncUi } from "@/sync/syncEngine";
 import { NewPasswordFields, passwordPairProblem } from "@/components/PasswordField";
 import type { DataSummary } from "@/sync/syncDoc";
+import { KEEP_WHICH_DATA_LINE } from "@/utils/confirmWords";
 import {
   authMessage,
   cancelChoiceAndSignOut,
@@ -62,13 +63,9 @@ function KeepWhichDataSheet({ local, remote }: { local: DataSummary; remote: Dat
   };
   return (
     <Sheet labelledBy="keep-which-title">
-      <h2 id="keep-which-title" className="text-xl font-bold text-slate-900">
-        Which data do you want to keep?
+      <h2 id="keep-which-title" className="text-lg font-bold text-slate-900">
+        {KEEP_WHICH_DATA_LINE}
       </h2>
-      <p className="text-sm text-slate-600">
-        This device and your account both have DailyPlate data. Pick one to keep; the other is replaced. A copy
-        of the one being replaced is downloaded first, just in case.
-      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {(
           [
