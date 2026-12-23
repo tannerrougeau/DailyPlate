@@ -6,6 +6,6 @@ Workflow: for each item, branch from an up-to-date main, open a PR, and when npm
 
 ## Planning rules
 
-docs/planning-rules.md is the source of truth for how plans, logging and the grocery list behave. Follow it. When code and rules disagree, tell me instead of guessing. Don't edit the rules file yourself; I update it from the Claude Doc.
+docs/planning-rules.md is the source of truth for how plans, logging and the grocery list behave. Follow it. When code and rules disagree, tell me instead of guessing. Don't edit docs/planning-rules.md on your own; only apply the word-for-word edits an item gives you. The Claude Doc is the source of truth.
 
-Tests for the rules' Scenario log live in `src/utils/__tests__/scenarioLog.test.ts`, one group per scenario ID.
+Tests for the rules' Scenario log are grouped by scenario ID in `src/utils/__tests__/scenarioLog.test.ts`. The account and sync scenarios (S-009, S-010) are in `src/sync/__tests__/syncEngine.test.ts`.
