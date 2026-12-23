@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScanResult } from "@/server/scan/types";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { FoodItem } from "@/utils/foodTypes";
-import { foodLogFromFood, foodToSnackItem } from "@/utils/foodSearch";
+import { addedMealEntry, linesTotal, type AddedLine } from "@/utils/addedMeal";
+import { addPortions, changeUnit, mealName, newLine, savedFood, scannedLine, sizedLine } from "@/utils/mealBuilder";
 import { foodLogForServings, macrosForServings } from "@/utils/mealTracking";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
-import { snackLogEntry } from "@/utils/snackItems";
+import { recentSnacks } from "@/utils/snackItems";
 import { DEVICE_HEADER, FOOD_SCAN_URL, scanPhoto } from "@/utils/scan/scanClient";
 import {
-  combineFoods,
   confidencesOf,
   FOOD_ITEM_MIN_CONFIDENCE,
   itemQuery,
@@ -37,6 +37,11 @@ import {
 import { fitWithin } from "@/utils/scan/image";
 
 const DATE = "2026-11-24";
+/** The scanned foods in the list, then Log. */
+function logScanned(slot: "lunch" | "snack", foods: AddedLine[]) {
+  const lines = foods.map((f, i) => sizedLine(scannedLine(String(i), f))!);
+  return addedMealEntry({ dateKey: DATE, slot, name: mealName("", lines), lines, made: 1, ate: 1, source: "scan" });
+}
 const teriyaki = recipeLibrary.find((r) => r.id === "teriyaki-turkey-rice-bowls-39")!;
 const dinner = createPlannedMeal("dinner", teriyaki, { scale: 1 });
 
@@ -176,7 +181,7 @@ describe("foods: USDA supplies the numbers, the scan supplies the portion", () =
   it("the logged calories come from the matched food, not the AI", () => {
     const r: ScanResult = { ...base, items: [item("white rice", 0.9, 230)] };
     expect(scanView(r, { hasPlannedMeal: false }).kind).toBe("foods");
-    const entry = foodLogFromFood(DATE, "lunch", sizeFood(usdaRice, 230, "1 cup")!, 1, "scan");
+    const entry = logScanned("lunch", [{ food: sizeFood(usdaRice, 230, "1 cup")!, servings: 1 }]);
     expect(entry).toMatchObject({ source: "scan", calories: 299, protein: 6 });
   });
 
@@ -190,15 +195,63 @@ describe("foods: USDA supplies the numbers, the scan supplies the portion", () =
   });
 
   it("several foods log as one entry with the sums", () => {
-    const combined = combineFoods([sizeFood(usdaRice, 200, "rice")!, snickers]);
-    expect(combined.name).toBe("Rice, white, cooked + Snickers Bar");
-    expect(combined.calories).toBe(260 + 250);
-    expect(combined.protein).toBeCloseTo(5.4 + 4, 5);
+    const entry = logScanned("lunch", [{ food: sizeFood(usdaRice, 200, "rice")!, servings: 1 }, { food: snickers, servings: 1 }]);
+    expect(entry).toMatchObject({ note: "Rice, white + Snickers Bar", calories: 260 + 250, protein: 9 });
   });
 
-  it("snacks log through the snack list with source scan", () => {
-    const e = snackLogEntry(DATE, foodToSnackItem(snickers), 2, "scan");
-    expect(e).toMatchObject({ slot: "snack", source: "scan", calories: 500, portionMultiplier: 2 });
+  it("a scanned snack logs with source scan and shows in Recent", () => {
+    const e = logScanned("snack", [{ food: snickers, servings: 2 }]);
+    expect(e).toMatchObject({ slot: "snack", source: "scan", calories: 500 });
+    expect(recentSnacks({ [DATE]: [e] })[0]).toMatchObject({ name: "Snickers Bar", nutrition: { calories: 500 } });
+  });
+});
+
+describe("scans join the list with the amounts confirmed in the scan", () => {
+  const fromUsda: FoodItem = { ...usdaRice, kcalPer100g: 130 };
+  const kcal = (food: FoodItem, servings = 1) => linesTotal([sizedLine(scannedLine("a", { food, servings }))!]).calories;
+
+  it.each<[string, FoodItem, number, string, string, number]>([
+    ["1 cup of rice", sizeFood(fromUsda, 200, "1 cup")!, 1, "1", "cup", 260],
+    ["1½ of a cup", sizeFood(fromUsda, 200, "1 cup")!, 1.5, "1.5", "cup", 390],
+    ["2 slices", sizeFood(fromUsda, 160, "2 slices")!, 1, "2", "slice", 208],
+    ["150 g", sizeFood(fromUsda, 150, "150 g")!, 1, "150", "g", 195],
+    ["a rounded ounce keeps its weight", sizeFood(fromUsda, 30, "1 oz")!, 1, "30", "g", 39],
+    ["a portion without a number", sizeFood(fromUsda, 200, "rice")!, 1, "200", "g", 260],
+    ["a barcode food", snickers, 2, "2", "bar", 500],
+    ["half a barcode food, by grams", sizeFood(snickers, 26, "26 g")!, 1, "26", "g", 125],
+    ["a label without grams", { ...snickers, source: "manual", servingLabel: "1 bar", servingGrams: undefined }, 1.5, "1.5", "serving", 375],
+  ])("%s", (_, food, servings, amount, unit, calories) => {
+    expect(scannedLine("a", { food, servings })).toMatchObject({ amount, unit, loading: false, typical: false, scanned: true });
+    expect(kcal(food, servings)).toBeCloseTo(calories, 5);
+  });
+
+  it("the scan's amount wins over the one used last time, and nothing else is changed by USDA's portions", () => {
+    const food = { ...sizeFood(fromUsda, 200, "1 cup")!, last: { amount: 3, unit: "oz" } };
+    const line = addPortions(scannedLine("a", { food, servings: 1 }), [{ label: "1 cup", grams: 158 }, { label: "1 bowl", grams: 300 }]);
+    expect(sizedLine(line)!.food.calories).toBe(260);
+    expect(line.units.find((u) => u.unit === "cup")!.grams).toBe(200);
+    expect(line.units.map((u) => u.unit)).toEqual(expect.arrayContaining(["bowl", "g", "oz"]));
+    expect(changeUnit(line, "g").amount).toBe("200");
+    expect(new Set(line.units.map((u) => u.unit)).size).toBe(line.units.length);
+  });
+
+  it("joins foods already in the list, and everything logs as one meal", () => {
+    const described = newLine("a", snickers, { amount: 1, unit: null });
+    const lines = [described, scannedLine("b", { food: sizeFood(fromUsda, 200, "1 cup")!, servings: 1 })].map((l) => sizedLine(l)!);
+    expect(addedMealEntry({ dateKey: DATE, slot: "lunch", name: mealName("", lines), lines, made: 1, ate: 1, source: "scan" })).toMatchObject({
+      note: "Snickers Bar + Rice, white",
+      calories: 510,
+      slot: "lunch",
+      source: "scan",
+    });
+  });
+
+  it("is kept in My foods as one portion, like other foods in the list", () => {
+    expect(savedFood(scannedLine("a", { food: sizeFood(fromUsda, 160, "2 slices")!, servings: 1 }))).toMatchObject({
+      servingLabel: "1 slice (80 g)",
+      calories: 104,
+      last: { amount: 2, unit: "slice" },
+    });
   });
 });
 
@@ -219,7 +272,7 @@ describe("labels", () => {
     const form = { ...labelForm(label, DATE), protein: "5" };
     const food = labelFood(form)!;
     expect(food).toMatchObject({ name: "Granola Bar", servingLabel: "1 bar (40 g)", servingGrams: 40, calories: 190, protein: 5, fiber: 2, sodiumMg: 140, source: "manual" });
-    const entry = foodLogFromFood(DATE, "snack", food, 2, "scan");
+    const entry = logScanned("snack", [{ food, servings: 2 }]);
     expect(entry).toMatchObject({ calories: 380, protein: 10, carbs: 58, fat: 14, fiber: 4, source: "scan" });
   });
 

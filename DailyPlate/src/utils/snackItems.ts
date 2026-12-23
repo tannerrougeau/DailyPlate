@@ -109,12 +109,10 @@ export function snackItemFood(item: SnackItem): FoodItem {
 }
 
 /** A snack log entry for `servings` of an item (existing MealTrackingEntry fields only). */
-/** source: "scan" when the snack came from a photo scan; otherwise the item's own source. */
 export function snackLogEntry(
   date: string,
   item: SnackItem,
   servings: number,
-  source?: MealTrackingEntry["source"],
 ): MealTrackingEntry {
   const n = item.nutrition;
   return {
@@ -123,7 +121,7 @@ export function snackLogEntry(
     loggedAt: new Date().toISOString(),
     date,
     slot: "snack",
-    source: source ?? item.source,
+    source: item.source,
     recipeId: item.recipeId,
     portionMultiplier: servings,
     calories: Math.round(n.calories * servings),

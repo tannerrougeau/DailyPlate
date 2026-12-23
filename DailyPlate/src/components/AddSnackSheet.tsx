@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
-import { MealBuilder } from "@/components/MealBuilder";
+import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -45,6 +45,8 @@ export function AddSnackSheet({
   const saveSnack = useAppStore((s) => s.saveSnack);
   const [open, setOpen] = useState<string | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  /** A scan adds its foods to the list. */
+  const list = useRef<FoodListHandle>(null);
   const [adjusting, setAdjusting] = useState<SnackItem | null>(null);
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
@@ -224,11 +226,10 @@ export function AddSnackSheet({
                 file={scanFile}
                 dateKey={dateKey}
                 slot="snack"
-                mode="snack"
-                plannedMeal={null}
-                target={remaining ?? null}
-                forLabel="for what's left today"
-                onLog={finish}
+                onAdd={(foods) => {
+                  list.current?.addScanned(foods);
+                  setScanFile(null);
+                }}
                 onDone={() => setScanFile(null)}
               />
             </div>
@@ -236,6 +237,7 @@ export function AddSnackSheet({
           {/* Hidden, not removed, during a scan: the foods already added stay in the list. */}
           <div className={scanFile ? "hidden" : "pb-4"}>
             <MealBuilder
+              ref={list}
               dateKey={dateKey}
               slot="snack"
               snack

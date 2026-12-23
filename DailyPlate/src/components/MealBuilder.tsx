@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { X } from "lucide-react";
 import { FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
@@ -13,6 +13,7 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
 import { HOME_OIL_CHOICES, type HomeOil } from "@/utils/quickEstimate";
 import {
+  addPortions,
   asksCookingFat,
   changeUnit,
   cookingFatLine,
@@ -20,6 +21,7 @@ import {
   newLine,
   recentFoods,
   savedFood,
+  scannedLine,
   shortName,
   sizedLine,
   withPortions,
@@ -34,6 +36,9 @@ type Row =
   | { kind: "food"; key: string; line: BuilderLine }
   /** A described food without a sure match: results null while searching. */
   | { kind: "unsure"; key: string; item: CheckedFood; results: FoodItem[] | null; searching: boolean };
+
+/** Lets the sheet's scan add its foods to the list. */
+export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void };
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
@@ -54,6 +59,7 @@ export function MealBuilder({
   scan,
   otherWays,
   snack,
+  ref,
 }: {
   mode?: "log" | "recipe";
   dateKey: string;
@@ -72,6 +78,7 @@ export function MealBuilder({
   otherWays?: (list: { hasFoods: boolean; addFood: (food: FoodItem) => void }) => ReactNode;
   /** "Add snack". */
   snack?: boolean;
+  ref?: Ref<FoodListHandle>;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const saveMyFood = useAppStore((s) => s.saveMyFood);
@@ -125,6 +132,18 @@ export function MealBuilder({
     setSearchKey((k) => k + 1);
     setLabelOpen(false);
   }
+
+  /** Foods checked in a scan join the list with the amounts confirmed there. */
+  function addScanned(foods: AddedLine[]) {
+    const lines = foods.map((f) => scannedLine(newKey(), f));
+    if (lines.length === 0) return;
+    setRows((rs) => [...rs, ...lines.map((line): Row => ({ kind: "food", key: line.key, line }))]);
+    setShow([lines[0]!.key, lines.at(-1)!.key]);
+    for (const { key, food } of lines) {
+      if (food.generic) void fetchPortions(food).then((portions) => updateLine(key, (l) => addPortions(l, portions)));
+    }
+  }
+  useImperativeHandle(ref, () => ({ addScanned }));
 
   async function addDescribed(split: DescribedFood[], text: string) {
     const items = refineDescribed(text, split);
@@ -186,7 +205,7 @@ export function MealBuilder({
     rememberFoods();
     if (saveRecipe) makeRecipe();
     // The oil or butter isn't kept in My foods; it's part of this meal only.
-    onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made: 1, ate: 1 }));
+    onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" }));
   }
 
   function saveNewRecipe(andLog: boolean) {
