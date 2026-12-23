@@ -20,18 +20,27 @@ const meals: PlannedMeal[] = slots.map((slot) =>
 const base = { dateKey: today, todayKey: today, meals, tracking: undefined, settings: {} as Partial<UserProfile> };
 
 describe("D11: meals not marked by a set time are assumed eaten", () => {
-  it("breakfast after 11 am, lunch after 3 pm, local time; dinner never", () => {
+  it("breakfast after 11 am, lunch after 4 pm, local time; dinner never", () => {
     expect(assumedSlots({ ...base, now: at(10, 59) })).toEqual([]);
     expect(assumedSlots({ ...base, now: at(11, 0) })).toEqual(["breakfast"]);
-    expect(assumedSlots({ ...base, now: at(14, 59) })).toEqual(["breakfast"]);
-    expect(assumedSlots({ ...base, now: at(15, 0) })).toEqual(["breakfast", "lunch"]);
+    expect(assumedSlots({ ...base, now: at(15, 59) })).toEqual(["breakfast"]);
+    expect(assumedSlots({ ...base, now: at(16, 0) })).toEqual(["breakfast", "lunch"]);
     expect(assumedSlots({ ...base, now: at(23, 30) })).toEqual(["breakfast", "lunch"]);
+  });
+
+  it("a lunch time the user changed is kept (the 4 pm default only fills in when none was set)", () => {
+    expect(assumedSlots({ ...base, settings: { assumeTimes: { lunch: "15:00" } }, now: at(15, 30) })).toEqual(["breakfast", "lunch"]);
+    expect(assumedSlots({ ...base, settings: { assumeTimes: { breakfast: "09:00" } }, now: at(15, 30) })).toEqual(["breakfast"]);
+  });
+
+  it("D14: after midnight (still the same day until 2 am) the meals stay assumed", () => {
+    expect(assumedSlots({ ...base, now: new Date(2026, 11, 15, 1, 30) })).toEqual(["breakfast", "lunch"]);
   });
 
   it("times are adjustable; a bad value falls back to the default", () => {
     const settings = { assumeTimes: { breakfast: "09:30", lunch: "nope" } };
     expect(cutoffMinutes(settings, "breakfast")).toBe(9 * 60 + 30);
-    expect(cutoffMinutes(settings, "lunch")).toBe(15 * 60);
+    expect(cutoffMinutes(settings, "lunch")).toBe(16 * 60);
     expect(assumedSlots({ ...base, settings, now: at(9, 45) })).toEqual(["breakfast"]);
   });
 

@@ -1,15 +1,24 @@
 /**
  * D11: using the phone's local time, breakfast and lunch that aren't marked by a set time
- * (default 11:00 and 15:00) are assumed eaten as planned, so Today shows the right amount left.
+ * (default 11:00 and 16:00) are assumed eaten as planned, so Today shows the right amount left.
  * Assumed meals are computed when read and never stored: follow-ups (T6) and the next best step
  * (Q6) only see what the user logged. Tapping "Assumed" unmarks one for that day. Today only;
  * past days never change (D8).
  */
 import type { DayMealTracking, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import type { UserProfile } from "@/types/profile";
+import { fromDateKey } from "@/utils/date";
 import { macrosForMeal } from "@/utils/mealTracking";
 
-export const DEFAULT_ASSUME_TIMES = { breakfast: "11:00", lunch: "15:00" } as const;
+/** Only times the user changed are saved, so changing a default here never overrides theirs. */
+export const DEFAULT_ASSUME_TIMES = { breakfast: "11:00", lunch: "16:00" } as const;
+/** Settings → How I eat: the D11 switch. */
+export const ASSUME_MEALS_LABEL = "Count meals as eaten after set times";
+/** D11: the label on an assumed (greyed-out) meal, and what a screen reader hears for its row. */
+export const ASSUMED_LABEL = "Assumed";
+export function assumedRowLabel(slotLabel: string): string {
+  return `${slotLabel}, assumed eaten. Tap to unmark it for today.`;
+}
 export type AssumedSlot = keyof typeof DEFAULT_ASSUME_TIMES;
 export const ASSUMED_SLOTS: AssumedSlot[] = ["breakfast", "lunch"];
 
@@ -39,7 +48,12 @@ export function assumedSlots(input: {
   unassumed?: MealSlotId[];
 }): MealSlotId[] {
   if (input.dateKey !== input.todayKey || !assumeOn(input.settings)) return [];
-  const minutes = input.now.getHours() * 60 + input.now.getMinutes();
+  // Minutes since the start of that day's date, so after midnight (D14: still the same day until
+  // 2 am) the meals stay assumed.
+  const start = fromDateKey(input.dateKey);
+  const sameDate = (d: Date) =>
+    d.getFullYear() === start.getFullYear() && d.getMonth() === start.getMonth() && d.getDate() === start.getDate();
+  const minutes = input.now.getHours() * 60 + input.now.getMinutes() + (sameDate(input.now) ? 0 : 24 * 60);
   const off = new Set(input.unassumed ?? []);
   return ASSUMED_SLOTS.filter(
     (slot) =>

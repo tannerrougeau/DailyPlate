@@ -50,6 +50,7 @@ import { keepInPlace } from "@/utils/scrollAnchor";
 import { DaySizeRow, daySizeText } from "@/components/DaySizeRow";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
+import { ASSUMED_LABEL, assumedRowLabel } from "@/utils/assumedMeals";
 
 export function TodayMealRow({
   meal,
@@ -185,6 +186,8 @@ export function TodayMealRow({
         dateKey={dateKey}
         target={meal.portion?.target ?? { calories: macros.calories, protein: macros.protein }}
         trackingEntry={trackingEntry}
+        assumed={assumed}
+        onUnassume={() => unassumeMeal(dateKey, slot)}
         onLog={onLog}
         onCookInstead={() => setSourceToday("cook")}
       />
@@ -201,8 +204,10 @@ export function TodayMealRow({
 
   return (
     <article
-      className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors ${
-        upNext && !trackingEntry
+      className={`overflow-hidden rounded-2xl border shadow-sm transition-colors ${assumed ? "bg-slate-50" : "bg-white"} ${
+        assumed
+          ? "border-slate-200"
+          : upNext && !trackingEntry
           ? "border-[#2563EB] ring-2 ring-[#2563EB]/15"
           : checked
             ? "border-emerald-200"
@@ -230,8 +235,11 @@ export function TodayMealRow({
 
         <button
           type="button"
-          onClick={(e) => keepInPlace(e.currentTarget, onToggleExpand)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          // D11: an assumed meal is greyed out; tapping it unmarks it for today.
+          onClick={(e) => (assumed ? unassumeMeal(dateKey, slot) : keepInPlace(e.currentTarget, onToggleExpand))}
+          aria-label={assumed ? assumedRowLabel(SLOT_LABELS[slot]) : undefined}
+          data-assumed={assumed || undefined}
+          className={`flex min-w-0 flex-1 items-center gap-2.5 text-left ${assumed ? "opacity-50 grayscale" : ""}`}
         >
           <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
             <RecipeImage recipe={recipe} fill />
@@ -240,24 +248,8 @@ export function TodayMealRow({
             <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {SLOT_LABELS[slot]}
               {assumed && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Assumed eaten. Tap to unmark ${SLOT_LABELS[slot]}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    unassumeMeal(dateKey, slot);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      unassumeMeal(dateKey, slot);
-                    }
-                  }}
-                  className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-emerald-700"
-                >
-                  Assumed ✕
+                <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-600">
+                  {ASSUMED_LABEL}
                 </span>
               )}
               {isLeftoverMeal(meal) && (

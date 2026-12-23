@@ -16,6 +16,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { applyPantryAmounts, batchAlreadyCooked, formatQty, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, pantryKey, simplifyGroceryList } from "@/utils/grocery";
 import { PantryAmountSheet } from "@/components/PantryAmountSheet";
 import {
+  appDay,
   fromDateKey,
   isDateKeyOnOrAfter,
   toDateKey,
@@ -103,7 +104,7 @@ export function GroceryScreen() {
       return;
     }
     setGrocerySelectedDateKeys(
-      weekDateKeys(new Date()).filter((key) => isDateKeyOnOrAfter(key, todayDateKey)),
+      weekDateKeys(appDay()).filter((key) => isDateKeyOnOrAfter(key, todayDateKey)),
     );
     initialWeekDefaultApplied.current = true;
   }, [selectedDateKeys.length, setGrocerySelectedDateKeys, todayDateKey]);
@@ -263,7 +264,7 @@ export function GroceryScreen() {
 
   function selectThisWeek() {
     setGrocerySelectedDateKeys(
-      weekDateKeys(new Date()).filter((key) => isDateKeyOnOrAfter(key, todayDateKey)),
+      weekDateKeys(appDay()).filter((key) => isDateKeyOnOrAfter(key, todayDateKey)),
     );
   }
 

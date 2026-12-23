@@ -110,6 +110,38 @@ export function createClaudeProvider(opts: { model?: string; client?: MessagesCl
 }
 
 /** A short, key-free description of a provider error for the function log. */
+/**
+ * Why a provider call failed, as a short code that's safe to send back (no key, no text): it lets
+ * a failed "Describe it" say whether to fix the key, the billing, the model or the code.
+ */
+export type ProviderFailure =
+  | "no_provider"
+  | "auth"
+  | "billing"
+  | "permission"
+  | "model_not_found"
+  | "rate_limited"
+  | "overloaded"
+  | "timeout"
+  | "bad_reply"
+  | "api_error"
+  | "other";
+
+export function providerFailure(e: unknown): ProviderFailure {
+  if (e instanceof ScanProviderError) return e.kind === "deadline" ? "timeout" : e.kind === "api" ? "api_error" : "bad_reply";
+  if (e instanceof Anthropic.AuthenticationError) return "auth";
+  if (e instanceof Anthropic.PermissionDeniedError) return "permission";
+  if (e instanceof Anthropic.NotFoundError) return "model_not_found";
+  if (e instanceof Anthropic.RateLimitError) return "rate_limited";
+  if (e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError) return "timeout";
+  if (e instanceof Anthropic.APIError) {
+    if (/credit balance|billing|plans? & billing/i.test(e.message)) return "billing";
+    if (e.status === 529 || e.status === 503) return "overloaded";
+    return "api_error";
+  }
+  return "other";
+}
+
 export function describeProviderError(e: unknown): string {
   if (e instanceof ScanProviderError) return `${e.kind}: ${e.message}`;
   if (e instanceof Anthropic.RateLimitError) return `rate_limited (HTTP 429)`;

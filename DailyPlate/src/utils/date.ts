@@ -5,6 +5,21 @@ export function toDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/** D14: the app's day starts at 2 am local time. */
+export const DAY_START_HOUR = 2;
+
+/** D14: the app's day at `now`: between midnight and 2 am it is still the previous day. */
+export function appDay(now: Date = new Date()): Date {
+  const d = new Date(now);
+  if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+/** D14: today's key; between midnight and 2 am, the previous day's. */
+export function appTodayKey(now: Date = new Date()): string {
+  return toDateKey(appDay(now));
+}
+
 /** Compare YYYY-MM-DD keys (lexicographic order matches chronological). */
 export function isDateKeyOnOrAfter(dateKey: string, otherKey: string): boolean {
   return dateKey >= otherKey;
@@ -64,25 +79,25 @@ export function dateKeysInclusive(a: string, b: string): string[] {
   return keys;
 }
 
-export function previousWeekStart(today = new Date()): Date {
+export function previousWeekStart(today = appDay()): Date {
   return startOfWeek(addDays(today, -7));
 }
 
-export function isWeekOlderThanPrevious(weekStart: Date, today = new Date()): boolean {
+export function isWeekOlderThanPrevious(weekStart: Date, today = appDay()): boolean {
   return toDateKey(startOfWeek(weekStart)) < toDateKey(previousWeekStart(today));
 }
 
-export function isPreviousCalendarWeek(weekStart: Date, today = new Date()): boolean {
+export function isPreviousCalendarWeek(weekStart: Date, today = appDay()): boolean {
   return toDateKey(startOfWeek(weekStart)) === toDateKey(previousWeekStart(today));
 }
 
-export function clampWeekStart(weekStart: Date, today = new Date()): Date {
+export function clampWeekStart(weekStart: Date, today = appDay()): Date {
   const earliest = previousWeekStart(today);
   if (toDateKey(startOfWeek(weekStart)) < toDateKey(earliest)) return earliest;
   return startOfWeek(weekStart);
 }
 
-export function monthHasVisibleWeeks(anchor: Date, today = new Date()): boolean {
+export function monthHasVisibleWeeks(anchor: Date, today = appDay()): boolean {
   const weeks = monthGridDates(anchor);
   for (let i = 0; i < weeks.length; i += 7) {
     if (!isWeekOlderThanPrevious(weeks[i]!, today)) return true;
@@ -91,7 +106,7 @@ export function monthHasVisibleWeeks(anchor: Date, today = new Date()): boolean 
 }
 
 /** Previous week plus `futureWeeks` ahead. Default 5 future weeks = 6 visible weeks. */
-export function rollingVisibleWeeks(today = new Date(), futureWeeks = 5): Date[][] {
+export function rollingVisibleWeeks(today = appDay(), futureWeeks = 5): Date[][] {
   const start = previousWeekStart(today);
   const weeks: Date[][] = [];
   for (let i = 0; i < futureWeeks + 1; i += 1) {

@@ -5,6 +5,7 @@ import type { DailyTargets, MealTrackingEntry, PlannedMeal } from "@/types";
 import type { MealSourceSlot } from "@/types/profile";
 import { BOUGHT_MEAL_GUIDE, boughtMealTargetText } from "@/utils/boughtMeals";
 import { fitLine, proteinTopUp } from "@/utils/foodSearch";
+import { ASSUMED_LABEL, assumedRowLabel } from "@/utils/assumedMeals";
 
 /**
  * A meal the user buys: a target instead of a recipe, a guided pick, and "Log what you got"
@@ -17,6 +18,8 @@ export function BoughtMealCard({
   dateKey,
   target,
   trackingEntry,
+  assumed = false,
+  onUnassume,
   onLog,
   onCookInstead,
 }: {
@@ -25,6 +28,9 @@ export function BoughtMealCard({
   dateKey: string;
   target: Pick<DailyTargets, "calories" | "protein">;
   trackingEntry?: MealTrackingEntry;
+  /** D11: counted as eaten after its set time; greyed out, and tapping it unmarks it. */
+  assumed?: boolean;
+  onUnassume?: () => void;
   onLog: (entry: MealTrackingEntry | null) => void;
   onCookInstead: () => void;
 }) {
@@ -32,6 +38,28 @@ export function BoughtMealCard({
   const logged = trackingEntry && trackingEntry.status !== "skipped" && trackingEntry.calories != null;
   const eaten = logged ? { calories: trackingEntry.calories ?? 0, protein: trackingEntry.protein ?? 0 } : null;
   const add = eaten ? proteinTopUp(Math.round(target.protein - eaten.protein)) : null;
+
+  if (assumed && !trackingEntry) {
+    return (
+      <article className="rounded-2xl border border-slate-200 bg-slate-50 shadow-sm" aria-label={`Buying ${slot}`}>
+        <button
+          type="button"
+          onClick={onUnassume}
+          aria-label={assumedRowLabel(slot.charAt(0).toUpperCase() + slot.slice(1))}
+          data-assumed
+          className="block w-full px-3.5 py-3 text-left opacity-50 grayscale"
+        >
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            {slot}
+            <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-slate-600">
+              {ASSUMED_LABEL}
+            </span>
+          </span>
+          <span className="mt-1 block text-sm font-semibold text-slate-900">{boughtMealTargetText(slot, target)}</span>
+        </button>
+      </article>
+    );
+  }
 
   return (
     <article className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm" aria-label={`Buying ${slot}`}>

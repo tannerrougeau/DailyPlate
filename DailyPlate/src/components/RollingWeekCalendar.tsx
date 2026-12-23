@@ -1,4 +1,5 @@
 import {
+  appDay,
   isDateKeyBefore,
   isPreviousCalendarWeek,
   rollingVisibleWeeks,
@@ -31,7 +32,7 @@ export function RollingWeekCalendar({
   extraFutureWeeks?: number;
   onLoadMoreDates?: () => void;
 }) {
-  const calendarWeeks = rollingVisibleWeeks(new Date(), DEFAULT_FUTURE_WEEKS + extraFutureWeeks);
+  const calendarWeeks = rollingVisibleWeeks(appDay(), DEFAULT_FUTURE_WEEKS + extraFutureWeeks);
 
   return (
     <section className="section-gap">

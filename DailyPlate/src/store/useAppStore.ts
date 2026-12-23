@@ -28,7 +28,7 @@ import {
   targetsWithCalories,
 } from "@/utils/adaptiveTdee";
 import { computeDailyTargets, targetsAfterProfileChange } from "@/utils/tdee";
-import { dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
+import { appDay, appTodayKey, dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
 import { migrateMealTracking } from "@/utils/mealTracking";
 import {
   applyWeeklyMealPrepToPlans,
@@ -1040,7 +1040,7 @@ export const useAppStore = create<AppState>()(
       onboardingComplete: false,
       userProfile: null,
       targets: defaultTargets,
-      todayDateKey: toDateKey(new Date()),
+      todayDateKey: appTodayKey(),
       plannedMeals: [],
       dailyPlans: {},
       lockedDays: [],
@@ -1183,7 +1183,7 @@ export const useAppStore = create<AppState>()(
             s.todayHouseholdOverride?.dateKey === key ? s.todayHouseholdOverride : null,
         })),
       ensureTodaySynced: () => {
-        const actual = toDateKey(new Date());
+        const actual = appTodayKey();
         const s = get();
         const nextPlans = { ...s.dailyPlans };
         // Older saves kept the day's plan only in plannedMeals: file it under the day it was for.
@@ -1306,7 +1306,7 @@ export const useAppStore = create<AppState>()(
         return { ok: true, dateKey: targetDateKey };
       },
 
-      generateWeek: (anchorDate = new Date(), overrides) => {
+      generateWeek: (anchorDate = appDay(), overrides) => {
         const state = get();
         const opts = buildGenerateOptions(state, overrides);
         if (!opts || !state.userProfile) return;
@@ -1495,7 +1495,7 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      generateMonth: (anchorDate = new Date(), overrides) => {
+      generateMonth: (anchorDate = appDay(), overrides) => {
         const state = get();
         const opts = buildGenerateOptions(state, overrides);
         if (!opts || !state.userProfile) return;

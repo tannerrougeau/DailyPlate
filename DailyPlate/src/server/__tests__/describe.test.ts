@@ -85,9 +85,29 @@ describe("food-describe (mocked provider)", () => {
     expect((await retry.post({ text: TEXT })).status).toBe(200);
     expect(retry.create).toHaveBeenCalledTimes(2);
     const refused = setup([{ stop_reason: "refusal" }]);
-    expect(await refused.post({ text: TEXT })).toEqual({ status: 502, body: { error: "describe_failed" } });
+    expect(await refused.post({ text: TEXT })).toEqual({ status: 502, body: { error: "describe_failed", cause: "bad_reply" } });
     expect(refused.log).toHaveBeenCalled();
     expect(JSON.stringify(refused.log.mock.calls)).not.toContain(TEXT);
+  });
+
+  it("a failure says why (key, billing, model, rate limit), never the key or the text (Item 61)", async () => {
+    const { default: AnthropicSdk } = await import("@anthropic-ai/sdk");
+    const err = (status: number, message: string) => AnthropicSdk.APIError.generate(status, { error: { message } }, message, new Headers());
+    const cases: [unknown, string][] = [
+      [err(401, "invalid x-api-key"), "auth"],
+      [err(400, "Your credit balance is too low to access the Anthropic API."), "billing"],
+      [err(404, "model: claude-old"), "model_not_found"],
+      [err(429, "rate limited"), "rate_limited"],
+      [err(529, "Overloaded"), "overloaded"],
+      [new Error("boom"), "other"],
+    ];
+    for (const [e, cause] of cases) {
+      const provider = { name: "claude", model: "m", split: () => Promise.reject(e) };
+      const { post } = setup([], { provider });
+      expect(await post({ text: TEXT })).toEqual({ status: 502, body: { error: "describe_failed", cause } });
+    }
+    const none = setup([], { provider: null });
+    expect(await none.post({ text: TEXT })).toEqual({ status: 502, body: { error: "describe_failed", cause: "no_provider" } });
   });
 
   it("gives up at the deadline", async () => {
