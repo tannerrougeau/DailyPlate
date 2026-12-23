@@ -3,6 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   clearDayConfirm,
+  DELETE_ACCOUNT,
+  KEEP_WHICH_DATA_LINE,
+  SIGN_OUT_UNSYNCED,
   planDaysConfirm,
   planDaysNotice,
   questionAction,
@@ -70,7 +73,30 @@ describe("P8: plain confirmations", () => {
     expect(questionAction(q("checkin", { kind: "openCheckIn" }))).toBe("Open a check-in");
   });
 
-  it("no browser OK / Cancel boxes are left outside the account screens", () => {
+  it("account and sync confirms: one plain line, buttons named after the action", () => {
+    expect(SIGN_OUT_UNSYNCED).toEqual({
+      line: "Changes that haven't synced stay on this device and sync when you sign in again.",
+      ok: "OK",
+    });
+    expect(DELETE_ACCOUNT).toEqual({
+      line: "Your account and everything saved in it are deleted for good.",
+      confirm: "Delete",
+      cancel: "Keep",
+      destructive: true,
+    });
+    expect(KEEP_WHICH_DATA_LINE).toBe("This device and your account have different plans. Pick one to keep.");
+
+    const src = (f: string) => readFileSync(path.resolve(__dirname, "../../components", f), "utf8");
+    const account = src("AccountSection.tsx");
+    expect(account).toContain("notify(SIGN_OUT_UNSYNCED)");
+    expect(account).toContain("confirmAction(DELETE_ACCOUNT)");
+    expect(account).not.toMatch(/Delete your account\?|Keep my account|hadn't synced yet/);
+    const sheets = src("AccountSheets.tsx");
+    expect(sheets).toContain("{KEEP_WHICH_DATA_LINE}");
+    expect(sheets).not.toContain("Which data do you want to keep?");
+  });
+
+  it("no browser OK / Cancel boxes are left anywhere", () => {
     const root = path.resolve(__dirname, "../..");
     const files: string[] = [];
     const walk = (d: string) => {
@@ -85,7 +111,6 @@ describe("P8: plain confirmations", () => {
     const offenders = files
       .filter((f) => /window\.(confirm|alert)\(/.test(readFileSync(f, "utf8")))
       .map((f) => path.basename(f));
-    // Account screens wait for Tanner's OK on their wording (accounts and sync).
-    expect(offenders.filter((f) => f !== "AccountSection.tsx")).toEqual([]);
+    expect(offenders).toEqual([]);
   });
 });

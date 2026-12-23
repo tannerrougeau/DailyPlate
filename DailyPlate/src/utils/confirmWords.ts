@@ -42,6 +42,23 @@ export const REGENERATE_TODAY = {
   cancel: "Keep",
 } as const;
 
+/** Settings → Sign out, when some changes hadn't reached the account yet. */
+export const SIGN_OUT_UNSYNCED: NoticeRequest = {
+  line: "Changes that haven't synced stay on this device and sync when you sign in again.",
+  ok: "OK",
+};
+
+/** Settings → Delete account. */
+export const DELETE_ACCOUNT: ConfirmRequest = {
+  line: "Your account and everything saved in it are deleted for good.",
+  confirm: "Delete",
+  cancel: "Keep",
+  destructive: true,
+};
+
+/** Signing in when this device and the account both have data. */
+export const KEEP_WHICH_DATA_LINE = "This device and your account have different plans. Pick one to keep.";
+
 /** Scan, first time: the privacy note, then the button that opens the camera or the photo picker. */
 export function scanNoticeButton(kind: "camera" | "upload"): string {
   return kind === "camera" ? "Open camera" : "Choose a photo";
