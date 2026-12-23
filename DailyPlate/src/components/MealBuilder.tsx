@@ -35,7 +35,8 @@ type Row =
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
- * Describe it comes first; search, label entry, `otherWays` and recent foods are smaller options below.
+ * Describe it comes first, then the foods added so far, however they were added; search, label entry,
+ * `otherWays` and recent foods are smaller options below them.
  * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
  */
 export function MealBuilder({
@@ -82,7 +83,7 @@ export function MealBuilder({
   const listRef = useRef<HTMLUListElement>(null);
   const [showFrom, setShowFrom] = useState<number | null>(null);
 
-  // Described foods are there to be checked, so bring them into view.
+  // Added foods are there to be checked, so bring them into view.
   useEffect(() => {
     if (showFrom == null) return;
     listRef.current?.children[showFrom]?.scrollIntoView({ block: "start" });
@@ -104,6 +105,8 @@ export function MealBuilder({
   }
 
   function addFood(food: FoodItem) {
+    // Search and Recent foods sit below the list, so bring the new row into view.
+    setShowFrom(rows.length);
     void place(newKey(), food, null);
     setSearchKey((k) => k + 1);
   }
@@ -195,35 +198,6 @@ export function MealBuilder({
       )}
 
       <DescribeBox onFoods={addDescribed} readyToType={readyToType} />
-      <FoodSearchPanel key={searchKey} onPick={addFood} secondary />
-      {otherWays}
-      {recent.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={(e) => keepInPlace(e.currentTarget, () => setRecentOpen((o) => !o))}
-            aria-expanded={recentOpen}
-            className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
-          >
-            {recentOpen ? "Hide recent foods" : "Recent foods"}
-          </button>
-          {recentOpen && (
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {recent.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => addFood(f)}
-                  className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  + {shortName(f.name)}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
           {rows.map((r) =>
@@ -268,6 +242,35 @@ export function MealBuilder({
             ))}
           </div>
           {fatLine && <p className="text-xs text-slate-600">Includes about {Math.round(fatLine.food.calories / 5) * 5} kcal of oil or butter.</p>}
+        </div>
+      )}
+
+      <FoodSearchPanel key={searchKey} onPick={addFood} secondary />
+      {otherWays}
+      {recent.length > 0 && (
+        <div>
+          <button
+            type="button"
+            onClick={(e) => keepInPlace(e.currentTarget, () => setRecentOpen((o) => !o))}
+            aria-expanded={recentOpen}
+            className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
+          >
+            {recentOpen ? "Hide recent foods" : "Recent foods"}
+          </button>
+          {recentOpen && (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {recent.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => addFood(f)}
+                  className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  + {shortName(f.name)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
