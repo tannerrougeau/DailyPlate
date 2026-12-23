@@ -37,6 +37,15 @@
     font-size: max(16px, 1em);
   }
 }
+/* A sheet keeps its own scrolling: reaching its top or bottom doesn't scroll the page behind
+   (the page is also pinned while a sheet is open, see utils/scrollLock.ts). Only the sheet and
+   its up-and-down scroll areas: a sideways row inside must still hand a vertical swipe to the sheet. */
+[role="dialog"],
+[role="alertdialog"],
+[role="dialog"] .overflow-y-auto,
+[role="alertdialog"] .overflow-y-auto {
+  overscroll-behavior-y: contain;
+}
 /* Sheets and the page scroll up and down only; nothing can push them sideways. */
 html,
 body,

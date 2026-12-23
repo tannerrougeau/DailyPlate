@@ -19,6 +19,7 @@ import { accountsAvailable } from "@/sync/supabase";
 import { useSyncUi } from "@/sync/syncEngine";
 import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate, autoPlanReady } from "@/sync/accountGate";
 import { appTodayKey } from "@/utils/date";
+import { watchSheets } from "@/utils/scrollLock";
 
 export default function App() {
   const nav = useAppStore((s) => s.nav);
@@ -90,6 +91,9 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [nav]);
+
+  // While any sheet is open, the screen behind it stays still.
+  useEffect(() => watchSheets(), []);
 
   if (showLogin && onboardingComplete !== true) {
     return (
