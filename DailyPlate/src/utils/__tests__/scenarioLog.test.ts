@@ -8,8 +8,12 @@ import type { DailyTargets, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe }
 import type { UserProfile } from "@/types/profile";
 import { allRecipes } from "@/recipes/recipePool";
 import { normalizeUsda, rankAndDedupe, searchRemote } from "@/server/foodSources";
+import usdaBrands65 from "@/server/__tests__/fixtures/usdaBrands65.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
+import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
+import { describedMatch, describedQuery } from "@/utils/describeMatch";
+import { newLine, resolveAmount, sizedLine, unitOptions } from "@/utils/mealBuilder";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -426,7 +430,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=5");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=6");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -898,5 +902,94 @@ describe("D14: the day starts at 2 am", () => {
     expect(useAppStore.getState().planTodayIfEmpty()).toBe(true);
     expect(useAppStore.getState().todayDateKey).toBe("2026-12-15");
     expect(useAppStore.getState().dailyPlans["2026-12-15"]!.length).toBeGreaterThan(0);
+  });
+});
+
+describe("S-016 (L3, L10): a named brand brings its own products first", () => {
+  // Real USDA responses (Dec 23, 2026), replayed by query and request type.
+  const recorded = usdaBrands65 as unknown as Record<string, unknown[]>;
+  const usda = (off: unknown[] = [], only?: Record<string, unknown[]>) =>
+    vi.fn(async (url: string | URL, init?: RequestInit) => {
+      if (!String(url).includes("nal.usda.gov")) return Response.json({ products: off });
+      const body = JSON.parse(String(init?.body)) as { query: string; dataType: string[] };
+      return Response.json({ foods: (only ?? recorded)[`${body.query}|${body.dataType.includes("Branded") ? "branded" : "generic"}`] ?? [] });
+    });
+  const describeIt = async (brand: string, name: string, amount: number, fetchImpl = usda()) => {
+    const item = { name, brand, amount, unit: null, confidence: 0.9 };
+    const { results } = await searchRemote(describedQuery(item), "KEY", fetchImpl as unknown as typeof fetch, brand);
+    const match = describedMatch(item, { local: [], remote: results });
+    return { item, results, match, line: match && newLine("k", match, item) };
+  };
+
+  it("2 kodiak protein waffles: Kodiak Cakes Power Waffles, two waffles of a 2-waffle serving", async () => {
+    const { match, line } = await describeIt("Kodiak", "protein waffles", 2);
+    expect(match).toMatchObject({ brand: "Kodiak Cakes", servingLabel: "2 waffles (76 g)", calories: 230 });
+    expect(match!.name).toMatch(/Power Waffles$/);
+    expect(line).toMatchObject({ amount: "2", unit: "waffles" });
+    const sized = sizedLine(line!)!;
+    expect(Math.round(sized.food.calories * sized.servings)).toBe(230);
+  });
+
+  it.each([
+    ["Kodiak", "protein waffles", /Kodiak/, /Waffles$/],
+    ["Kodiak", "bar", /Kodiak/, /Bars?$/],
+    ["RXBAR", "bar chocolate sea salt", /Rxbar/, /Chocolate Sea Salt/],
+    ["Fairlife", "protein shake", /Fairlife/, /Shake/],
+    ["Quest", "bar cookies and cream", /Quest/, /Cookies & Cream/],
+    ["Chobani", "greek yogurt", /Chobani/, /Plain.*Greek Yogurt/],
+  ])("%s %s: the brand's own product, with its label serving", async (brand, name, wantBrand, wantName) => {
+    const { match, results, line } = await describeIt(brand, name, 1);
+    expect(`${match!.brand ?? ""} ${match!.name}`).toMatch(wantBrand);
+    expect(match!.name).toMatch(wantName);
+    expect(match!.generic).toBeFalsy();
+    expect(isBrand(results[0]!, brand)).toBe(true);
+    expect(Number(line!.amount)).toBe(1);
+    expect(sizedLine(line!)).not.toBeNull();
+  });
+
+  it.each(["kodiak waffles", "kodiak power waffles"])("typed search %s: Kodiak waffles first, not the mixes", async (q) => {
+    const { results } = await searchRemote(q, "KEY", usda() as unknown as typeof fetch);
+    for (const f of results.slice(0, 3)) expect(`${f.brand} ${f.name}`).toMatch(/^Kodiak.*Waffles/);
+  });
+
+  it("a food word that starts some brand's name isn't a brand: peanut butter toast isn't Toast Crunch", async () => {
+    const { results } = await searchRemote("peanut butter toast", "KEY", usda() as unknown as typeof fetch);
+    expect(results[0]!.brand).not.toBe("Toast Crunch");
+  });
+
+  it("not in USDA Branded: Open Food Facts is searched for the brand's product", async () => {
+    const off = [{ code: "1", product_name: "Power Waffles Chocolate Chip", brands: "Kodiak Cakes", serving_size: "2 waffle (76 g)", nutriments: { "energy-kcal_serving": 250, proteins_serving: 12 } }];
+    const generic = { "Kodiak protein waffles|generic": recorded["Kodiak protein waffles|generic"]! };
+    const { match } = await describeIt("Kodiak", "protein waffles", 2, usda(off, generic));
+    expect(match).toMatchObject({ source: "off", brand: "Kodiak Cakes" });
+  });
+
+  it("no match: nothing is picked; packaged options come first, then generic ones", async () => {
+    const { match, results, item } = await describeIt("Kodiak", "protein waffles", 2, usda([], {
+      "Kodiak protein waffles|generic": recorded["Kodiak protein waffles|generic"]!,
+      "Kodiak protein waffles|branded": recorded["Kodiak protein waffles|branded"]!.filter((f) => !/kodiak/i.test(JSON.stringify(f))),
+    }));
+    expect(match).toBeNull();
+    const kinds = unsureChoices(item, results).map((f) => Boolean(f.generic));
+    expect(kinds).toContain(true);
+    expect(kinds).toContain(false);
+    expect(kinds).toEqual([...kinds].sort((a, b) => Number(a) - Number(b)));
+  });
+
+  it("brands match loosely both ways, but a look-alike or another product doesn't", () => {
+    const f = (brand: string | undefined, name: string) => ({ brand, name });
+    expect(isBrand(f("Kodiak Cakes", "Power Waffles"), "kodiak")).toBe(true);
+    expect(isBrand(f("Kodiak", "Power Waffles"), "Kodiak Cakes")).toBe(true);
+    expect(isBrand(f("Rxbar", "Bar"), "rx bar")).toBe(true);
+    expect(isBrand(f("Alaska Grains", "Kodiak Wheat Bread"), "kodiak")).toBe(false);
+    expect(brandProducts("waffles", "kodiak", [f("Kodiak Cakes", "Flapjack & Waffle Mix"), f("Kodiak Cakes", "Oatmeal")])).toEqual([]);
+  });
+
+  it("counts follow the label: 2 of \"2 waffles\" is one serving; without a weight too", () => {
+    const base = manualFood({ name: "Waffles", servingLabel: "2 waffles", calories: 230, protein: 12 });
+    const food = { ...base, servingLabel: "2 waffles (76 g)", servingGrams: 76 } as FoodItem;
+    expect(resolveAmount(food, unitOptions(food, []), { amount: 2, unit: null })).toEqual({ amount: 2, unit: "waffles" });
+    const noWeight = { ...base, servingLabel: "2 waffles", servingGrams: undefined } as FoodItem;
+    expect(resolveAmount(noWeight, unitOptions(noWeight, []), { amount: 2, unit: null })).toEqual({ amount: 1, unit: "serving" });
   });
 });

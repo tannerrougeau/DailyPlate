@@ -1,9 +1,11 @@
 /**
  * "Describe it": which search result a described food is. The AI only splits the text; foods come
- * from the normal generic-first search (L3), and anything doubtful is left for the user (L5).
+ * from the normal food search (L3: a named brand's products first, otherwise generic foods first), and
+ * anything doubtful is left for the user (L5).
  */
 import commonForms from "@/data/commonForms.json";
 import type { DescribedFood } from "@/server/describe/types";
+import { brandProducts } from "@/utils/brandMatch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords, queryKey } from "@/utils/foodWords";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
@@ -134,13 +136,9 @@ export function describedMatch(
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
   item = { ...item, name: describedQuery({ name: item.name, brand: null }) };
   if (item.brand?.trim()) {
-    const brand = foodWords(item.brand);
-    const wanted = [...brand, ...foodWords(item.name)];
-    const hit = [...results.local, ...results.remote].find((f) => {
-      const all = foodWords(`${f.brand ?? ""} ${f.name}`);
-      return brand.length > 0 && wanted.every((w) => all.includes(w));
-    });
-    return hit ?? null;
+    // The user's own saved product first, then the closest one found.
+    const own = brandProducts(item.name, item.brand, results.local);
+    return own[0] ?? brandProducts(item.name, item.brand, results.remote)[0] ?? null;
   }
   const saved = results.local.find((f) => isPlainMatch(item.name, f.name));
   if (saved) return saved;

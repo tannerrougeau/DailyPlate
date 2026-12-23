@@ -145,6 +145,13 @@ export function resolveAmount(
       : null;
   }
   if (/^servings?$/.test(unit)) return has(SERVING) ? { amount, unit: SERVING } : null;
+  // "2 waffles" of a label serving of 2 waffles is one serving, not two.
+  const label = !unit && !food.generic ? parseLabel(withoutWeight(food.servingLabel)) : null;
+  if (label && label.amount > 1) {
+    const each = units.find((o) => isCount(o) && o.unit === normalizeUnit(label.unit));
+    if (each) return { amount, unit: each.unit };
+    if (!food.servingGrams && has(SERVING) && !/^(g|ml|oz|fl oz|cups?|tbsp|tsp)\b/i.test(label.unit)) return { amount: round2(amount / label.amount), unit: SERVING };
+  }
   // "a diet coke": one of what the label describes, not one fluid ounce.
   if (!unit && !food.generic && has(SERVING)) return { amount, unit: SERVING };
   const counts = units.filter(isCount);
@@ -264,11 +271,13 @@ const COOKING_FAT = /\b(oil|butter|ghee|margarine|lard|shortening|cooking spray)
 
 /**
  * L10 (as L9's quick estimate): ask "Cooked with oil or butter?" when the list has a cooked food and
- * no oil or butter of its own. Breaded or restaurant entries already carry their fat and don't ask.
+ * no oil or butter of its own. Breaded, restaurant and packaged ("soft-baked bar") entries already carry
+ * their fat and don't ask.
  */
-export function asksCookingFat(foods: Pick<FoodItem, "name">[]): boolean {
+export function asksCookingFat(foods: (Pick<FoodItem, "name"> & Partial<Pick<FoodItem, "dataset" | "source">>)[]): boolean {
   if (foods.some((f) => COOKING_FAT.test(f.name))) return false;
-  return foods.some((f) => COOKED_WITH_FAT.test(f.name) && !/\b(fat added|breaded|coated|fast foods?|restaurant)\b/i.test(f.name));
+  const packaged = (f: (typeof foods)[number]) => f.dataset === "Branded" || f.source === "off";
+  return foods.some((f) => !packaged(f) && COOKED_WITH_FAT.test(f.name) && !/\b(fat added|breaded|coated|fast foods?|restaurant)\b/i.test(f.name));
 }
 
 /** The answer as a line of the meal: 1 tsp or 1 tbsp of oil, valued like L9's quick estimate. */

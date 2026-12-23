@@ -5,6 +5,7 @@
  */
 import type { FoodItem, FoodPortion } from "../utils/foodTypes";
 import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
+import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
 import commonForms from "../data/commonForms.json";
 
@@ -23,6 +24,7 @@ export function offUserAgent(
 export const OFF_CREDIT = "Open Food Facts";
 /** Ask Open Food Facts only when USDA has fewer results than this. */
 export const USDA_ENOUGH = 5;
+const OFF_TIMEOUT_MS = 6000;
 /** Pause before retrying USDA or Open Food Facts after a 503 (or a 429 from Open Food Facts). */
 export let OFF_RETRY_MS = 600;
 /** Tests only: skip the retry pause. */
@@ -218,6 +220,18 @@ export function rankAndDedupe(query: string, foods: FoodItem[], opts: { brandSea
   return out;
 }
 
+/** "2 Waffles (74g) Per Serving" → "2 Waffles", "11.5 OZA" → "11.5 fl oz"; "" when it only repeats the weight ("76 GRM"). */
+function tidyHousehold(text: string | undefined): string {
+  const t = (text ?? "")
+    .replace(/\(\s*[\d.]+\s*(g|ml)\s*\)/gi, " ")
+    .replace(/\bper serving\b/gi, " ")
+    .replace(/\bOZA\b/g, "fl oz")
+    .replace(/\bONZ\b/g, "oz")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^[\d.]+\s*(g|grm|ml|mlt)$/i.test(t) ? "" : t;
+}
+
 /** USDA search values are per 100 g; branded foods are converted to their label serving. */
 export function normalizeUsda(food: UsdaFood): FoodItem | null {
   const kcal100 = nutrient(food, [1008, 2047, 2048]);
@@ -230,11 +244,8 @@ export function normalizeUsda(food: UsdaFood): FoodItem | null {
   const grams = branded ? food.servingSize! : 100;
   const f = grams / 100;
   const amount = `${Math.round(grams)} ${unit === "ml" || unit === "mlt" ? "ml" : "g"}`;
-  const servingLabel = branded
-    ? food.householdServingFullText
-      ? `${food.householdServingFullText} (${amount})`
-      : amount
-    : "100 g";
+  const household = tidyHousehold(food.householdServingFullText);
+  const servingLabel = branded ? (household ? `${household} (${amount})` : amount) : "100 g";
   const tidy = tidyUsdaName(food);
   return {
     id: `usda:${food.fdcId}`,
@@ -294,6 +305,10 @@ export const USDA_DATA_TYPES = ["Branded", ...USDA_GENERIC_TYPES];
 /** Results asked for per request. */
 export const USDA_GENERIC_PAGE = 25;
 export const USDA_BRANDED_PAGE = 10;
+/** A named brand's products: enough to reach past its mixes and other flavors. */
+export const USDA_BRAND_PAGE = 50;
+/** Other products of a named brand to show when none is the food asked for. */
+const BRAND_OTHERS = 5;
 
 /**
  * USDA search uses POST with a JSON body: the GET form with "Survey (FNDDS)" in the query string is
@@ -360,6 +375,22 @@ export async function searchUsda(query: string, apiKey: string, fetchImpl: Fetch
   };
 }
 
+/**
+ * A brand's products in USDA Branded. "+word" makes a word required: without it USDA ranks other brands'
+ * waffles above Kodiak's. When no product has the food's words, the brand's other products are returned.
+ */
+export async function searchUsdaBrand(name: string, brand: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodItem[]> {
+  const brandWords = words(brand);
+  const must = (ws: string[]) => [...new Set(ws)].map((w) => `+${w}`).join(" ");
+  const find = async (query: string) =>
+    (await usdaSearchRequest(query, apiKey, ["Branded"], USDA_BRAND_PAGE, fetchImpl))
+      .map(normalizeUsda)
+      .filter((x): x is FoodItem => x != null && isBrand(x, brand));
+  const core = coreWords(name).filter((w) => !brandWords.includes(w));
+  const exact = core.length > 0 ? await find(must([...brandWords, ...core])) : [];
+  return exact.length > 0 ? exact : find(`${must(brandWords)} ${core.join(" ")}`.trim());
+}
+
 type OffProduct = {
   code?: string;
   product_name?: string;
@@ -415,11 +446,13 @@ export async function searchOff(query: string, fetchImpl: Fetch = fetch): Promis
   url.searchParams.set("json", "1");
   url.searchParams.set("page_size", "10");
   url.searchParams.set("fields", "code,product_name,brands,serving_size,serving_quantity,nutriments");
-  let res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
+  // The function has about 10 seconds: a stuck search mustn't cost the USDA results already found.
+  const signal = AbortSignal.timeout(OFF_TIMEOUT_MS);
+  let res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() }, signal });
   if (res.status === 503 || res.status === 429) {
     // Often briefly overloaded: one retry after a short pause.
     await new Promise((r) => setTimeout(r, OFF_RETRY_MS));
-    res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() } });
+    res = await fetchImpl(url.toString(), { headers: { "User-Agent": offUserAgent() }, signal });
   }
   if (!res.ok) throw new Error(`Open Food Facts search failed (HTTP ${res.status})`);
   const body = (await res.json()) as { products?: OffProduct[] };
@@ -512,28 +545,75 @@ export type RemoteSearch = {
   failed: boolean;
 };
 
-/** USDA first; Open Food Facts when USDA has fewer than 5 results, has no key, or errors. */
+/** The brand's products that are the food asked for, else a few of its others, then the normal order. */
+function brandFirst(asked: string, brand: string, ofBrand: FoodItem[], ranked: FoodItem[]): FoodItem[] {
+  const close = brandProducts(asked, brand, ofBrand);
+  const first = close.length > 0 ? close : ofBrand.filter((f) => isBrand(f, brand)).slice(0, BRAND_OTHERS);
+  const out: FoodItem[] = [];
+  const same = (a: FoodItem, b: FoodItem) =>
+    a.id === b.id || (!a.generic && !b.generic && a.calories === b.calories && a.servingGrams === b.servingGrams && a.name.toLowerCase() === b.name.toLowerCase() && a.brand?.toLowerCase() === b.brand?.toLowerCase());
+  for (const f of [...first, ...ranked]) if (!out.some((kept) => same(kept, f))) out.push(f);
+  return out;
+}
+
+/** The query without the brand's words: "kodiak power waffles" → "power waffles". */
+const withoutBrand = (query: string, brand: string) => {
+  const b = words(brand);
+  return words(query).filter((w) => !b.includes(w)).join(" ");
+};
+
+/**
+ * USDA first; Open Food Facts when USDA has fewer than 5 results, has no key, or errors.
+ * A named brand (given, or found in the typed words) puts its products first: USDA Branded, then Open
+ * Food Facts when USDA has none that are the food asked for (L3, L10).
+ */
 export async function searchRemote(
   query: string,
   apiKey: string | undefined,
   fetchImpl: Fetch = fetch,
+  namedBrand?: string | null,
 ): Promise<RemoteSearch> {
   const errors: string[] = [];
   let usda: FoodItem[] = [];
   let usdaOk = false;
   let brandSearch = false;
+  let brand = words(namedBrand ?? "").length > 0 ? namedBrand!.trim() : null;
+  let ofBrand: FoodItem[] = [];
+  const note = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   if (!apiKey) {
     errors.push("USDA_API_KEY is not set");
   } else {
-    const r = await searchUsda(query, apiKey, fetchImpl);
+    const [r, given] = await Promise.all([
+      searchUsda(query, apiKey, fetchImpl),
+      brand ? searchUsdaBrand(withoutBrand(query, brand), brand, apiKey, fetchImpl).catch((e) => (note(e), [])) : [],
+    ]);
+    ofBrand = given;
     usda = r.foods;
     usdaOk = r.ok;
     brandSearch = r.brandSearch;
     errors.push(...r.errors);
+    // Typed search: a word no generic food has may be a brand. Its products decide.
+    const maybe =
+      brand || brandSearch || r.errors.length > 0 || words(query).length < 2 || commonFormIds(query).length > 0
+        ? []
+        : maybeBrandWords(query, usda.filter((f) => f.generic).map((f) => f.name));
+    if (maybe.length > 0) {
+      try {
+        const core = coreWords(query);
+        const all = await usdaSearchRequest(core.map((w) => `+${w}`).join(" "), apiKey, ["Branded"], USDA_BRAND_PAGE, fetchImpl);
+        const found = [...all.map(normalizeUsda).filter((x): x is FoodItem => x != null), ...usda.filter((f) => !f.generic)];
+        brand = brandInQuery(query, maybe, found);
+        if (brand) ofBrand = found.filter((f) => isBrand(f, brand!));
+      } catch (e) {
+        note(e);
+      }
+    }
   }
+  const asked = brand ? withoutBrand(query, brand) : "";
+  const noProduct = brand != null && brandProducts(asked, brand, ofBrand).length === 0;
   let off: FoodItem[] = [];
   let offOk = false;
-  if (usda.length < USDA_ENOUGH) {
+  if (usda.length < USDA_ENOUGH || noProduct) {
     try {
       off = await searchOff(query, fetchImpl);
       offOk = true;
@@ -543,7 +623,8 @@ export async function searchRemote(
   }
   // Common prepared forms are saved USDA data, so they show even when USDA is down.
   const forms = brandSearch ? [] : commonFormItems(query);
-  const results = rankAndDedupe(query, [...forms, ...usda, ...off], { brandSearch });
+  const ranked = rankAndDedupe(query, [...forms, ...usda, ...off], { brandSearch });
+  const results = brand ? brandFirst(asked, brand, [...ofBrand, ...off], ranked) : ranked;
   return {
     results,
     usdaCount: results.filter((f) => f.source === "usda").length,
@@ -597,7 +678,8 @@ export async function handleFoodSearchRequest(
   }
   const q = (params.get("q") ?? "").trim().slice(0, 100);
   if (q.length < 2) return Response.json({ error: "Type at least 2 characters." }, { status: 400 });
-  const r = await searchRemote(q, apiKey, fetchImpl);
+  const brand = (params.get("brand") ?? "").trim().slice(0, 60);
+  const r = await searchRemote(q, apiKey, fetchImpl, brand);
   for (const err of r.errors) log(`food-search "${q}": ${err}`);
   if (r.failed) {
     return Response.json({ error: "search_failed", query: q, results: [] }, { status: 502 });
