@@ -7,7 +7,7 @@ import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/type
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import { describedMatch, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
+import { describedMatch, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
@@ -28,6 +28,7 @@ import {
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
 import { keepInPlace } from "@/utils/scrollAnchor";
+import { SNACK_FOOD } from "@/utils/snackItems";
 
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
@@ -36,8 +37,9 @@ type Row =
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
- * Describe it comes first and can be used again and again (L10), then the foods added so far, however they were
- * added. Smaller options follow: `scan`, label entry, recent foods, `otherWays`, and search last.
+ * Describe it comes first. Once there are foods, the list takes its place and a compact "Anything else?" stays
+ * above the total, so more can always be added (L10). Smaller options follow: `scan`, label entry, recent foods,
+ * `otherWays`, and search last. `snack` ("Add snack") has its own recent items and custom entry in `otherWays`.
  * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
  */
 export function MealBuilder({
@@ -51,6 +53,7 @@ export function MealBuilder({
   readyToType,
   scan,
   otherWays,
+  snack,
 }: {
   mode?: "log" | "recipe";
   dateKey: string;
@@ -65,8 +68,10 @@ export function MealBuilder({
   readyToType?: boolean;
   /** The sheet's Scan button, first of the smaller options. */
   scan?: ReactNode;
-  /** The sheet's own other option (Quick estimate), above search. */
-  otherWays?: ReactNode;
+  /** The sheet's own other options, above search. They can add to the list, and know if it has foods. */
+  otherWays?: (list: { hasFoods: boolean; addFood: (food: FoodItem) => void }) => ReactNode;
+  /** "Add snack". */
+  snack?: boolean;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const saveMyFood = useAppStore((s) => s.saveMyFood);
@@ -81,6 +86,7 @@ export function MealBuilder({
   const [labelOpen, setLabelOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
+  const describe = useDescribe((foods, text) => void addDescribed(foods, text));
   const nextKey = useRef(0);
   const newKey = () => `row${nextKey.current++}`;
   const listRef = useRef<HTMLUListElement>(null);
@@ -135,7 +141,7 @@ export function MealBuilder({
         const match = describedMatch(item, out);
         if (match) await place(key, match, wantedOf(item));
         else {
-          const results = [...out.local, ...out.remote];
+          const results = readyFirst(item, [...out.local, ...out.remote]);
           setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
         }
       }),
@@ -170,7 +176,8 @@ export function MealBuilder({
   function rememberFoods() {
     for (const { line } of [...sized].reverse()) {
       const food = savedFood(line);
-      if (food) saveMyFood(food);
+      // Snack items have their own lists.
+      if (food && !food.id.startsWith(SNACK_FOOD)) saveMyFood(food);
     }
   }
 
@@ -207,7 +214,7 @@ export function MealBuilder({
         </label>
       )}
 
-      <DescribeBox onFoods={addDescribed} readyToType={readyToType} more={rows.length > 0} />
+      {rows.length === 0 && <DescribeBox describe={describe} readyToType={readyToType && nextKey.current === 0} />}
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
           {rows.map((r) =>
@@ -256,8 +263,8 @@ export function MealBuilder({
       )}
 
       {scan}
-      <LabelEntry open={labelOpen} onToggle={() => setLabelOpen((o) => !o)} onPick={addFood} className="min-h-[40px] text-sm" />
-      {recent.length > 0 && (
+      {!snack && <LabelEntry open={labelOpen} onToggle={() => setLabelOpen((o) => !o)} onPick={addFood} className="min-h-[40px] text-sm" />}
+      {!snack && recent.length > 0 && (
         <div>
           <button
             type="button"
@@ -284,8 +291,8 @@ export function MealBuilder({
         </div>
       )}
 
-      {otherWays}
-      <FoodSearchPanel key={searchKey} onPick={addFood} secondary noLabel />
+      {otherWays?.({ hasFoods: rows.length > 0, addFood })}
+      <FoodSearchPanel key={searchKey} onPick={addFood} secondary noLabel={!snack} />
 
       {rows.length > 0 && (
         <>
@@ -309,7 +316,8 @@ export function MealBuilder({
           )}
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
-            <p className="text-sm font-semibold tabular-nums text-slate-900">
+            <MoreBox describe={describe} />
+            <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">
               {Math.round(total.calories)} kcal · {Math.round(total.protein)} g protein
               {mode === "recipe" && <span className="font-normal text-slate-500"> per serving</span>}
             </p>
@@ -364,23 +372,13 @@ export function MealBuilder({
 
 const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name });
 
-/** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
-function DescribeBox({
-  onFoods,
-  readyToType,
-  more,
-}: {
-  onFoods: (foods: DescribedFood[], text: string) => Promise<void>;
-  readyToType?: boolean;
-  /** There are foods in the list already: these are added to them. */
-  more: boolean;
-}) {
-  const boxRef = useRef<HTMLTextAreaElement>(null);
+/** What's typed in Describe it, shared by its full box and the compact one, so nothing typed is lost between them. */
+function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function submit() {
+  async function submit(box: HTMLElement | null) {
     if (busy || text.trim().length < 2) return;
     setBusy(true);
     setMessage(null);
@@ -393,15 +391,59 @@ function DescribeBox({
     // Empty and ready for more, unless something else was typed meanwhile.
     setText((t) => (t === text ? "" : t));
     // Put the phone's keyboard away so the foods to check are visible.
-    boxRef.current?.blur();
-    void onFoods(out.foods, text);
+    box?.blur();
+    onFoods(out.foods, text);
   }
 
+  return { text, setText, busy, message, submit, canSubmit: !busy && text.trim().length >= 2 };
+}
+type Describe = ReturnType<typeof useDescribe>;
+
+/** "Anything else?": Describe it in one line, always on screen above the total once there are foods. */
+function MoreBox({ describe }: { describe: Describe }) {
+  const boxRef = useRef<HTMLInputElement>(null);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        void describe.submit(boxRef.current);
+      }}
+    >
+      <div className="flex gap-2">
+        <input
+          ref={boxRef}
+          value={describe.text}
+          onChange={(e) => describe.setText(e.target.value)}
+          maxLength={DESCRIBE_MAX_CHARS}
+          placeholder="Anything else?"
+          aria-label="Anything else? Describe more foods"
+          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-base outline-none focus:border-[#2563EB]"
+        />
+        <button
+          type="submit"
+          disabled={!describe.canSubmit}
+          className="min-h-[44px] shrink-0 rounded-xl border border-[#2563EB] px-4 text-sm font-semibold text-[#2563EB] disabled:opacity-40"
+        >
+          {describe.busy ? "Finding…" : "Add"}
+        </button>
+      </div>
+      {describe.message && (
+        <p role="status" className="mt-1 text-xs text-amber-800">
+          {describe.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
+function DescribeBox({ describe, readyToType }: { describe: Describe; readyToType?: boolean }) {
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void describe.submit(boxRef.current);
       }}
       className="rounded-2xl border border-slate-200 p-3"
     >
@@ -409,26 +451,26 @@ function DescribeBox({
         Describe it
         <textarea
           ref={boxRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          value={describe.text}
+          onChange={(e) => describe.setText(e.target.value)}
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
           autoFocus={readyToType}
-          placeholder={more ? "Anything else? e.g. a glass of milk" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
+          placeholder="2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"
           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
       </label>
-      {message && (
+      {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
-          {message}
+          {describe.message}
         </p>
       )}
       <button
         type="submit"
-        disabled={busy || text.trim().length < 2}
+        disabled={!describe.canSubmit}
         className="mt-2 min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
       >
-        {busy ? "Finding the foods…" : "Add these foods"}
+        {describe.busy ? "Finding the foods…" : "Add these foods"}
       </button>
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
         Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA.
@@ -463,7 +505,7 @@ function FoodRow({
   const n = sized ? linesTotal([sized]) : null;
   const { food } = line;
   return (
-    <li className="scroll-mb-40 rounded-2xl border border-slate-200 p-3">
+    <li className="scroll-mb-56 rounded-2xl border border-slate-200 p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm font-semibold text-slate-900">
           {food.name}
@@ -538,7 +580,7 @@ function UnsureRow({
     .filter(Boolean)
     .join(" ");
   return (
-    <li className="scroll-mb-40 rounded-2xl border border-dashed border-slate-300 p-3">
+    <li className="scroll-mb-56 rounded-2xl border border-dashed border-slate-300 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">{written}</p>

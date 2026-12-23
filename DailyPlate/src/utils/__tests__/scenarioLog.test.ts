@@ -10,10 +10,11 @@ import { allRecipes } from "@/recipes/recipePool";
 import { normalizeUsda, rankAndDedupe, searchRemote, usdaPortions } from "@/server/foodSources";
 import usdaBrands65 from "@/server/__tests__/fixtures/usdaBrands65.json";
 import usdaDescribe66 from "@/server/__tests__/fixtures/usdaDescribe66.json";
+import usdaDescribe67 from "@/server/__tests__/fixtures/usdaDescribe67.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
-import { describedMatch, describedQuery, refineDescribed } from "@/utils/describeMatch";
+import { describedMatch, describedQuery, isUnready, readyFirst, refineDescribed } from "@/utils/describeMatch";
 import { newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
@@ -431,7 +432,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=6");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=7");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -997,7 +998,7 @@ describe("S-016 (L3, L10): a named brand brings its own products first", () => {
 
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
-  const recorded = usdaDescribe66 as unknown as Record<string, unknown>;
+  const recorded = { ...usdaDescribe66, ...usdaDescribe67 } as unknown as Record<string, unknown>;
   const usda = (async (url: string | URL, init?: RequestInit) => {
     const id = String(url).match(/\/food\/(\d+)/)?.[1];
     if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
@@ -1060,6 +1061,76 @@ describe("Describe it, again and again (L10)", () => {
       expect(kcal(newLine("k", bottle, glass))).toBe(150);
       const juice: FoodItem = { id: "usda:1", source: "usda", sourceId: "1", name: "Juice", servingLabel: "100 g", servingGrams: 100, calories: 50, protein: 1, generic: true };
       expect(kcal(withPortions(newLine("k", juice, glass), [{ label: "1 individual school container", grams: 124 }, { label: "1 fl oz (with ice)", grams: 23 }, { label: "1 fl oz (NFS)", grams: 31 }]))).toBe(124);
+    });
+  });
+
+  describe("Item 67: drink sizes and ready-to-eat foods", () => {
+    it("a blueberry muffin and a glass of wine, as the live AI split it (Dec 23, 2026)", async () => {
+      const rows = await describeIt("a blueberry muffin and a glass of wine", [["blueberry muffin", null, 1, null], ["wine", null, 1, "glass"]]);
+      expect(short(rows)).toMatchObject([
+        { name: "Muffins, blueberry, commercially prepared (Includes mini-muffins)", amount: "1", unit: "medium", typical: false },
+        { name: "Wine, red", amount: "5", unit: "fl oz", typical: true },
+      ]);
+      expect(rows[0]!.line!.units.find((u) => u.unit === "medium")!.grams).toBe(113);
+    });
+
+    const f = (name: string, amount: number | null = 1, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
+    it.each<[string, ReturnType<typeof f>, number, string]>([
+      ["a glass of wine", f("wine", 1, "glass"), 5, "fl oz"],
+      ["a glass of red wine", f("red wine"), 5, "fl oz"],
+      ["2 glasses of chardonnay", f("chardonnay", 2, "glasses"), 10, "fl oz"],
+      ["a beer", f("beer"), 12, "fl oz"],
+      ["a glass of beer", f("beer", 1, "glass"), 12, "fl oz"],
+      ["2 light beers", f("light beer", 2), 24, "fl oz"],
+      ["a glass of root beer", f("root beer", 1, "glass"), 1, "cup"],
+      ["a glass of juice", f("orange juice", 1, "glass"), 1, "cup"],
+    ])("%s", (text, food, amount, unit) => {
+      expect(refineDescribed(text, [food])[0]).toMatchObject({ amount, unit, typical: true });
+    });
+
+    it("written amounts and other foods are left alone", () => {
+      for (const x of [f("wine", 4, "oz"), f("beer", 1, "can"), f("root beer"), f("cooking wine"), f("beer battered cod")]) {
+        expect(refineDescribed("x", [x])[0]).toEqual(x);
+      }
+    });
+
+    it("a beer is 12 fl oz of USDA's beer", async () => {
+      const [r] = await describeIt("a beer", [["beer", null, 1, null]]);
+      expect(short([r!])[0]).toMatchObject({ name: "Beer", amount: "12", unit: "fl oz", kcal: 155, typical: true });
+    });
+
+    it.each([
+      ["blueberry muffin", "Muffins, blueberry, dry mix"],
+      ["milk", "Milk, dry, nonfat, regular"],
+      ["hot chocolate", "Beverages, chocolate powder"],
+      ["cookie", "Cookies, chocolate chip, refrigerated dough"],
+      ["oatmeal", "Cereals, oats, regular and quick, dry"],
+      ["salmon", "Fish, salmon, raw"],
+      ["egg", "Egg, whole, raw"],
+    ])("%s never means %s", (said, name) => expect(isUnready(said, name)).toBe(true));
+
+    it.each([
+      ["muffin mix", "Muffins, blueberry, dry mix"],
+      ["protein powder", "Whey protein powder"],
+      ["raw salmon", "Fish, salmon, raw"],
+      ["salmon sashimi", "Fish, salmon, raw"],
+      ["apple", "Apple, raw"],
+      ["carrots", "Carrots, raw"],
+      ["trail mix", "Trail mix"],
+      ["nuts", "Trail mix"],
+      ["almonds", "Nuts, almonds, dry roasted"],
+      ["salmon", "Fish, salmon, cooked, dry heat"],
+      ["mashed potatoes", "Potato, mashed, from dry mix"],
+      ["corn muffin", "Muffins, corn, dry mix, prepared"],
+      ["wine", "Wine, table, dry"],
+    ])("%s can be %s", (said, name) => expect(isUnready(said, name)).toBe(false));
+
+    it("choices leave out mixes, unless they're all there is", () => {
+      const g = (id: string, name: string): FoodItem => ({ id, source: "usda", sourceId: id, name, servingLabel: "100 g", servingGrams: 100, calories: 300, protein: 5, generic: true });
+      const mix = g("1", "Muffins, corn, dry mix");
+      const baked = g("2", "Muffins, corn, toaster-type");
+      expect(readyFirst({ name: "corn muffin" }, [mix, baked])).toEqual([baked]);
+      expect(readyFirst({ name: "corn muffin" }, [mix])).toEqual([mix]);
     });
   });
 

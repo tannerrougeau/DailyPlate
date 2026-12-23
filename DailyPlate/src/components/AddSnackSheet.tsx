@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
-import { FoodPickConfirm } from "@/components/FoodPickConfirm";
-import { FoodSearchPanel } from "@/components/FoodSearchPanel";
+import { MealBuilder } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
 import type { FoodItem } from "@/utils/foodTypes";
-import { foodToSnackItem } from "@/utils/foodSearch";
+import { keepInPlace } from "@/utils/scrollAnchor";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { allRecipes } from "@/recipes/recipePool";
 import { useAppStore } from "@/store/useAppStore";
@@ -15,13 +14,18 @@ import { isBeverageRecipe } from "@/utils/beverages";
 import {
   commonSnackItems,
   recentSnacks,
+  snackItemFood,
   snackItemFromRecipe,
   snackItemFromSaved,
   snackLogEntry,
   type SnackItem,
 } from "@/utils/snackItems";
 
-/** Log a snack as it's eaten: Recent, Saved, Common items, Snack recipes, or a custom entry. */
+/**
+ * L2: log a snack as it's eaten. Describe it and Scan come first, as in the meal sheets; recent, saved and
+ * common items, snack recipes and a custom entry open with a tap, and search is last. An item logs right away,
+ * or joins the list once there are foods in it.
+ */
 export function AddSnackSheet({
   dateKey,
   remaining,
@@ -39,8 +43,7 @@ export function AddSnackSheet({
   const savedSnacks = useAppStore((s) => s.savedSnacks);
   const userRecipes = useAppStore((s) => s.userRecipes);
   const saveSnack = useAppStore((s) => s.saveSnack);
-  const saveMyFood = useAppStore((s) => s.saveMyFood);
-  const [picked, setPicked] = useState<FoodItem | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [adjusting, setAdjusting] = useState<SnackItem | null>(null);
   const [name, setName] = useState("");
@@ -62,14 +65,15 @@ export function AddSnackSheet({
     [userRecipes],
   );
 
-  function log(item: SnackItem, servings = 1) {
-    onLogged(snackLogEntry(dateKey, item, servings));
+  function finish(entry: MealTrackingEntry) {
+    onLogged(entry);
     onClose();
   }
+  const log = (item: SnackItem, servings = 1) => finish(snackLogEntry(dateKey, item, servings));
 
   const customOk = name.trim() !== "" && Number(kcal) > 0 && Number(protein) >= 0 && protein.trim() !== "";
 
-  function logCustom() {
+  function saveCustom(addFood: ((food: FoodItem) => void) | null) {
     if (!customOk) return;
     const snack = {
       name: name.trim(),
@@ -79,15 +83,114 @@ export function AddSnackSheet({
       fat: fat.trim() ? Math.round(Number(fat)) : undefined,
     };
     const item = saveForReuse ? snackItemFromSaved(saveSnack(snack)) : snackItemFromSaved({ ...snack, id: "custom" });
-    log(item, 1);
+    if (!addFood) return log(item, 1);
+    addFood(snackItemFood({ ...item, key: item.key === "saved:custom" ? `custom:${snack.name}` : item.key }));
+    for (const clear of [setName, setKcal, setProtein, setCarbs, setFat]) clear("");
+    setOpen(null);
   }
 
-  const sections: [string, SnackItem[]][] = [
+  const lists: [string, SnackItem[]][] = [
     ["Recent", recent],
     ["Saved", saved],
     ["Common items", common],
-    ["Snack recipes", recipes],
   ];
+
+  /** The options below Describe it and Scan. list.hasFoods: a tap adds to the list instead of logging. */
+  function options(list: { hasFoods: boolean; addFood: (food: FoodItem) => void }) {
+    const toggle = (id: string) => (e: React.MouseEvent<HTMLElement>) =>
+      keepInPlace(e.currentTarget, () => setOpen((o) => (o === id ? null : id)));
+    const items = (title: string, all: SnackItem[]) => (
+      <div>
+        <p className="px-1 text-xs text-slate-500">{list.hasFoods ? "Tap to add 1 serving to the list." : "Tap to log 1 serving."}</p>
+        <ul className="mt-1 divide-y divide-slate-100" aria-label={title}>
+          {all.map((item) => (
+            <li key={item.key} className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!list.hasFoods) return log(item);
+                  list.addFood(snackItemFood(item));
+                  setOpen(null);
+                }}
+                className="flex min-h-[52px] min-w-0 flex-1 flex-col justify-center px-1 py-1.5 text-left hover:bg-slate-50"
+              >
+                <span className="truncate text-sm font-semibold text-slate-900">{item.name}</span>
+                <span className="text-xs tabular-nums text-slate-500">
+                  {item.servingLabel} · {Math.round(item.nutrition.calories)} kcal · {Math.round(item.nutrition.protein)}g protein
+                </span>
+              </button>
+              {!list.hasFoods && (
+                <button type="button" onClick={() => setAdjusting(item)} className="shrink-0 px-2 text-xs font-semibold text-[#2563EB]">
+                  Adjust
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+    const shown = lists.filter(([, all]) => all.length > 0);
+    const small = "block min-h-[40px] text-sm font-semibold text-[#2563EB]";
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {shown.map(([title]) => (
+            <button
+              key={title}
+              type="button"
+              aria-expanded={open === title}
+              onClick={toggle(title)}
+              className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
+                open === title ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
+              }`}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        {shown.map(([title, all]) => open === title && <div key={title}>{items(title, all)}</div>)}
+        {recipes.length > 0 && (
+          <button type="button" aria-expanded={open === "recipes"} onClick={toggle("recipes")} className={small}>
+            {open === "recipes" ? "Hide snack recipes" : "Snack recipes"}
+          </button>
+        )}
+        {open === "recipes" && items("Snack recipes", recipes)}
+        <button type="button" aria-expanded={open === "custom"} onClick={toggle("custom")} className={small}>
+          {open === "custom" ? "Hide custom entry" : "Custom entry"}
+        </button>
+        {open === "custom" && customForm(list.hasFoods ? list.addFood : null)}
+      </div>
+    );
+  }
+
+  const customForm = (addFood: ((food: FoodItem) => void) | null) => (
+    <div className="rounded-2xl border border-slate-200 p-3">
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Name"
+        className="min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#2563EB]"
+      />
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <NumberField label="Calories" value={kcal} onChange={setKcal} />
+        <NumberField label="Protein (g)" value={protein} onChange={setProtein} />
+        <NumberField label="Carbs (g, optional)" value={carbs} onChange={setCarbs} />
+        <NumberField label="Fat (g, optional)" value={fat} onChange={setFat} />
+      </div>
+      <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" checked={saveForReuse} onChange={(e) => setSaveForReuse(e.target.checked)} />
+        Save for reuse
+      </label>
+      <button
+        type="button"
+        disabled={!customOk}
+        onClick={() => saveCustom(addFood)}
+        className="mt-2 min-h-[44px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
+      >
+        {addFood ? "Add to the list" : "Log snack"}
+      </button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-[92] flex items-end justify-center sm:items-center">
@@ -103,7 +206,6 @@ export function AddSnackSheet({
             <h2 id="add-snack-title" className="mt-0.5 text-lg font-bold text-slate-900">
               Add snack
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">Tap to log 1 serving.</p>
           </div>
           <button
             type="button"
@@ -115,9 +217,9 @@ export function AddSnackSheet({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-          <div className="mt-3">
-            {scanFile ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
+          {scanFile && (
+            <div className="pb-4">
               <ScanPanel
                 file={scanFile}
                 dateKey={dateKey}
@@ -126,94 +228,25 @@ export function AddSnackSheet({
                 plannedMeal={null}
                 target={remaining ?? null}
                 forLabel="for what's left today"
-                onLog={(entry) => {
-                  onLogged(entry);
-                  onClose();
-                }}
+                onLog={finish}
                 onDone={() => setScanFile(null)}
               />
-            ) : picked ? (
-              <FoodPickConfirm
-                food={picked}
-                target={remaining ?? null}
-                forLabel="for what's left today"
-                onBack={() => setPicked(null)}
-                onLog={(servings, sized) => {
-                  saveMyFood(sized);
-                  log(foodToSnackItem(sized), servings);
-                }}
-              />
-            ) : (
-              <>
-                <ScanButton onPhoto={setScanFile} />
-                <div className="mt-3">
-                  <FoodSearchPanel onPick={setPicked} />
-                </div>
-              </>
-            )}
-          </div>
-          {!scanFile &&
-            sections
-            .filter(([, items]) => items.length > 0)
-            .map(([title, items]) => (
-              <div key={title} className="mt-3">
-                <p className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
-                <ul className="mt-1 divide-y divide-slate-100">
-                  {items.map((item) => (
-                    <li key={item.key} className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => log(item)}
-                        className="flex min-h-[52px] min-w-0 flex-1 flex-col justify-center px-1 py-1.5 text-left hover:bg-slate-50"
-                      >
-                        <span className="truncate text-sm font-semibold text-slate-900">{item.name}</span>
-                        <span className="text-xs tabular-nums text-slate-500">
-                          {item.servingLabel} · {Math.round(item.nutrition.calories)} kcal ·{" "}
-                          {Math.round(item.nutrition.protein)}g protein
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAdjusting(item)}
-                        className="shrink-0 px-2 text-xs font-semibold text-[#2563EB]"
-                      >
-                        Adjust
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-
-          {!scanFile && (
-          <div className="mt-4 rounded-2xl border border-slate-200 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Custom</p>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Name"
-              className="mt-2 min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#2563EB]"
-            />
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <NumberField label="Calories" value={kcal} onChange={setKcal} />
-              <NumberField label="Protein (g)" value={protein} onChange={setProtein} />
-              <NumberField label="Carbs (g, optional)" value={carbs} onChange={setCarbs} />
-              <NumberField label="Fat (g, optional)" value={fat} onChange={setFat} />
             </div>
-            <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={saveForReuse} onChange={(e) => setSaveForReuse(e.target.checked)} />
-              Save for reuse
-            </label>
-            <button
-              type="button"
-              disabled={!customOk}
-              onClick={logCustom}
-              className="mt-2 min-h-[44px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
-            >
-              Log snack
-            </button>
-          </div>
           )}
+          {/* Hidden, not removed, during a scan: the foods already added stay in the list. */}
+          <div className={scanFile ? "hidden" : "pb-4"}>
+            <MealBuilder
+              dateKey={dateKey}
+              slot="snack"
+              snack
+              target={remaining ?? null}
+              forLabel="for what's left today"
+              onLog={finish}
+              readyToType
+              scan={<ScanButton onPhoto={setScanFile} />}
+              otherWays={options}
+            />
+          </div>
         </div>
       </section>
 

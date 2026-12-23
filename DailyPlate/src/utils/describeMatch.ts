@@ -21,7 +21,7 @@ const PLAIN_WORDS = new Set(
 
 /** Notes on how a food was prepared or eaten, not another food. ("Chicken skin" and "Steak sauce" are other foods.) */
 const PLAIN_PHRASES =
-  /\b(no added fat|fat not added|without added fat|skin (not )?eaten|peel (not )?eaten|without sauce|from (raw|fresh)|ns as to [a-z ]+|meat only|broilers? or fryers|retail parts|separable lean( and fat| only)?)\b/gi;
+  /\b(no added fat|fat not added|without added fat|skin (not )?eaten|peel (not )?eaten|without sauce|from (raw|fresh)|ns as to [a-z ]+|meat only|broilers? or fryers|retail parts|separable lean( and fat| only)?|commercially prepared)\b|\(includes [^)]*\)/gi;
 
 /** How a food was cooked: "grilled cod" is satisfied by "Fish, cod, Atlantic, cooked, dry heat". */
 const COOKED = new Set(foodWords("cooked grilled roasted baked broiled steamed boiled poached sauteed seared dry heat"));
@@ -39,10 +39,38 @@ export function describedQuery(item: Pick<DescribedFood, "name" | "brand">): str
 const FAT_ADDED = /\b(fat added|made with (oil|butter|margarine)|with (oil|butter))\b/i;
 const NO_FAT_ADDED = /\b(no added fat|fat not added|without added fat|dry heat)\b/i;
 
+/** Prepared from a mix is ready to eat; the mix isn't. "Trail mix" is a food. */
+const FROM_MIX = /\b(from|made with|prepared (from|with))( an?)?( dry)? (mix|powder|concentrate)\b|\b(trail|snack|nut|party|fruit|salad|vegetable|cereal) mix\b|\bdry[- ](roasted|heat)\b/gi;
+const UNREADY = /\b(mix|powder|powdered|dry|dough|batter|uncooked|unprepared|undiluted|unbaked|concentrate)\b/gi;
+/** "Dry" here is a style, not an unprepared food. */
+const DRY_STYLE = /\b(wine|sherry|vermouth|salami|sausage|cheese|ready-to-eat)\b/i;
+/** Raw is how USDA names fresh fruit and salad vegetables; these are eaten cooked. */
+const EATEN_COOKED =
+  /\b(chicken|beef|steak|pork|turkey|lamb|veal|bison|ham|bacon|sausage|duck|fish|salmon|cod|tilapia|tuna|halibut|trout|haddock|catfish|shrimp|crustaceans|crab|lobster|scallops?|mollusks|eggs?|potato(es)?|yams?|rice|pasta|noodles?|oats?|quinoa|beans?|lentils?|chickpeas|squash|eggplant|asparagus|brussels|corn)\b/i;
+
+/** L10: a dry mix, a powder or a raw form that's eaten cooked, unless the description says so ("muffin mix", "raw"). */
+export function isUnready(described: string, name: string): boolean {
+  const said = foodWords(described);
+  const words = name.replace(FROM_MIX, " ").match(UNREADY) ?? [];
+  const prepared = /\b(prepared|reconstituted)\b/i.test(name.replace(/commercially prepared/gi, " "));
+  // Any of these words said covers the entry: "muffin mix" is "Muffins, blueberry, dry mix"; whey is a powder.
+  const saidDry = foodWords("mix powder powdered dry dough batter uncooked concentrate whey").some((w) => said.includes(w));
+  const dry = words.filter((w) => !(w.toLowerCase() === "dry" && DRY_STYLE.test(name)));
+  if (dry.length > 0 && !prepared && !saidDry) return true;
+  const saidRaw = foodWords("raw uncooked sashimi tartare carpaccio poke ceviche").some((w) => said.includes(w));
+  return /\braw\b/i.test(name.replace(/\bfrom raw\b/gi, " ")) && EATEN_COOKED.test(name) && !saidRaw;
+}
+
+/** The results to offer: ready-to-eat ones, or everything when there are none. */
+export function readyFirst(item: Pick<DescribedFood, "name">, results: FoodItem[]): FoodItem[] {
+  const ready = results.filter((f) => !isUnready(item.name, f.name));
+  return ready.length > 0 ? ready : results;
+}
+
 /** A dish whose parts can be listed: "chicken burrito bowl with rice, beans and guacamole". */
 const DISH = /\b(bowls?|burritos?|sandwich(es)?|wraps?|plates?|platters?|tacos?|salads?|stir[- ]?fry|quesadillas?|subs?|hoagies?|pitas?|poke)\b/gi;
 
-/** Amount words with a typical size (L10): a handful of nuts ≈ 1 oz, a splash of milk ≈ 2 tbsp, a glass = 8 fl oz. */
+/** Amount words with a typical size (L10): a handful of nuts ≈ 1 oz, a splash of milk ≈ 2 tbsp, a glass = 8 fl oz (wine 5, beer 12: see pour). */
 export const VAGUE_AMOUNTS: Record<string, { amount: number; unit: string }> = {
   handful: { amount: 1, unit: "oz" },
   splash: { amount: 2, unit: "tbsp" },
@@ -51,6 +79,15 @@ export const VAGUE_AMOUNTS: Record<string, { amount: number; unit: string }> = {
   glass: { amount: 1, unit: "cup" },
 };
 const VAGUE = new RegExp(`\\b(?:(\\d+(?:\\.\\d+)?|a|an|one|two|three)\\s+)?(${Object.keys(VAGUE_AMOUNTS).join("|")})(?:e?s)?\\s+of\\s+((?:[a-z0-9%'-]+\\s*){1,4})`, "gi");
+const WINE = /\b(wine|champagne|prosecco|ros[eé]|chardonnay|merlot|cabernet|sauvignon|sauvignon blanc|pinot (noir|grigio|gris)|riesling|malbec|zinfandel|syrah|shiraz)$/i;
+const BEER = /\b(beer|lager|ale|ipa|stout|pilsner)$/i;
+const SOFT_BEER = /\b(root|ginger|birch|butter)[\s-]*(beer|ale)$/i;
+/** One wine or beer: 5 and 12 fl oz (L10). Null for other foods and drinks. */
+function pour(name: string): number | null {
+  const n = name.trim();
+  if (WINE.test(n) && !/\bcooking\b/i.test(n)) return 5;
+  return BEER.test(n) && !SOFT_BEER.test(n) ? 12 : null;
+}
 /** The food after "of", up to the next one: "milk and a kodiak" → milk. */
 const ofFood = (s: string) => foodWords(s.split(/\b(?:and|with|plus|a|an|\d+(?:\.\d+)?(?![\d.%]))\b/)[0]!);
 /** "large glass", "glasses" → "glass". */
@@ -94,6 +131,12 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
     if (sized.some((of) => of.some((w) => name0.includes(w)))) return { ...f, amount: null, unit: null, typical: true };
     if (/^rolls?$/i.test(f.unit ?? "") && ROLLED.test(f.name)) return { ...f, name: `${f.name} roll`, unit: null };
     const unitWord = vagueUnit(f.unit);
+    // "A beer" and "a glass of wine" have their own sizes; "a can of beer" keeps USDA's.
+    const oz = pour(f.name);
+    if (oz && (unitWord === "glass" || /^(small|medium|large|regular|serving)?$/i.test((f.unit ?? "").trim()))) {
+      const word = said.find((s) => s.word === "glass" && s.of.some((w) => name0.includes(w)));
+      return { ...f, amount: (f.amount ?? word?.times ?? 1) * oz, unit: "fl oz", typical: true };
+    }
     if (unitWord) {
       const v = VAGUE_AMOUNTS[unitWord]!;
       return { ...f, amount: (f.amount ?? 1) * v.amount, unit: v.unit, typical: true };
@@ -145,6 +188,8 @@ export function describedMatch(
   results: { local: FoodItem[]; remote: FoodItem[] },
 ): FoodItem | null {
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
+  const ready = (f: FoodItem) => !isUnready(item.name, f.name);
+  results = { local: results.local.filter(ready), remote: results.remote.filter(ready) };
   item = { ...item, name: describedQuery({ name: item.name, brand: null }) };
   if (item.brand?.trim()) {
     // The user's own saved product first, then the closest one found.

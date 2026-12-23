@@ -128,14 +128,18 @@ describe("Item 64: Describe it comes first", () => {
   it("added foods show right under Describe it, above the smaller options, and scroll into view", () => {
     const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
     expectOrder(src, [
-      "<DescribeBox onFoods",
+      "<DescribeBox describe",
       'aria-label="Foods in this meal"',
       "Cooked with oil or butter?</p>",
       "{scan}",
       "<LabelEntry open={labelOpen}",
       '"Recent foods"}',
-      "{otherWays}",
+      "{otherWays?.(",
       "<FoodSearchPanel key={searchKey}",
+      // Item 67: always on screen, above the total and Log.
+      'className="sticky bottom-0',
+      "<MoreBox describe={describe} />",
+      "kcal · {Math.round(total.protein)}",
     ]);
     expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShow\(\[key, key\]\)/);
     // One list, shared by every sheet that adds foods to a meal.

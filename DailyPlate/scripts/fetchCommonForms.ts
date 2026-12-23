@@ -70,6 +70,8 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   "cooked rice": [2708408, 2708414],
   "white rice": [2708408],
   "brown rice": [2708414],
+  // red, then white: within 5 kcal a glass (FNDDS)
+  wine: [2710688, 2710689],
   // plain nonfat (Foundation), plain lowfat (SR Legacy)
   "greek yogurt": [330137, 170903],
 };

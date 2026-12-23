@@ -1,3 +1,4 @@
+import type { FoodItem } from "@/utils/foodTypes";
 import type { DailyTargets, MealTrackingEntry, Recipe } from "@/types";
 import { gramsPerUnit, nutritionForGrams, type NutrientVector } from "@/utils/ingredientNutrition";
 import { formatServings, statusForServings } from "@/utils/mealTracking";
@@ -83,6 +84,27 @@ export function snackItemFromSaved(s: SavedSnack): SnackItem {
     nutrition: { calories: s.calories, protein: s.protein, carbs: s.carbs ?? 0, fat: s.fat ?? 0, fiber: 0 },
     servingGrams: null,
     source: "manual",
+  };
+}
+
+/** IDs of snack items in a food list; they aren't kept in My foods, having their own lists. */
+export const SNACK_FOOD = "snack:";
+
+/** One serving of a snack item as a food, to add to a list with other foods. */
+export function snackItemFood(item: SnackItem): FoodItem {
+  const n = item.nutrition;
+  return {
+    id: `${SNACK_FOOD}${item.key}`,
+    source: "manual",
+    sourceId: item.key,
+    name: item.name,
+    servingLabel: item.servingLabel,
+    servingGrams: item.servingGrams,
+    calories: n.calories,
+    protein: n.protein,
+    carbs: n.carbs,
+    fat: n.fat,
+    fiber: n.fiber,
   };
 }
 
