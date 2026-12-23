@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { FoodSearchPanel } from "@/components/FoodSearchPanel";
+import { FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
@@ -36,8 +36,8 @@ type Row =
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
- * Describe it comes first, then the foods added so far, however they were added; search, label entry,
- * `otherWays` and recent foods are smaller options below them.
+ * Describe it comes first and can be used again and again (L10), then the foods added so far, however they were
+ * added. Smaller options follow: `scan`, label entry, recent foods, `otherWays`, and search last.
  * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
  */
 export function MealBuilder({
@@ -49,6 +49,7 @@ export function MealBuilder({
   onLog,
   onRecipeSaved,
   readyToType,
+  scan,
   otherWays,
 }: {
   mode?: "log" | "recipe";
@@ -62,7 +63,9 @@ export function MealBuilder({
   onRecipeSaved?: (recipe: Recipe) => void;
   /** Put the cursor in Describe it when the sheet opens. */
   readyToType?: boolean;
-  /** The sheet's own smaller options (Scan, Quick estimate), below search. */
+  /** The sheet's Scan button, first of the smaller options. */
+  scan?: ReactNode;
+  /** The sheet's own other option (Quick estimate), above search. */
   otherWays?: ReactNode;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
@@ -72,24 +75,27 @@ export function MealBuilder({
   const [rows, setRows] = useState<Row[]>([]);
   const [name, setName] = useState("");
   const [made, setMade] = useState(1);
-  const [ate, setAte] = useState(1);
-  const [servingsOpen, setServingsOpen] = useState(mode === "recipe");
   // L9 offers to save it; off until the user ticks it.
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
+  const [labelOpen, setLabelOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
   const nextKey = useRef(0);
   const newKey = () => `row${nextKey.current++}`;
   const listRef = useRef<HTMLUListElement>(null);
-  const [showFrom, setShowFrom] = useState<number | null>(null);
+  /** The first and last rows just added. */
+  const [show, setShow] = useState<[string, string] | null>(null);
 
-  // Added foods are there to be checked, so bring them into view.
+  // Added foods are there to be checked, so bring them into view, moving no further than needed so that
+  // Describe it stays at hand for the next foods.
   useEffect(() => {
-    if (showFrom == null) return;
-    listRef.current?.children[showFrom]?.scrollIntoView({ block: "start" });
-    setShowFrom(null);
-  }, [showFrom]);
+    if (!show) return;
+    for (const key of [show[1], show[0]]) {
+      listRef.current?.children[rows.findIndex((r) => r.key === key)]?.scrollIntoView({ block: "nearest" });
+    }
+    setShow(null);
+  }, [show, rows]);
 
   const updateLine = (key: string, change: (line: BuilderLine) => BuilderLine) =>
     setRows((rs) => rs.map((r) => (r.key === key && r.kind === "food" ? { ...r, line: change(r.line) } : r)));
@@ -106,16 +112,19 @@ export function MealBuilder({
   }
 
   function addFood(food: FoodItem) {
+    const key = newKey();
+    void place(key, food, null);
     // Search and Recent foods sit below the list, so bring the new row into view.
-    setShowFrom(rows.length);
-    void place(newKey(), food, null);
+    setShow([key, key]);
     setSearchKey((k) => k + 1);
+    setLabelOpen(false);
   }
 
   async function addDescribed(split: DescribedFood[], text: string) {
     const items = refineDescribed(text, split);
     const added = items.map((item) => ({ key: newKey(), item }));
-    setShowFrom(rows.length);
+    if (added.length > 0) setShow([added[0]!.key, added.at(-1)!.key]);
+    // Always added to the list, never replacing it.
     setRows((rs) => [
       ...rs,
       ...added.map(({ key, item }): Row => ({ kind: "unsure", key, item, results: null, searching: false })),
@@ -124,7 +133,7 @@ export function MealBuilder({
       added.map(async ({ key, item }) => {
         const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods, brand: item.brand }))));
         const match = describedMatch(item, out);
-        if (match) await place(key, match, { amount: item.amount, unit: item.unit, typical: item.typical });
+        if (match) await place(key, match, wantedOf(item));
         else {
           const results = [...out.local, ...out.remote];
           setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
@@ -141,7 +150,7 @@ export function MealBuilder({
   const lines: AddedLine[] = fatLine ? [...foodLines, fatLine] : foodLines;
   const busy = foodRows.some((l) => l.loading) || rows.some((r) => r.kind === "unsure" && r.results === null);
   const left = rows.length - foodLines.length;
-  const total = mode === "recipe" ? eatenFromPot(lines, made, 1) : eatenFromPot(lines, made, ate);
+  const total = eatenFromPot(lines, made, 1);
   const canSave =
     foodLines.length > 0 && !busy && (!asksFat || cookingFat != null) && (mode === "log" || name.trim() !== "");
 
@@ -170,7 +179,7 @@ export function MealBuilder({
     rememberFoods();
     if (saveRecipe) makeRecipe();
     // The oil or butter isn't kept in My foods; it's part of this meal only.
-    onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made, ate }));
+    onLog(addedMealEntry({ dateKey, slot, name: mealName(name, lines), lines, made: 1, ate: 1 }));
   }
 
   function saveNewRecipe(andLog: boolean) {
@@ -198,7 +207,7 @@ export function MealBuilder({
         </label>
       )}
 
-      <DescribeBox onFoods={addDescribed} readyToType={readyToType} />
+      <DescribeBox onFoods={addDescribed} readyToType={readyToType} more={rows.length > 0} />
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
           {rows.map((r) =>
@@ -216,7 +225,7 @@ export function MealBuilder({
                 results={r.results}
                 searching={r.searching}
                 onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
-                onPick={(f) => void place(r.key, f, { amount: r.item.amount, unit: r.item.unit, typical: r.item.typical })}
+                onPick={(f) => void place(r.key, f, wantedOf(r.item))}
                 onRemove={() => remove(r.key)}
               />
             ),
@@ -246,8 +255,8 @@ export function MealBuilder({
         </div>
       )}
 
-      <FoodSearchPanel key={searchKey} onPick={addFood} secondary />
-      {otherWays}
+      {scan}
+      <LabelEntry open={labelOpen} onToggle={() => setLabelOpen((o) => !o)} onPick={addFood} className="min-h-[40px] text-sm" />
       {recent.length > 0 && (
         <div>
           <button
@@ -275,26 +284,13 @@ export function MealBuilder({
         </div>
       )}
 
+      {otherWays}
+      <FoodSearchPanel key={searchKey} onPick={addFood} secondary noLabel />
+
       {rows.length > 0 && (
         <>
-          {servingsOpen ? (
-            <div className="flex flex-wrap gap-4">
-              <Stepper
-                label="This made"
-                value={made}
-                onChange={(n) => {
-                  setMade(n);
-                  setAte((a) => Math.min(a, n));
-                }}
-                min={1}
-                suffix={made === 1 ? "serving" : "servings"}
-              />
-              {mode === "log" && <Stepper label="I ate" value={ate} onChange={setAte} min={0.5} step={0.5} max={made} suffix="" />}
-            </div>
-          ) : (
-            <button type="button" onClick={() => setServingsOpen(true)} className="text-sm font-semibold text-[#2563EB]">
-              Made more than one serving?
-            </button>
+          {mode === "recipe" && (
+            <Stepper label="This made" value={made} onChange={setMade} min={1} suffix={made === 1 ? "serving" : "servings"} />
           )}
           {mode === "log" && (
             <>
@@ -315,11 +311,7 @@ export function MealBuilder({
           <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
             <p className="text-sm font-semibold tabular-nums text-slate-900">
               {Math.round(total.calories)} kcal · {Math.round(total.protein)} g protein
-              {(mode === "recipe" || made > 1) && (
-                <span className="font-normal text-slate-500">
-                  {mode === "recipe" ? " per serving" : ` for you (${Math.round(linesTotal(lines).calories)} kcal in all)`}
-                </span>
-              )}
+              {mode === "recipe" && <span className="font-normal text-slate-500"> per serving</span>}
             </p>
             {mode === "log" && target && lines.length > 0 && !busy && (
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(total, target, forLabel ?? "")}</p>
@@ -370,13 +362,18 @@ export function MealBuilder({
   );
 }
 
+const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name });
+
 /** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
 function DescribeBox({
   onFoods,
   readyToType,
+  more,
 }: {
   onFoods: (foods: DescribedFood[], text: string) => Promise<void>;
   readyToType?: boolean;
+  /** There are foods in the list already: these are added to them. */
+  more: boolean;
 }) {
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
@@ -393,7 +390,8 @@ function DescribeBox({
       setMessage(DESCRIBE_MESSAGES[out.reason]);
       return;
     }
-    setText("");
+    // Empty and ready for more, unless something else was typed meanwhile.
+    setText((t) => (t === text ? "" : t));
     // Put the phone's keyboard away so the foods to check are visible.
     boxRef.current?.blur();
     void onFoods(out.foods, text);
@@ -416,7 +414,7 @@ function DescribeBox({
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
           autoFocus={readyToType}
-          placeholder="2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"
+          placeholder={more ? "Anything else? e.g. a glass of milk" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
       </label>
@@ -465,7 +463,7 @@ function FoodRow({
   const n = sized ? linesTotal([sized]) : null;
   const { food } = line;
   return (
-    <li className="rounded-2xl border border-slate-200 p-3">
+    <li className="scroll-mb-40 rounded-2xl border border-slate-200 p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm font-semibold text-slate-900">
           {food.name}
@@ -528,7 +526,7 @@ function UnsureRow({
   onPick,
   onRemove,
 }: {
-  item: DescribedFood;
+  item: CheckedFood;
   results: FoodItem[] | null;
   searching: boolean;
   onSearch: () => void;
@@ -540,7 +538,7 @@ function UnsureRow({
     .filter(Boolean)
     .join(" ");
   return (
-    <li className="rounded-2xl border border-dashed border-slate-300 p-3">
+    <li className="scroll-mb-40 rounded-2xl border border-dashed border-slate-300 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">{written}</p>
@@ -551,20 +549,7 @@ function UnsureRow({
       {results && !searching && (
         <div className="mt-2 space-y-1.5">
           {unsureChoices(item, results).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => onPick(f)}
-              className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-slate-200 px-3 py-1.5 text-left hover:bg-slate-50"
-            >
-              <span className="text-sm font-medium text-slate-900">
-                {f.name}
-                {f.brand ? <span className="font-normal text-slate-500"> · {f.brand}</span> : null}
-              </span>
-              <span className="text-xs tabular-nums text-slate-500">
-                {f.servingLabel} · {f.calories} kcal
-              </span>
-            </button>
+            <Choice key={f.id} food={f} item={item} onPick={() => onPick(f)} />
           ))}
           <div className="flex flex-wrap gap-x-4">
             <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
@@ -591,6 +576,37 @@ function UnsureRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** A choice for an unsure food, with what the described amount of it comes to ("2 × roll, 8 pieces · 451 kcal"). */
+function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onPick: () => void }) {
+  const [line, setLine] = useState(() => newLine("choice", food, wantedOf(item)));
+  useEffect(() => {
+    if (!line.loading) return;
+    let open = true;
+    void fetchPortions(line.food).then((portions) => open && setLine((l) => (l.loading ? withPortions(l, portions) : l)));
+    return () => {
+      open = false;
+    };
+  }, []);
+  const sized = sizedLine(line);
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-slate-200 px-3 py-1.5 text-left hover:bg-slate-50"
+    >
+      <span className="text-sm font-medium text-slate-900">
+        {food.name}
+        {food.brand ? <span className="font-normal text-slate-500"> · {food.brand}</span> : null}
+      </span>
+      <span className="text-xs tabular-nums text-slate-500">
+        {sized
+          ? `${line.amount} × ${line.unit === "serving" ? food.servingLabel : line.unit} · ${Math.round(linesTotal([sized]).calories)} kcal`
+          : `${food.servingLabel} · ${food.calories} kcal`}
+      </span>
+    </button>
   );
 }
 

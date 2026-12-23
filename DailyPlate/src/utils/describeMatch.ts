@@ -42,14 +42,22 @@ const NO_FAT_ADDED = /\b(no added fat|fat not added|without added fat|dry heat)\
 /** A dish whose parts can be listed: "chicken burrito bowl with rice, beans and guacamole". */
 const DISH = /\b(bowls?|burritos?|sandwich(es)?|wraps?|plates?|platters?|tacos?|salads?|stir[- ]?fry|quesadillas?|subs?|hoagies?|pitas?|poke)\b/gi;
 
-/** Amount words with a typical size (L10): a handful of nuts ≈ 1 oz, a splash of milk ≈ 2 tbsp. */
+/** Amount words with a typical size (L10): a handful of nuts ≈ 1 oz, a splash of milk ≈ 2 tbsp, a glass = 8 fl oz. */
 export const VAGUE_AMOUNTS: Record<string, { amount: number; unit: string }> = {
   handful: { amount: 1, unit: "oz" },
   splash: { amount: 2, unit: "tbsp" },
   drizzle: { amount: 1, unit: "tsp" },
   pat: { amount: 1, unit: "tsp" },
+  glass: { amount: 1, unit: "cup" },
 };
-const VAGUE = new RegExp(`\\b(?:(\\d+(?:\\.\\d+)?|a|an|one|two|three)\\s+)?(${Object.keys(VAGUE_AMOUNTS).join("|")})(?:e?s)?\\s+of\\s+((?:[a-z'-]+\\s*){1,4})`, "gi");
+const VAGUE = new RegExp(`\\b(?:(\\d+(?:\\.\\d+)?|a|an|one|two|three)\\s+)?(${Object.keys(VAGUE_AMOUNTS).join("|")})(?:e?s)?\\s+of\\s+((?:[a-z0-9%'-]+\\s*){1,4})`, "gi");
+/** The food after "of", up to the next one: "milk and a kodiak" → milk. */
+const ofFood = (s: string) => foodWords(s.split(/\b(?:and|with|plus|a|an|\d+(?:\.\d+)?(?![\d.%]))\b/)[0]!);
+/** "large glass", "glasses" → "glass". */
+const vagueUnit = (unit: string | null) =>
+  (unit ?? "").toLowerCase().split(/\s+/).flatMap((w) => [w, w.replace(/s$/, ""), w.replace(/es$/, "")]).find((w) => w in VAGUE_AMOUNTS);
+/** "2 rolls" of sushi: the unit is part of the food's name. */
+const ROLLED = /\b(sushi|maki|california|tuna|salmon)$/i;
 const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
 /** "a medium serving of noodles", "a normal portion of rice": the usual portion, marked to check (L10). */
 const SIZED_SERVING = /\b(?:small|medium|regular|normal|average|typical|standard|large|big)\s+(?:serving|portion|helping|plate|bowl)s?\s+of\s+((?:[a-z'-]+\s*){1,4})/gi;
@@ -78,21 +86,24 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
   const said = [...text.toLowerCase().matchAll(VAGUE)].map((m) => ({
     times: m[1] ? (NUMBER_WORDS[m[1]] ?? Number(m[1])) : 1,
     word: m[2]!,
-    of: foodWords(m[3]!),
+    of: ofFood(m[3]!),
   }));
-  const sized = [...text.toLowerCase().matchAll(SIZED_SERVING)].map((m) => foodWords(m[1]!));
+  const sized = [...text.toLowerCase().matchAll(SIZED_SERVING)].map((m) => ofFood(m[1]!));
   return out.map((f) => {
     const name0 = foodWords(f.name);
     if (sized.some((of) => of.some((w) => name0.includes(w)))) return { ...f, amount: null, unit: null, typical: true };
-    const unitWord = (f.unit ?? "").toLowerCase().replace(/e?s$/, "");
-    if (VAGUE_AMOUNTS[unitWord]) {
+    if (/^rolls?$/i.test(f.unit ?? "") && ROLLED.test(f.name)) return { ...f, name: `${f.name} roll`, unit: null };
+    const unitWord = vagueUnit(f.unit);
+    if (unitWord) {
       const v = VAGUE_AMOUNTS[unitWord]!;
       return { ...f, amount: (f.amount ?? 1) * v.amount, unit: v.unit, typical: true };
     }
-    if (f.amount != null) return f;
+    if (f.amount != null && f.unit) return f;
     const name = foodWords(f.name);
-    const hit = said.find((s) => s.of.some((w) => name.includes(w)));
-    if (!hit) return f;
+    const at = said.findIndex((s) => s.of.some((w) => name.includes(w)));
+    if (at < 0) return f;
+    // Each amount word is for one food: "a glass of milk and 2 milk chocolates".
+    const hit = said.splice(at, 1)[0]!;
     const v = VAGUE_AMOUNTS[hit.word]!;
     return { ...f, amount: hit.times * v.amount, unit: v.unit, typical: true };
   });

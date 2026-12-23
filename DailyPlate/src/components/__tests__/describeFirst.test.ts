@@ -46,7 +46,8 @@ function expectOrder(html: string, texts: string[]) {
   expect(at).toEqual([...at].sort((a, b) => a - b));
 }
 
-const ORDER = ["<textarea", "Add these foods", "Search a food by name", "Enter from a label", "Scan</button>"];
+const ORDER = ["<textarea", "Add these foods", "Scan</button>", "Enter from a label", "Recent foods"];
+const SEARCH = "Search a food by name";
 
 // The server render reads the store's initial state.
 beforeEach(() => {
@@ -54,12 +55,12 @@ beforeEach(() => {
 });
 
 describe("Item 64: Describe it comes first", () => {
-  it("I ate something else: Describe it, then search, label, Scan and Recent foods", () => {
-    expectOrder(somethingElse(), [...ORDER, "Recent foods"]);
+  it("I ate something else: Describe it, then Scan, label, Recent foods and search last (Item 66)", () => {
+    expectOrder(somethingElse(), [...ORDER, SEARCH]);
   });
 
   it("Add meal: the same order, with Quick estimate as a smaller option", () => {
-    expectOrder(addMeal(), [...ORDER, "Quick estimate", "Recent foods"]);
+    expectOrder(addMeal(), [...ORDER, "Quick estimate", SEARCH]);
   });
 
   it("the box is open and ready to type, and Add these foods is the only filled button", () => {
@@ -108,6 +109,17 @@ describe("Item 64: Describe it comes first", () => {
     }
   });
 
+  it("\"Enter from a label\" shows once, and nothing asks about more than one serving (Item 66)", () => {
+    for (const html of [somethingElse(), addMeal()]) expect(html.split("Enter from a label")).toHaveLength(2);
+    expect(readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8")).not.toMatch(/more than one serving|"I ate"/i);
+  });
+
+  it("describing again adds to the list and leaves the box empty and ready (S-017)", () => {
+    const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/async function addDescribed[\s\S]*?setRows\(\(rs\) => \[\s*\.\.\.rs,\s*\.\.\.added\.map/);
+    expect(src).toContain('setText((t) => (t === text ? "" : t))');
+  });
+
   it("a scan logs to the meal's place, or as an extra meal without one", () => {
     expect(foodLogFromFood("2026-12-23", "lunch", egg, 1, "scan").slot).toBe("lunch");
     expect(foodLogFromFood("2026-12-23", undefined, egg, 1, "scan")).not.toHaveProperty("slot");
@@ -119,11 +131,13 @@ describe("Item 64: Describe it comes first", () => {
       "<DescribeBox onFoods",
       'aria-label="Foods in this meal"',
       "Cooked with oil or butter?</p>",
-      "<FoodSearchPanel key={searchKey}",
-      "{otherWays}",
+      "{scan}",
+      "<LabelEntry open={labelOpen}",
       '"Recent foods"}',
+      "{otherWays}",
+      "<FoodSearchPanel key={searchKey}",
     ]);
-    expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShowFrom\(rows\.length\)/);
+    expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShow\(\[key, key\]\)/);
     // One list, shared by every sheet that adds foods to a meal.
     for (const f of ["AddMealSheet.tsx", "LogSomethingElseSheet.tsx"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).toContain("<MealBuilder");

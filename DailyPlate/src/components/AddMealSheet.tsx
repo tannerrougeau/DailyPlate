@@ -16,7 +16,7 @@ const chip = (on: boolean) =>
 
 /**
  * L9: "Add meal" for a meal cooked on your own, and "I ate something else" on a planned meal. Both
- * open on Describe it, with search, label entry, Scan and recent foods as smaller options below.
+ * open on Describe it, with Scan, label entry, recent foods and search as smaller options below.
  * Add meal first asks which meal it was, and also offers the home-cooked quick estimate.
  */
 export function AddMealSheet({
@@ -128,20 +128,18 @@ export function AddMealSheet({
                   slot={logSlot}
                   onLog={finish}
                   readyToType
+                  scan={<ScanButton onPhoto={setScanFile} />}
                   otherWays={
-                    <>
-                      <ScanButton onPhoto={setScanFile} />
-                      {/* L9: Add meal only. Bought meals have their own (F6). */}
-                      {!fixedSlot && (
-                        <button
-                          type="button"
-                          onClick={() => setEstimating(true)}
-                          className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
-                        >
-                          Quick estimate
-                        </button>
-                      )}
-                    </>
+                    // L9: Add meal only. Bought meals have their own (F6).
+                    !fixedSlot && (
+                      <button
+                        type="button"
+                        onClick={() => setEstimating(true)}
+                        className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
+                      >
+                        Quick estimate
+                      </button>
+                    )
                   }
                 />
               </div>

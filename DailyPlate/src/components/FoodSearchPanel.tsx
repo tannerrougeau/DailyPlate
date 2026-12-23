@@ -21,6 +21,7 @@ export function FoodSearchPanel({
   initialQuery,
   startWithManual,
   secondary,
+  noLabel,
 }: {
   onPick: (food: FoodItem) => void;
   /** Search this right away (scan suggestions, "Search instead"). */
@@ -29,6 +30,8 @@ export function FoodSearchPanel({
   startWithManual?: boolean;
   /** Below a main button (Describe it): Search is outlined instead of filled. */
   secondary?: boolean;
+  /** The sheet has its own "Enter from a label". */
+  noLabel?: boolean;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -95,15 +98,34 @@ export function FoodSearchPanel({
       <FoodGroup title="USDA FoodData Central" foods={usda} onPick={onPick} />
       <FoodGroup title="Open Food Facts" foods={off} onPick={onPick} credit="Data: Open Food Facts" />
 
+      {!noLabel && <LabelEntry open={manualOpen} onToggle={() => setManualOpen((o) => !o)} onPick={onPick} className="mt-3 text-xs" />}
+    </div>
+  );
+}
+
+/** "Enter from a label", with its form when open. */
+export function LabelEntry({
+  open,
+  onToggle,
+  onPick,
+  className,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onPick: (food: FoodItem) => void;
+  className: string;
+}) {
+  return (
+    <div>
       <button
         type="button"
-        onClick={(e) => keepInPlace(e.currentTarget, () => setManualOpen((o) => !o))}
-        className="mt-3 text-xs font-semibold text-[#2563EB]"
-        aria-expanded={manualOpen}
+        onClick={(e) => keepInPlace(e.currentTarget, onToggle)}
+        className={`${className} font-semibold text-[#2563EB]`}
+        aria-expanded={open}
       >
-        {manualOpen ? "Hide label entry" : "Enter from a label"}
+        {open ? "Hide label entry" : "Enter from a label"}
       </button>
-      {manualOpen && <ManualEntry onPick={onPick} />}
+      {open && <ManualEntry onPick={onPick} />}
     </div>
   );
 }
