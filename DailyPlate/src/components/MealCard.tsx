@@ -196,8 +196,7 @@ export function MealCard({
   const fat = Math.round(macros.fat);
   const fiber = Math.round(macros.fiber ?? 0);
   const servingLine = formatHouseholdServesLine(userProfile, householdCounts);
-  // An assumed meal (D11) isn't a log, so its actions stay open.
-  const loggedEntry = trackingEntry ?? (storedEntry?.assumed ? undefined : storedEntry);
+  const loggedEntry = trackingEntry ?? storedEntry;
   const actions = mealCardActions({
     isToday: effectiveDateKey === todayDateKey,
     isPast: effectiveDateKey < todayDateKey,

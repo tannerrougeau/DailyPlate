@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { AddMealSheet } from "@/components/AddMealSheet";
 import { extraPortionsText, isLeftoverMeal, leftoverOffer } from "@/utils/leftovers";
 import { isBoughtMeal } from "@/utils/boughtMeals";
-import { useMinuteClock } from "@/hooks/useMinuteClock";
-import { withAssumed } from "@/utils/assumedMeals";
 import { Plus, X } from "lucide-react";
 import { AddSnackSheet } from "@/components/AddSnackSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
@@ -166,19 +164,8 @@ export function TodayScreen() {
     plannedMeals,
     todayDateKey,
   );
-  const rawDayTracking = mealTracking[todayDateKey];
-  // D11: breakfast and lunch not marked by their time count as eaten as planned (shown "Assumed").
-  const now = useMinuteClock();
-  const unassumedMeals = useAppStore((s) => s.unassumedMeals);
-  const dayTracking = withAssumed({
-    dateKey: todayDateKey,
-    todayKey: todayDateKey,
-    meals: mealsForViewDate,
-    tracking: rawDayTracking,
-    now,
-    settings: userProfile,
-    unassumed: unassumedMeals[todayDateKey],
-  });
+  // D11: only what the user marked counts toward the day.
+  const dayTracking = mealTracking[todayDateKey];
   const todaySnacks = snackLogs[todayDateKey] ?? [];
   const { eaten, loggedCount } = sumTrackedMacros(
     mealsForViewDate,
@@ -277,7 +264,7 @@ export function TodayScreen() {
   }
 
   function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
-    const previous = rawDayTracking?.[slot] ?? null;
+    const previous = dayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
     if (entry === null) {
       setUndo(null);
@@ -709,7 +696,7 @@ export function TodayScreen() {
       {addMealOpen && (
         <AddMealSheet
           dateKey={todayDateKey}
-          openSlots={sortedMeals.filter((m) => !rawDayTracking?.[m.slot]).map((m) => m.slot)}
+          openSlots={sortedMeals.filter((m) => !dayTracking?.[m.slot]).map((m) => m.slot)}
           onLogSlot={(slot, entry) => handleAteSomethingElse(slot, entry)}
           onLogExtra={handleSnackLogged}
           onClose={() => setAddMealOpen(false)}

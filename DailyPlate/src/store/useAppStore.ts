@@ -120,7 +120,6 @@ import {
 import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
-import { assumedSlots } from "@/utils/assumedMeals";
 import { pantryKey } from "@/utils/grocery";
 import { isLeftoverMeal, leftoverMoveTargets, moveLeftover, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
@@ -143,14 +142,12 @@ function mealsForDate(
 export type PreferenceKind = "favoriteChip" | "favoriteCustom" | "avoidChip" | "avoidCustom" | "avoidProtein" | "cuisine";
 
 /**
- * Meals still to come that use this recipe: today and later, not logged or assumed eaten (D11),
- * not kept, and not on a locked meal or day. Q3: a new dislike replaces these.
+ * Meals still to come that use this recipe: today and later, not logged, not kept, and not on a
+ * locked meal or day. Q3: a new dislike replaces these.
  */
 export function upcomingRecipeMeals(
-  s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey" | "mealTracking" | "lockedMeals" | "lockedDays"> &
-    Partial<Pick<AppState, "userProfile" | "unassumedMeals">>,
+  s: Pick<AppState, "dailyPlans" | "plannedMeals" | "todayDateKey" | "mealTracking" | "lockedMeals" | "lockedDays">,
   recipeId: string,
-  now: Date = new Date(),
 ): { dateKey: string; slot: MealSlotId }[] {
   const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
   keys.add(s.todayDateKey);
@@ -158,20 +155,9 @@ export function upcomingRecipeMeals(
   for (const dateKey of [...keys].sort()) {
     if (s.lockedDays.includes(dateKey)) continue;
     const meals = mealsForDate(s, dateKey);
-    const assumed = new Set(
-      assumedSlots({
-        dateKey,
-        todayKey: s.todayDateKey,
-        meals,
-        tracking: s.mealTracking[dateKey],
-        now,
-        settings: s.userProfile,
-        unassumed: s.unassumedMeals?.[dateKey],
-      }),
-    );
     for (const m of meals) {
       if (m.recipe.id !== recipeId || m.kept) continue;
-      if (s.mealTracking[dateKey]?.[m.slot] || assumed.has(m.slot)) continue;
+      if (s.mealTracking[dateKey]?.[m.slot]) continue;
       if (isMealLocked(s.lockedMeals, dateKey, m.slot)) continue;
       out.push({ dateKey, slot: m.slot });
     }
@@ -200,14 +186,13 @@ function replaceRecipeInPlan(get: () => AppState, recipeId: string): ReplacedMea
 
 /**
  * D13: the meals eaten changed from `prevSlots` to the profile's slots. From today on, on days
- * that already have a plan (not locked): a meal turned off is removed unless it was eaten,
- * assumed eaten (D11) or locked; a meal turned on gets a recipe, except today once its time has
- * passed (D11 would count it as eaten). Returns the new plans, or null when nothing changes.
+ * that already have a plan (not locked): a meal turned off is removed unless it was logged or
+ * locked; a meal turned on gets a recipe, today included (D11: nothing is assumed eaten).
+ * Returns the new plans, or null when nothing changes.
  */
 function plansAfterMealSlotChange(
   s: AppState,
   prevSlots: MealSlotId[],
-  now: Date = new Date(),
 ): Pick<AppState, "dailyPlans" | "plannedMeals" | "mealTracking"> | null {
   if (!s.userProfile) return null;
   const nextSlots = slotsForMealsPerDay(s.userProfile);
@@ -225,21 +210,8 @@ function plansAfterMealSlotChange(
     const meals = mealsForDate(working, dateKey);
     if (meals.length === 0) continue; // An unplanned day stays empty (D12 plans today).
     const tracking = working.mealTracking[dateKey];
-    const assumedFor = (list: PlannedMeal[]) =>
-      new Set(
-        assumedSlots({
-          dateKey,
-          todayKey: working.todayDateKey,
-          meals: list,
-          tracking,
-          now,
-          settings: working.userProfile,
-          unassumed: working.unassumedMeals[dateKey],
-        }),
-      );
-    const assumed = assumedFor(meals);
     const keepsRemoved = (m: PlannedMeal) =>
-      tracking?.[m.slot] != null || assumed.has(m.slot) || isMealLocked(working.lockedMeals, dateKey, m.slot);
+      tracking?.[m.slot] != null || isMealLocked(working.lockedMeals, dateKey, m.slot);
     let next = meals.filter((m) => !removed.includes(m.slot) || keepsRemoved(m));
 
     const toAdd = added.filter((slot) => !next.some((m) => m.slot === slot));
@@ -247,14 +219,11 @@ function plansAfterMealSlotChange(
       const opts = buildGenerateOptions(working, undefined, dateKey);
       if (opts) {
         const fresh = generateSlotsPlan(library, opts, toAdd, new Set(next.map((m) => m.recipe.id)));
-        // Today: a meal whose time has passed would count as eaten at once, so it starts tomorrow.
+        // D11: nothing is assumed eaten, so a meal turned on applies today too.
         const order = opts.slots;
-        const candidate = [...next, ...fresh].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot));
-        const assumedAfter = assumedFor(candidate);
-        const kept = fresh.filter((m) => !assumedAfter.has(m.slot));
-        if (kept.length > 0) {
+        if (fresh.length > 0) {
           next = applySlotBeverageDefaults(
-            [...next, ...kept].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)),
+            [...next, ...fresh].sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)),
             working.lastBeverageBySlot,
             next,
           );
@@ -776,7 +745,7 @@ export interface AppState {
   pendingBarcodes: string[];
   /** Dev panel: a question to show on Today right away (not persisted). */
   devForcedQuestionId: string | null;
-  /** D11: meals the user unmarked from "Assumed", by day. */
+  /** Unused since D11 removed assumed meals; kept so older saves and synced data still load. */
   unassumedMeals: Record<string, MealSlotId[]>;
   /** S10: "Made the whole recipe?" answered No, as "date:slot". */
   leftoverOfferDeclined: string[];
@@ -969,7 +938,6 @@ export interface AppState {
   /** Put plans back (Undo after placing leftovers). */
   restoreDailyPlans: (plans: Record<string, PlannedMeal[]>) => void;
   /** D11: tap "Assumed" to unmark a meal for that day. */
-  unassumeMeal: (dateKey: string, slot: MealSlotId) => void;
   /** G7: set (or clear with null) how much of an ingredient is at home. */
   setPantryAmount: (name: string, amount: PantryAmount | null) => void;
   /** Remove one side from a meal. */
@@ -2438,14 +2406,6 @@ export const useAppStore = create<AppState>()(
       restoreDailyPlans: (plans) =>
         set((s) => ({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals })),
 
-      unassumeMeal: (dateKey, slot) =>
-        set((s) => {
-          const day = s.unassumedMeals[dateKey] ?? [];
-          if (day.includes(slot)) return {};
-          // Only today matters; older days are dropped.
-          return { unassumedMeals: { [dateKey]: [...day, slot] } };
-        }),
-
       setPantryAmount: (name, amount) =>
         set((s) => {
           const key = pantryKey(name);
@@ -2978,18 +2938,8 @@ function portionedPlans(
     const lockedSlots = new Set(
       meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
     );
-    // Meals already logged as eaten keep the amounts they were eaten at; so do meals assumed
-    // eaten by time of day (D11), which a re-balance must not shrink.
+    // Meals already logged as eaten keep the amounts they were eaten at.
     const day = s.mealTracking[dateKey] ?? {};
-    const assumed = assumedSlots({
-      dateKey,
-      todayKey: s.todayDateKey,
-      meals,
-      tracking: day,
-      now: new Date(),
-      settings: s.userProfile,
-      unassumed: s.unassumedMeals[dateKey],
-    });
     const fixedSlots = new Set([
       ...meals
         .filter((m) => {
@@ -2997,8 +2947,6 @@ function portionedPlans(
           return entry != null && entry.status !== "skipped";
         })
         .map((m) => m.slot),
-      // A meal not sized yet (e.g. a plan made this afternoon) is sized first, then held.
-      ...assumed.filter((slot) => meals.find((m) => m.slot === slot)?.portion != null),
     ]);
     // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
     const movedSlots = new Set(
