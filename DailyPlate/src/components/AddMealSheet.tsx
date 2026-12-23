@@ -4,6 +4,8 @@ import type { MealSlotId, MealTrackingEntry } from "@/types";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { MealBuilder } from "@/components/MealBuilder";
 import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
+import { ScanButton } from "@/components/ScanButton";
+import { ScanPanel } from "@/components/ScanPanel";
 import { estimateEntry } from "@/utils/quickEstimate";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 
@@ -13,8 +15,9 @@ const chip = (on: boolean) =>
   }`;
 
 /**
- * L9: "Add meal" for a meal cooked on your own. Pick which meal it was (or an extra meal), then log
- * it by ingredients or a quick estimate. By ingredients, it can be saved as a recipe.
+ * L9: "Add meal" for a meal cooked on your own, and "I ate something else" on a planned meal. Both
+ * open on Describe it, with search, label entry, Scan and recent foods as smaller options below.
+ * Add meal first asks which meal it was, and also offers the home-cooked quick estimate.
  */
 export function AddMealSheet({
   dateKey,
@@ -40,7 +43,9 @@ export function AddMealSheet({
   const [slot, setSlot] = useState<MealSlotId | "extra" | null>(
     fixedSlot ?? (openSlots.length === 0 ? "extra" : null),
   );
-  const [tab, setTab] = useState<"ingredients" | "estimate">("ingredients");
+  const [estimating, setEstimating] = useState(false);
+  const [scanFile, setScanFile] = useState<File | null>(null);
+  const logSlot = slot === "extra" || slot === null ? undefined : slot;
 
   function finish(entry: MealTrackingEntry) {
     if (slot === "extra") onLogExtra(entry);
@@ -89,30 +94,56 @@ export function AddMealSheet({
 
           {slot && (
             <>
-              <div className="grid grid-cols-2 gap-1">
-                {(
-                  [
-                    ["ingredients", "By ingredients"],
-                    ["estimate", "Quick estimate"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setTab(id)}
-                    className={`min-h-[40px] rounded-xl text-sm font-semibold ${tab === id ? "bg-[#2563EB] text-white" : "bg-slate-100 text-slate-600"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {tab === "estimate" && (
-                <QuickEstimatePanel home onLog={(e) => finish(estimateEntry(dateKey, slot === "extra" ? undefined : slot, e))} />
+              {scanFile && (
+                <div className="pb-4">
+                  <ScanPanel
+                    file={scanFile}
+                    dateKey={dateKey}
+                    slot={logSlot}
+                    mode="meal"
+                    plannedMeal={null}
+                    target={null}
+                    forLabel={logSlot ? `for ${SLOT_LABELS[logSlot].toLowerCase()}` : ""}
+                    onLog={finish}
+                    onDone={() => setScanFile(null)}
+                  />
+                </div>
               )}
-              {/* Hidden, not removed, on the estimate tab: the foods already added stay in the list. */}
-              <div className={tab === "ingredients" ? "" : "hidden"}>
-                <MealBuilder dateKey={dateKey} slot={slot === "extra" ? undefined : slot} onLog={finish} />
+              {estimating && !scanFile && (
+                <div className="space-y-2 pb-4">
+                  <button
+                    type="button"
+                    onClick={() => setEstimating(false)}
+                    className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
+                  >
+                    ← Back to Describe it
+                  </button>
+                  <QuickEstimatePanel home onLog={(e) => finish(estimateEntry(dateKey, logSlot, e))} />
+                </div>
+              )}
+              {/* Hidden, not removed, during a scan or estimate: the foods already added stay in the list. */}
+              <div className={scanFile || estimating ? "hidden" : "pb-4"}>
+                <MealBuilder
+                  dateKey={dateKey}
+                  slot={logSlot}
+                  onLog={finish}
+                  readyToType
+                  otherWays={
+                    <>
+                      <ScanButton onPhoto={setScanFile} />
+                      {/* L9: Add meal only. Bought meals have their own (F6). */}
+                      {!fixedSlot && (
+                        <button
+                          type="button"
+                          onClick={() => setEstimating(true)}
+                          className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
+                        >
+                          Quick estimate
+                        </button>
+                      )}
+                    </>
+                  }
+                />
               </div>
             </>
           )}

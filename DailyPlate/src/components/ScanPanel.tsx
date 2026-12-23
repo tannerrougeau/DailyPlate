@@ -59,7 +59,8 @@ export function ScanPanel({
 }: {
   file: File;
   dateKey: string;
-  slot: MealSlotId;
+  /** undefined = an extra meal on the day. */
+  slot: MealSlotId | undefined;
   /** "snack" logs a snack entry; "meal" logs the meal slot. */
   mode: "snack" | "meal";
   /** Sent as context so the model can say whether the photo is the planned meal. */
@@ -86,7 +87,8 @@ export function ScanPanel({
   const waitingCodeRef = useRef<string | null>(null);
 
   const context: ScanContext = {
-    slot: slot as ScanContext["slot"],
+    // The scan service knows one snack slot; an extra meal has none, so it's sent as a snack.
+    slot: slot === "breakfast" || slot === "lunch" || slot === "dinner" ? slot : "snack",
     plannedMeal: plannedMeal
       ? { name: plannedMeal.recipe.name, ingredients: mealIngredients(plannedMeal).map((i) => i.name) }
       : undefined,
@@ -96,7 +98,7 @@ export function ScanPanel({
     if (!corrections || !photoRef.current) return;
     void saveCorrection(
       newCorrection({
-        slot,
+        slot: slot ?? "extra",
         plannedMealName: plannedMeal?.recipe.name ?? null,
         photo: photoRef.current.blob,
         path: pathRef.current,

@@ -616,7 +616,7 @@ function TodayLogMenu({
           <LogAction label="Adjust servings" hint="½, 1, 1½ or 2 servings, or grams eaten" onClick={() => run(onAdjust)} />
           <LogAction
             label="I ate something else"
-            hint="Log it by ingredients or a quick estimate, in this meal's place"
+            hint="Describe it, search or scan, in this meal's place"
             onClick={() => run(onSomethingElse)}
           />
           {onBuyToday && (

@@ -138,7 +138,7 @@ export function MealActionsMenu({
             <MenuAction
               icon={<Utensils className="h-5 w-5" />}
               label="I ate something else"
-              hint="Log it by ingredients or a quick estimate"
+              hint="Describe it, search or scan"
               onClick={() => run(onAteSomethingElse)}
             />
           )}

@@ -89,6 +89,7 @@ describe("Dropdowns open in place", () => {
     const files = [
       "components/CheckInSheet.tsx",
       "components/FoodSearchPanel.tsx",
+      "components/MealBuilder.tsx",
       "components/MealCard.tsx",
       "components/MicronutrientDetails.tsx",
       "components/ProfileRefineCards.tsx",

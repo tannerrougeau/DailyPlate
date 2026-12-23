@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { FoodSearchPanel } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
@@ -26,6 +26,7 @@ import {
   type WantedAmount,
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
+import { keepInPlace } from "@/utils/scrollAnchor";
 
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
@@ -34,6 +35,7 @@ type Row =
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
+ * Describe it comes first; search, label entry, `otherWays` and recent foods are smaller options below.
  * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
  */
 export function MealBuilder({
@@ -44,6 +46,8 @@ export function MealBuilder({
   forLabel,
   onLog,
   onRecipeSaved,
+  readyToType,
+  otherWays,
 }: {
   mode?: "log" | "recipe";
   dateKey: string;
@@ -54,6 +58,10 @@ export function MealBuilder({
   onLog: (entry: MealTrackingEntry) => void;
   /** recipe mode, "Save only". */
   onRecipeSaved?: (recipe: Recipe) => void;
+  /** Put the cursor in Describe it when the sheet opens. */
+  readyToType?: boolean;
+  /** The sheet's own smaller options (Scan, Quick estimate), below search. */
+  otherWays?: ReactNode;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const saveMyFood = useAppStore((s) => s.saveMyFood);
@@ -67,6 +75,7 @@ export function MealBuilder({
   // L9 offers to save it; off until the user ticks it.
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
+  const [recentOpen, setRecentOpen] = useState(false);
   const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
   const nextKey = useRef(0);
   const newKey = () => `row${nextKey.current++}`;
@@ -185,26 +194,35 @@ export function MealBuilder({
         </label>
       )}
 
+      <DescribeBox onFoods={addDescribed} readyToType={readyToType} />
+      <FoodSearchPanel key={searchKey} onPick={addFood} secondary />
+      {otherWays}
       {recent.length > 0 && (
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recent foods</p>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {recent.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => addFood(f)}
-                className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                + {shortName(f.name)}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={(e) => keepInPlace(e.currentTarget, () => setRecentOpen((o) => !o))}
+            aria-expanded={recentOpen}
+            className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
+          >
+            {recentOpen ? "Hide recent foods" : "Recent foods"}
+          </button>
+          {recentOpen && (
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {recent.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => addFood(f)}
+                  className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  + {shortName(f.name)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
-
-      <FoodSearchPanel key={searchKey} onPick={addFood} />
-      <DescribeBox onFoods={addDescribed} />
 
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
@@ -349,8 +367,14 @@ export function MealBuilder({
 }
 
 /** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
-function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[], text: string) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
+function DescribeBox({
+  onFoods,
+  readyToType,
+}: {
+  onFoods: (foods: DescribedFood[], text: string) => Promise<void>;
+  readyToType?: boolean;
+}) {
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -366,21 +390,11 @@ function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[], text: stri
       return;
     }
     setText("");
-    setOpen(false);
+    // Put the phone's keyboard away so the foods to check are visible.
+    boxRef.current?.blur();
     void onFoods(out.foods, text);
   }
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="min-h-[44px] w-full rounded-xl border border-slate-200 text-sm font-semibold text-[#2563EB]"
-      >
-        Describe it instead
-      </button>
-    );
-  }
   return (
     <form
       onSubmit={(e) => {
@@ -392,11 +406,12 @@ function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[], text: stri
       <label className="block text-sm font-semibold text-slate-900">
         Describe it
         <textarea
+          ref={boxRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
-          autoFocus
+          autoFocus={readyToType}
           placeholder="2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"
           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
@@ -406,18 +421,13 @@ function DescribeBox({ onFoods }: { onFoods: (foods: DescribedFood[], text: stri
           {message}
         </p>
       )}
-      <div className="mt-2 flex gap-2">
-        <button
-          type="submit"
-          disabled={busy || text.trim().length < 2}
-          className="min-h-[44px] flex-1 rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
-        >
-          {busy ? "Finding the foods…" : "Add these foods"}
-        </button>
-        <button type="button" onClick={() => setOpen(false)} className="min-h-[44px] px-2 text-sm font-semibold text-slate-500">
-          Cancel
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={busy || text.trim().length < 2}
+        className="mt-2 min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
+      >
+        {busy ? "Finding the foods…" : "Add these foods"}
+      </button>
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
         Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA.
       </p>
