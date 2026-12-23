@@ -340,6 +340,18 @@ describe("L10: missing or vague amounts get a typical amount", () => {
     expect(refineDescribed("toast and a pat of butter", [f("toast"), f("butter")])[1]).toMatchObject({ amount: 1, unit: "tsp", typical: true });
     expect(refineDescribed("2 handfuls of cashews", [f("cashews")])[0]).toMatchObject({ amount: 2, unit: "oz" });
   });
+  it("\"Pork chop 4oz. Medium serving of noodles\": the pork keeps 4 oz; the noodles get the usual portion, marked to check (Item 61)", () => {
+    const text = "Pork chop 4oz. Medium serving of noodles";
+    // The AI may give no amount, "1 serving" or "1 medium" for the noodles: each becomes the usual portion, marked.
+    for (const noodles of [f("noodles"), f("noodles", 1, "serving"), f("noodles", 1, "medium")]) {
+      const [pork, n] = refineDescribed(text, [f("pork chop", 4, "oz"), noodles]);
+      expect(pork).toEqual(f("pork chop", 4, "oz"));
+      expect(n).toMatchObject({ name: "noodles", amount: null, unit: null, typical: true });
+    }
+    const l = line(rice, RICE, { amount: null, unit: null, typical: true });
+    expect(amountOf(l)).toBe("1 cup, cooked");
+    expect(l.typical).toBe(true);
+  });
   it("or when the AI gives the word as the unit; a stated amount is kept", () => {
     expect(refineDescribed("x", [f("walnuts", 1, "handful")])[0]).toMatchObject({ amount: 1, unit: "oz", typical: true });
     expect(refineDescribed("2 oz almonds", [f("almonds", 2, "oz")])[0]).toEqual(f("almonds", 2, "oz"));

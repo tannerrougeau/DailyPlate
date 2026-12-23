@@ -8,6 +8,7 @@ import type { PlannedMeal, Recipe } from "@/types";
 import { RollingWeekCalendar } from "@/components/RollingWeekCalendar";
 import { useAppStore } from "@/store/useAppStore";
 import {
+  appDay,
   dateKeysInclusive,
   fromDateKey,
   isDateKeyBefore,
@@ -56,7 +57,7 @@ export function PlanScreen() {
   const selectedDateSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const visibleDays = useMemo(
     () =>
-      rollingVisibleWeeks(new Date(), 5 + extraFutureWeeks)
+      rollingVisibleWeeks(appDay(), 5 + extraFutureWeeks)
         .flat()
         .map((d) => toDateKey(d)),
     [extraFutureWeeks],

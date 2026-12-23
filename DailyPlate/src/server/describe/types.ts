@@ -11,7 +11,9 @@ export type DescribedFood = {
 };
 
 export type DescribeErrorCode = "bad_request" | "limit_reached" | "describe_failed";
-export type DescribeResponse = { foods: DescribedFood[] } | { error: DescribeErrorCode };
+export type DescribeResponse =
+  | { foods: DescribedFood[] }
+  | { error: DescribeErrorCode; cause?: import("../scan/providers/claude").ProviderFailure };
 
 export type DescribeOptions = { signal?: AbortSignal; timeLeftMs?: () => number };
 export interface DescribeProvider {

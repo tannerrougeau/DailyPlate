@@ -4,7 +4,7 @@
  */
 import { DEVICE_HEADER } from "../scan/handler";
 import { checkAndCount, sha256Hex, type LimitCheck, type ScanCounter } from "../scan/limits";
-import { describeProviderError } from "../scan/providers/claude";
+import { describeProviderError, providerFailure, type ProviderFailure } from "../scan/providers/claude";
 import { DESCRIBE_MAX_CHARS, type DescribeErrorCode, type DescribeProvider, type DescribeResponse } from "./types";
 
 export const DESCRIBE_DEADLINE_MS = 20_000;
@@ -23,7 +23,8 @@ export type DescribeDeps = {
 const STATUS: Record<DescribeErrorCode, number> = { bad_request: 400, limit_reached: 429, describe_failed: 502 };
 const reply = (body: DescribeResponse, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const fail = (error: DescribeErrorCode) => reply({ error }, STATUS[error]);
+const fail = (error: DescribeErrorCode, cause?: ProviderFailure) =>
+  reply(cause ? { error, cause } : { error }, STATUS[error]);
 
 export async function handleDescribeRequest(req: Request, deps: DescribeDeps): Promise<Response> {
   const log = deps.log ?? ((m: string) => console.error(m));
@@ -34,7 +35,7 @@ export async function handleDescribeRequest(req: Request, deps: DescribeDeps): P
   const provider = deps.provider;
   if (!provider) {
     log("food-describe: unknown SCAN_PROVIDER; no provider configured");
-    return fail("describe_failed");
+    return fail("describe_failed", "no_provider");
   }
 
   const device = (req.headers.get(DEVICE_HEADER) ?? "").trim().slice(0, 100);
@@ -61,7 +62,7 @@ export async function handleDescribeRequest(req: Request, deps: DescribeDeps): P
     return reply({ foods });
   } catch (e) {
     log(`food-describe: ${provider.name}/${provider.model} failed after ${Date.now() - started} ms: ${describeProviderError(e)}`);
-    return fail("describe_failed");
+    return fail("describe_failed", providerFailure(e));
   } finally {
     clearTimeout(timer);
   }

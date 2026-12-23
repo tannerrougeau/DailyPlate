@@ -3,7 +3,7 @@ import { ChefHat, X } from "lucide-react";
 import type { MealSlotId, Recipe } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
 import { formatQty } from "@/utils/grocery";
-import { fromDateKey } from "@/utils/date";
+import { appDay, fromDateKey } from "@/utils/date";
 import { countsFromOverride, formatHouseholdServingSplit, householdMultiplierFor, resolveHouseholdCounts } from "@/utils/household";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { scaledIngredientsForMeal } from "@/utils/recipeDisplay";
@@ -65,7 +65,7 @@ export function MealPrepSheet({
 
   const startDate = defaultStartDateKey
     ? fromDateKey(defaultStartDateKey)
-    : new Date();
+    : appDay();
 
   const pickerKeys = useMemo(
     () => mealPrepDayPickerKeys(startDate, placement.daysNeeded, lockedDays),

@@ -62,9 +62,10 @@ Fixed items come off the top, the rest is shared by meal, and any freed share mo
 - **D8. Past days never change.** Automatic re-sizing applies to today and future days only, and skips kept, eaten and locked meals. *Live*
 - **D9. Meal ceiling:** when one meal goes above 60% of the daily target, the app shows a note with Keep or Spread out (Spread out moves some into a snack, adding one if the snack is at its cap). Keep is remembered for that meal setup (which meals, their sizes, number of snacks) and shows in Settings with Reset. The note returns only if the setup changes or the meal rises more than 10 percentage points above the share that was kept. Missing a day's target is acceptable. *Live*
 - **D10. One-day skip:** logging a meal as Skipped offers to move its calories to that day's remaining open meals; nothing moves without a Yes. *Live*
-- **D11. Time of day:** using the phone's local time, meals not marked by a set time are assumed eaten as planned (default: breakfast after 11 am, lunch after 3 pm), so opening the app at dinner shows the right amount left. Assumed meals are labeled; unmarking one that day re-adjusts the rest, and the feature can be turned off in Settings. Assumed meals don't count as logged for follow-ups (T6, Q6). *Live*
+- **D11. Time of day:** using the phone's local time, meals not marked by a set time are assumed eaten as planned (default: breakfast after 11 am, lunch after 4 pm), so opening the app at dinner shows the right amount left. Assumed meals are greyed out and labeled; unmarking one that day re-adjusts the rest, and the feature can be turned off in Settings. Assumed meals don't count as logged for follow-ups (T6, Q6). *Live*
 - **D12. Today is always planned:** if the app opens on a day with no plan, today is generated automatically, using the user's likes, dislikes and variety (Q3, Q4) and leaving locked or kept meals alone. The calendar is only needed for planning ahead and the grocery list. *Live*
 - **D13. Changing which meals are eaten:** turning a meal on or off in Settings saves right away and the meal split updates at once. From today on (meals not yet eaten), that meal is added or removed and the other meals re-size to fit. *Live*
+- **D14. The day starts at 2 am:** between midnight and 2 am the app still shows the previous day, and anything logged then counts toward it. The new day, and its automatic plan (D12), begins at 2 am local time. *Live*
 
 ## Sizing a meal
 
@@ -164,6 +165,7 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-012 | Dec 22 | Disliked Cottage Cheese Pudding on a planned breakfast | It stayed on breakfast on later days | Taken off today (if not eaten) and every future day, each replaced with another breakfast that fits, with an undo | Q3 | Live |
 | S-013 | Dec 22 | User never generates meals from the calendar | Days without a plan stay empty | Opening the app on a day with no plan generates today automatically | D12 | Live |
 | S-014 | Dec 22 | Turned lunch on in Settings (had breakfast and dinner only) | The change didn't stay, and the meal split didn't show lunch | Saved right away; the split shows lunch at once; lunch is added from today on and the other meals re-size | D13 | Live |
+| S-015 | Dec 22 | 5:40 pm, nothing logged today | Breakfast and lunch still showed as normal, unmarked meals | Breakfast assumed from 11 am and lunch from 4 pm, both greyed out and labeled; dinner never assumed | D11 | Live |
 
 ## Open questions
 

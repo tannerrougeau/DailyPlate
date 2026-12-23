@@ -818,3 +818,105 @@ describe("S-014 (D13): turning lunch on in Settings (had breakfast and dinner on
     expect(store.getState().dailyPlans).toBe(before);
   });
 });
+
+describe("S-015 (D11): 5:40 pm, nothing logged today", () => {
+  const today = "2026-12-14";
+  const plan = () => [
+    meal("breakfast", byName("Cottage Cheese Pudding")),
+    meal("lunch", recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!),
+    meal("dinner", byName("Turkey & Black Bean Chili")),
+  ];
+
+  it("breakfast is assumed from 11 am and lunch from 4 pm; dinner never", async () => {
+    const { assumedSlots } = await import("@/utils/assumedMeals");
+    const base = { dateKey: today, todayKey: today, meals: plan(), tracking: undefined, settings: {} };
+    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 17, 40) })).toEqual(["breakfast", "lunch"]);
+    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 15, 40) })).toEqual(["breakfast"]);
+    expect(assumedSlots({ ...base, now: new Date(2026, 11, 14, 23, 59) })).not.toContain("dinner");
+  });
+
+  it("Today shows both greyed out and labeled Assumed; tapping one unmarks it for today", async () => {
+    vi.setSystemTime(new Date(2026, 11, 14, 17, 40));
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({});
+    const meals = plan();
+    useAppStore.setState({ todayDateKey: today, dailyPlans: { [today]: meals }, plannedMeals: meals, mealTracking: {}, unassumedMeals: {} });
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TodayMealRow } = await import("@/components/TodayMealRow");
+    const { withAssumed } = await import("@/utils/assumedMeals");
+    const tracking = withAssumed({ dateKey: today, todayKey: today, meals, tracking: undefined, now: new Date(), settings: useAppStore.getState().userProfile });
+    const row = (m: PlannedMeal) =>
+      renderToStaticMarkup(
+        createElement(TodayMealRow, { meal: m, dateKey: today, expanded: false, upNext: false, trackingEntry: tracking?.[m.slot], onToggleExpand: () => {}, onLog: () => {} }),
+      );
+    for (const m of meals.slice(0, 2)) {
+      const html = row(m);
+      expect(html).toContain("data-assumed");
+      expect(html).toMatch(/grayscale/);
+      expect(html).toContain(">Assumed<");
+    }
+    expect(row(meals[2]!)).not.toContain("data-assumed");
+    useAppStore.getState().unassumeMeal(today, "breakfast");
+    const after = withAssumed({ dateKey: today, todayKey: today, meals, tracking: undefined, now: new Date(), settings: useAppStore.getState().userProfile, unassumed: useAppStore.getState().unassumedMeals[today] });
+    expect(after?.breakfast).toBeUndefined();
+    expect(after?.lunch?.assumed).toBe(true);
+  });
+
+  it("a bought breakfast is greyed out and labeled too, not shown as an unmarked meal", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { BoughtMealCard } = await import("@/components/BoughtMealCard");
+    const m = plan()[0]!;
+    const props = { meal: m, slot: "breakfast" as const, dateKey: today, target: { calories: 500, protein: 30 }, onLog: () => {}, onCookInstead: () => {} };
+    const html = renderToStaticMarkup(createElement(BoughtMealCard, { ...props, assumed: true, onUnassume: () => {} }));
+    expect(html).toContain("data-assumed");
+    expect(html).toContain(">Assumed<");
+    expect(renderToStaticMarkup(createElement(BoughtMealCard, props))).not.toContain("data-assumed");
+  });
+
+  it("Today's clock refreshes when the app comes back on screen (a phone pauses timers in the background)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../hooks/useMinuteClock.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/addEventListener\("visibilitychange"/);
+  });
+});
+
+describe("D14: the day starts at 2 am", () => {
+  it("at 1:30 am the app still shows the previous day; a log counts toward it; the new day starts at 2 am", async () => {
+    const { appTodayKey } = await import("@/utils/date");
+    expect(appTodayKey(new Date(2026, 11, 15, 1, 30))).toBe("2026-12-14");
+    expect(appTodayKey(new Date(2026, 11, 15, 1, 59))).toBe("2026-12-14");
+    expect(appTodayKey(new Date(2026, 11, 15, 2, 0))).toBe("2026-12-15");
+    expect(appTodayKey(new Date(2026, 11, 14, 23, 0))).toBe("2026-12-14");
+    // Across a month and a year.
+    expect(appTodayKey(new Date(2027, 0, 1, 0, 30))).toBe("2026-12-31");
+
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false });
+    const meals = [meal("dinner", byName("Turkey & Black Bean Chili"))];
+    useAppStore.setState({
+      todayDateKey: "2026-12-14",
+      dailyPlans: { "2026-12-14": meals },
+      plannedMeals: meals,
+      mealTracking: {},
+      autoPlannedDateKey: null,
+      lockedDays: [],
+      lockedMeals: [],
+    });
+    vi.setSystemTime(new Date(2026, 11, 15, 1, 30));
+    useAppStore.getState().ensureTodaySynced();
+    expect(useAppStore.getState().planTodayIfEmpty()).toBe(false);
+    const s = useAppStore.getState();
+    expect(s.todayDateKey).toBe("2026-12-14");
+    expect(s.dailyPlans["2026-12-15"]).toBeUndefined();
+    s.setMealTracking(s.todayDateKey, "dinner", { status: "all", loggedAt: new Date().toISOString() } as MealTrackingEntry);
+    expect(useAppStore.getState().mealTracking["2026-12-14"]?.dinner?.status).toBe("all");
+
+    vi.setSystemTime(new Date(2026, 11, 15, 2, 0));
+    useAppStore.getState().ensureTodaySynced();
+    expect(useAppStore.getState().planTodayIfEmpty()).toBe(true);
+    expect(useAppStore.getState().todayDateKey).toBe("2026-12-15");
+    expect(useAppStore.getState().dailyPlans["2026-12-15"]!.length).toBeGreaterThan(0);
+  });
+});

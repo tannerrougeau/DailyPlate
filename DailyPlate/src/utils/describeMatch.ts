@@ -49,6 +49,8 @@ export const VAGUE_AMOUNTS: Record<string, { amount: number; unit: string }> = {
 };
 const VAGUE = new RegExp(`\\b(?:(\\d+(?:\\.\\d+)?|a|an|one|two|three)\\s+)?(${Object.keys(VAGUE_AMOUNTS).join("|")})(?:e?s)?\\s+of\\s+((?:[a-z'-]+\\s*){1,4})`, "gi");
 const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+/** "a medium serving of noodles", "a normal portion of rice": the usual portion, marked to check (L10). */
+const SIZED_SERVING = /\b(?:small|medium|regular|normal|average|typical|standard|large|big)\s+(?:serving|portion|helping|plate|bowl)s?\s+of\s+((?:[a-z'-]+\s*){1,4})/gi;
 
 /** A described food with a typical amount filled in, marked so the row says "typical amount, check it". */
 export type CheckedFood = DescribedFood & { typical?: boolean };
@@ -76,7 +78,10 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
     word: m[2]!,
     of: foodWords(m[3]!),
   }));
+  const sized = [...text.toLowerCase().matchAll(SIZED_SERVING)].map((m) => foodWords(m[1]!));
   return out.map((f) => {
+    const name0 = foodWords(f.name);
+    if (sized.some((of) => of.some((w) => name0.includes(w)))) return { ...f, amount: null, unit: null, typical: true };
     const unitWord = (f.unit ?? "").toLowerCase().replace(/e?s$/, "");
     if (VAGUE_AMOUNTS[unitWord]) {
       const v = VAGUE_AMOUNTS[unitWord]!;

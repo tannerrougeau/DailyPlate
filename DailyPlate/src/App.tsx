@@ -18,6 +18,7 @@ import { AccountSheets } from "@/components/AccountSheets";
 import { accountsAvailable } from "@/sync/supabase";
 import { useSyncUi } from "@/sync/syncEngine";
 import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate, autoPlanReady } from "@/sync/accountGate";
+import { appTodayKey } from "@/utils/date";
 
 export default function App() {
   const nav = useAppStore((s) => s.nav);
@@ -76,7 +77,14 @@ export default function App() {
     };
     run();
     document.addEventListener("visibilitychange", run);
-    return () => document.removeEventListener("visibilitychange", run);
+    // D14: an app left open rolls over to the new day, and plans it, at 2 am.
+    const id = window.setInterval(() => {
+      if (useAppStore.getState().todayDateKey !== appTodayKey()) run();
+    }, 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", run);
+      window.clearInterval(id);
+    };
   }, [canAutoPlan]);
 
   useEffect(() => {
