@@ -25,7 +25,7 @@ Eight rules sit above everything else; any new rule must fit inside them.
 - **P5. Settings change only with a Yes.** Settings and preferences change only after the user says yes, and every change can be undone. Day-to-day meal sizing may adjust on its own when it shows a note and can be declined. *Live*
 - **P6. Best available, never good or bad.** When a meal is bought, skipped or off-plan, treat it as the best option the user had. State how it fits the targets ("about 80 kcal under and 18 g short on protein for lunch") and offer at most one simple improvement ("add a milk or Greek yogurt"). Never label foods or habits as good, bad, clean or cheat, and never count slips; the next suggestion builds on what the user actually does. *Live*
 - **P7. Consistent beats perfect.** An estimate applied the same way every time still guides intake: steady errors cancel out in trends, and check-ins recalibrate targets from real progress. Improve accuracy where it's cheap, but never block logging for it. *Live*
-- **P8. Plain confirmations:** whenever the app asks the user to confirm, it says what will change in one short line of everyday words, and the buttons name the action (Save / Cancel, Remove / Keep). *Proposed*
+- **P8. Plain confirmations:** whenever the app asks the user to confirm, it says what will change in one short line of everyday words, and the buttons name the action (Save / Cancel, Remove / Keep). *Live*
 
 ## Daily targets
 

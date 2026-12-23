@@ -4,6 +4,7 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { PendingBarcodeNotice } from "@/components/PendingBarcodeNotice";
 import { BottomNav } from "@/components/BottomNav";
 import { DislikeUndoToast } from "@/components/DislikeUndoToast";
+import { ConfirmHost } from "@/components/ConfirmHost";
 import { SideNav } from "@/components/SideNav";
 import { GroceryScreen } from "@/screens/GroceryScreen";
 import { PlanScreen } from "@/screens/PlanScreen";
@@ -145,6 +146,7 @@ export default function App() {
       </main>
       <BottomNav />
       <DislikeUndoToast />
+      <ConfirmHost />
       <AccountSheets />
     </div>
   );

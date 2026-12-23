@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock, X } from "lucide-react";
 import { MealCard } from "@/components/MealCard";
+import { confirmAction, notify } from "@/components/ConfirmHost";
+import { clearDayConfirm, planDaysConfirm, planDaysNotice, replaceDayConfirm } from "@/utils/confirmWords";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import type { PlannedMeal, Recipe } from "@/types";
 import { RollingWeekCalendar } from "@/components/RollingWeekCalendar";
@@ -102,27 +104,16 @@ export function PlanScreen() {
     setRangeAnchor(null);
   }
 
-  function handleGenerateSelected() {
+  async function handleGenerateSelected() {
     const unlocked = selectedKeys.filter((key) => !lockedDays.includes(key));
     const lockedCount = selectedKeys.length - unlocked.length;
     if (unlocked.length === 0) {
-      window.alert(
-        lockedCount > 0
-          ? `${lockedCount} locked ${lockedCount === 1 ? "day" : "days"} will be skipped.`
-          : "Select days first.",
-      );
+      void notify(planDaysNotice(lockedCount));
       return;
     }
     const withMeals = unlocked.filter((key) => mealsOn(key).length > 0);
-    let message = "";
-    if (withMeals.length > 0) {
-      message = `Replace meals on ${withMeals.length} ${withMeals.length === 1 ? "day" : "days"}?`;
-    }
-    if (lockedCount > 0) {
-      const skip = `${lockedCount} locked ${lockedCount === 1 ? "day" : "days"} will be skipped.`;
-      message = message ? `${message} ${skip}` : skip;
-    }
-    if (message && !window.confirm(message)) return;
+    const ask = planDaysConfirm(withMeals.length, lockedCount);
+    if (ask && !(await confirmAction(ask))) return;
     generateForDateKeys(unlocked);
     exitSelectMode();
   }
@@ -223,17 +214,13 @@ export function PlanScreen() {
           onClose={() => setSelectedPlanDateKey(null)}
           onGoToDay={(key) => setSelectedPlanDateKey(key)}
           onToggleLock={() => toggleDayLock(selectedDateKey)}
-          onRegenerate={() => {
-            if (selectedMeals.length > 0) {
-              const ok = window.confirm("Replace meals on this day?");
-              if (!ok) return;
-            }
+          onRegenerate={async () => {
+            if (selectedMeals.length > 0 && !(await confirmAction(replaceDayConfirm(formatDayHeading(selectedDateKey))))) return;
             generateDay(selectedDateKey);
           }}
-          onClearDay={() => {
+          onClearDay={async () => {
             if (selectedMeals.length === 0) return;
-            const ok = window.confirm(`Remove meals for ${formatDayHeading(selectedDateKey)}?`);
-            if (!ok) return;
+            if (!(await confirmAction(clearDayConfirm(formatDayHeading(selectedDateKey))))) return;
             clearDayMeals(selectedDateKey);
           }}
           onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}

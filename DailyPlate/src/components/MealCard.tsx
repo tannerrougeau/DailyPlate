@@ -557,7 +557,7 @@ export function MealCard({
               const previous = ateSomethingElse(effectiveDateKey, slot, entry);
               if (!previous) return;
               setSizeUndo({
-                message: `Logged ${entry.note?.trim() || "something else"} instead; the rest of the day is re-sized`,
+                message: `Logged ${entry.note?.trim() || "something else"} instead. The rest of today now fits`,
                 undo: () => restoreDay(effectiveDateKey, previous.meals, previous.tracking),
               });
             }}
