@@ -566,21 +566,23 @@ function UnsureRow({
               </span>
             </button>
           ))}
-          <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
-            Search for something else
-          </button>
-          {item.brand && (
-            <button
-              type="button"
-              onClick={() => {
-                setFromLabel(true);
-                onSearch();
-              }}
-              className="ml-4 min-h-[40px] text-sm font-semibold text-[#2563EB]"
-            >
-              Enter from a label
+          <div className="flex flex-wrap gap-x-4">
+            <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+              Search for something else
             </button>
-          )}
+            {item.brand && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFromLabel(true);
+                  onSearch();
+                }}
+                className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
+              >
+                Enter from a label
+              </button>
+            )}
+          </div>
         </div>
       )}
       {searching && (
