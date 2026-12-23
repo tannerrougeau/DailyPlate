@@ -207,7 +207,8 @@ export function proteinTopUp(proteinGap: number): string | null {
 /** Log a found or typed food in place of a planned meal (existing log fields only). */
 export function foodLogFromFood(
   date: string,
-  slot: import("@/types").MealSlotId,
+  /** undefined = an extra meal on the day. */
+  slot: import("@/types").MealSlotId | undefined,
   food: FoodItem,
   servings: number,
   source: "manual" | "scan" = "manual",
@@ -218,7 +219,7 @@ export function foodLogFromFood(
     note: servings === 1 ? name : `${name} · ${servings} servings`,
     loggedAt: new Date().toISOString(),
     date,
-    slot,
+    ...(slot ? { slot } : {}),
     source,
     portionMultiplier: servings,
     calories: Math.round(food.calories * servings),

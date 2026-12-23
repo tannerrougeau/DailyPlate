@@ -1,0 +1,115 @@
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it } from "vitest";
+import { AddMealSheet } from "@/components/AddMealSheet";
+import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
+import { useAppStore } from "@/store/useAppStore";
+import { recipeLibrary } from "@/recipes/recipeLibrary";
+import type { MealSlotId, PlannedMeal } from "@/types";
+import { foodLogFromFood } from "@/utils/foodSearch";
+import type { FoodItem } from "@/utils/foodTypes";
+
+const egg: FoodItem = {
+  id: "usda:1",
+  source: "usda",
+  sourceId: "1",
+  name: "Egg, scrambled",
+  servingLabel: "100 g",
+  servingGrams: 100,
+  calories: 150,
+  protein: 10,
+  carbs: 2,
+  fat: 11,
+  generic: true,
+};
+
+const sheet = (props: { fixedSlot?: MealSlotId; openSlots?: MealSlotId[] }) =>
+  renderToStaticMarkup(
+    createElement(AddMealSheet, {
+      dateKey: "2026-12-23",
+      openSlots: props.openSlots ?? [],
+      fixedSlot: props.fixedSlot,
+      onLogSlot: () => {},
+      onLogExtra: () => {},
+      onClose: () => {},
+    }),
+  );
+const somethingElse = () => sheet({ fixedSlot: "lunch", openSlots: ["lunch"] });
+/** No planned meals left, so it goes straight to an extra meal. */
+const addMeal = () => sheet({});
+
+/** Every text is there, in this order. */
+function expectOrder(html: string, texts: string[]) {
+  const at = texts.map((t) => html.indexOf(t));
+  texts.forEach((t, i) => expect(at[i], t).toBeGreaterThan(-1));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+}
+
+const ORDER = ["<textarea", "Add these foods", "Search a food by name", "Enter from a label", "Scan</button>"];
+
+// The server render reads the store's initial state.
+beforeEach(() => {
+  useAppStore.getInitialState().myFoods = [egg];
+});
+
+describe("Item 64: Describe it comes first", () => {
+  it("I ate something else: Describe it, then search, label, Scan and Recent foods", () => {
+    expectOrder(somethingElse(), [...ORDER, "Recent foods"]);
+  });
+
+  it("Add meal: the same order, with Quick estimate as a smaller option", () => {
+    expectOrder(addMeal(), [...ORDER, "Quick estimate", "Recent foods"]);
+  });
+
+  it("the box is open and ready to type, and Add these foods is the only filled button", () => {
+    for (const html of [somethingElse(), addMeal()]) {
+      expect(html).toMatch(/<textarea[^>]*autofocus/i);
+      expect(html).not.toContain("Describe it instead");
+      const filled = [...html.matchAll(/<button[^>]*bg-\[#2563EB\][^>]*>([^<]*)/g)].map((m) => m[1]);
+      expect(filled).toEqual(["Add these foods"]);
+    }
+  });
+
+  it("I ate something else has no Quick estimate", () => {
+    expect(somethingElse()).not.toMatch(/estimate/i);
+  });
+
+  it("Recent foods stay behind the button until it's tapped", () => {
+    for (const html of [somethingElse(), addMeal()]) {
+      expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Recent foods<\/button>/);
+      expect(html).not.toContain("+ Egg");
+    }
+  });
+
+  it("no Recent foods button when there are none", () => {
+    useAppStore.getInitialState().myFoods = [];
+    expect(somethingElse()).not.toContain("Recent foods");
+  });
+
+  it("Add meal asks which meal first, then shows Describe it", () => {
+    const html = sheet({ openSlots: ["lunch"] });
+    expect(html).toContain("Which meal was it?");
+    expect(html).not.toContain("<textarea");
+  });
+
+  it("a bought meal still opens on its quick estimate (F6)", () => {
+    const meal: PlannedMeal = { slot: "lunch", recipe: recipeLibrary.find((r) => r.mealSlots.includes("lunch"))! } as PlannedMeal;
+    const html = renderToStaticMarkup(
+      createElement(LogSomethingElseSheet, { dateKey: "2026-12-23", meal, bought: true, onClose: () => {}, onSave: () => {} }),
+    );
+    expect(html).toContain("Estimate</button>");
+    expect(html).toContain("Where&#x27;s it from?");
+  });
+
+  it("the menus that open the sheet no longer promise a quick estimate", () => {
+    for (const f of ["MealActionsMenu.tsx", "TodayMealRow.tsx"]) {
+      expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).not.toMatch(/quick estimate/i);
+    }
+  });
+
+  it("a scan logs to the meal's place, or as an extra meal without one", () => {
+    expect(foodLogFromFood("2026-12-23", "lunch", egg, 1, "scan").slot).toBe("lunch");
+    expect(foodLogFromFood("2026-12-23", undefined, egg, 1, "scan")).not.toHaveProperty("slot");
+  });
+});

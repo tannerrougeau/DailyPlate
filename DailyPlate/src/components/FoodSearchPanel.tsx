@@ -20,12 +20,15 @@ export function FoodSearchPanel({
   onPick,
   initialQuery,
   startWithManual,
+  secondary,
 }: {
   onPick: (food: FoodItem) => void;
   /** Search this right away (scan suggestions, "Search instead"). */
   initialQuery?: string;
   /** Open "Enter from a label" right away. */
   startWithManual?: boolean;
+  /** Below a main button (Describe it): Search is outlined instead of filled. */
+  secondary?: boolean;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -76,7 +79,9 @@ export function FoodSearchPanel({
         <button
           type="submit"
           disabled={busy || !query.trim()}
-          className="min-h-[44px] shrink-0 rounded-xl bg-[#2563EB] px-3 text-sm font-semibold text-white disabled:opacity-40"
+          className={`min-h-[44px] shrink-0 rounded-xl px-3 text-sm font-semibold disabled:opacity-40 ${
+            secondary ? "border border-slate-200 text-[#2563EB]" : "bg-[#2563EB] text-white"
+          }`}
         >
           {busy ? "Searching…" : "Search"}
         </button>
