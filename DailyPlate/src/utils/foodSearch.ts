@@ -6,10 +6,10 @@ import { foodWords } from "@/utils/foodWords";
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
-/** v5: Items 56 and 57 changed the order (v4 and v5: cooked foods without added fat, L10), so results cached in the old order are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v5:";
+/** Raised when the order changes, so results cached in the old order are not reused. */
+export const CACHE_PREFIX = "dailyplate-food-search-v6:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "5";
+export const RANKING_VERSION = "6";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -93,6 +93,8 @@ export async function searchFoods(
     cache?: CacheStore | null;
     online?: boolean;
     now?: number;
+    /** A brand named in a description: its products come first. Typed searches leave this to the server. */
+    brand?: string | null;
   },
 ): Promise<FoodSearchOutcome> {
   const local = searchLocal(query, deps.myFoods, deps.recent);
@@ -100,18 +102,20 @@ export async function searchFoods(
   if (q.length < 2) return { local, remote: [], offline: false };
   const now = deps.now ?? Date.now();
   const cache = deps.cache === undefined ? safeLocalStorage() : deps.cache;
-  const cached = readCache(cache, q, now);
+  const brand = deps.brand?.trim() || null;
+  const cacheKey = brand ? `${q} brand ${brand}` : q;
+  const cached = readCache(cache, cacheKey, now);
   const localIds = new Set(local.map((f) => f.id));
   const withoutLocal = (list: FoodItem[]) => list.filter((f) => !localIds.has(f.id));
   if (cached) return { local, remote: withoutLocal(cached), offline: false };
   const online = deps.online ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
   if (!online) return { local, remote: [], offline: true };
   try {
-    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}&v=${RANKING_VERSION}`);
+    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?q=${encodeURIComponent(q)}${brand ? `&brand=${encodeURIComponent(brand)}` : ""}&v=${RANKING_VERSION}`);
     if (!res.ok) return { local, remote: [], offline: false, failed: true };
     const body = (await res.json()) as { results?: FoodItem[] };
     const results = body.results ?? [];
-    writeCache(cache, q, results, now);
+    writeCache(cache, cacheKey, results, now);
     return { local, remote: withoutLocal(results), offline: false };
   } catch {
     // Online but the request or its JSON failed (e.g. the function isn't deployed).

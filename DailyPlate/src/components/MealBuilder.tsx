@@ -5,6 +5,7 @@ import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types"
 import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
+import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import { describedMatch, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
@@ -121,7 +122,7 @@ export function MealBuilder({
     ]);
     await Promise.all(
       added.map(async ({ key, item }) => {
-        const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods }))));
+        const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods, brand: item.brand }))));
         const match = describedMatch(item, out);
         if (match) await place(key, match, { amount: item.amount, unit: item.unit, typical: item.typical });
         else {
@@ -534,6 +535,7 @@ function UnsureRow({
   onPick: (food: FoodItem) => void;
   onRemove: () => void;
 }) {
+  const [fromLabel, setFromLabel] = useState(false);
   const written = [item.amount != null ? portionLabel({ amount: item.amount, unit: item.unit ?? "", grams: 0 }) : "", itemQuery(item)]
     .filter(Boolean)
     .join(" ");
@@ -548,7 +550,7 @@ function UnsureRow({
       </div>
       {results && !searching && (
         <div className="mt-2 space-y-1.5">
-          {results.slice(0, 3).map((f) => (
+          {unsureChoices(item, results).map((f) => (
             <button
               key={f.id}
               type="button"
@@ -567,11 +569,23 @@ function UnsureRow({
           <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
             Search for something else
           </button>
+          {item.brand && (
+            <button
+              type="button"
+              onClick={() => {
+                setFromLabel(true);
+                onSearch();
+              }}
+              className="ml-4 min-h-[40px] text-sm font-semibold text-[#2563EB]"
+            >
+              Enter from a label
+            </button>
+          )}
         </div>
       )}
       {searching && (
         <div className="mt-2">
-          <FoodSearchPanel initialQuery={describedQuery(item)} onPick={onPick} />
+          <FoodSearchPanel initialQuery={fromLabel ? undefined : describedQuery(item)} startWithManual={fromLabel} onPick={onPick} />
         </div>
       )}
     </li>

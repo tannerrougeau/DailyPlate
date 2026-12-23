@@ -11,7 +11,7 @@ export const DESCRIBE_SYSTEM_PROMPT = `You split a typed description of a meal i
 
 For each food, in the order written:
 - name: a plain, searchable food name as you would type it into a food database. Keep how it was cooked ("scrambled eggs", "grilled chicken breast"). Leave out the amount and the brand.
-- brand: only if one is written, else null.
+- brand: the brand or maker when one is written, in any spelling or capitals ("2 kodiak protein waffles" is brand "Kodiak", name "protein waffles"; "a quest bar" is brand "Quest", name "bar"), else null. Never add a brand that isn't written.
 - amount: the number written ("half" is 0.5, "a" or "an" is 1), else null. Never guess an amount.
 - unit: the unit written, singular ("oz", "g", "cup", "tbsp", "tsp", "slice"), or a size ("large"). null for counted foods ("2 eggs") or when none is written.
 - confidence: 0 to 1, how sure you are what the food is. Use low confidence for vague or misspelled words.
