@@ -1,4 +1,5 @@
-import type { MealSlotId, PlannedMeal, RecipeIngredient } from "@/types";
+import type { MealSlotId, PlannedMeal, Recipe, RecipeIngredient } from "@/types";
+import { createPlannedMeal } from "@/utils/recipeDisplay";
 import type { UserProfile } from "@/types/profile";
 import { ingredientRole } from "@/utils/ingredientNutrition";
 import {
@@ -234,4 +235,41 @@ export function batchPrepFor(input: BatchPrepInput): BatchPrep | null {
       : null,
     leftoverServing: isLeftoverDay ? splitText([today]) : null,
   };
+}
+
+/**
+ * S6: the Meal prep sheet's split before the batch is placed: the same per-person, per-day
+ * containers Recipe details shows once it is ("Pack 4 containers: 2 for you: … ; 2 for child: …").
+ */
+export function mealPrepSheetSplit(input: {
+  recipe: Recipe;
+  slot: MealSlotId;
+  selectedVariationId?: string;
+  dateKeys: string[];
+  todayKey: string;
+  profile: UserProfile | null | undefined;
+  todayOverride?: HouseholdDayOverride | null;
+}): string | null {
+  const keys = [...input.dateKeys].sort();
+  if (keys.length === 0) return null;
+  const dailyPlans: Record<string, PlannedMeal[]> = {};
+  keys.forEach((dateKey, index) => {
+    dailyPlans[dateKey] = [
+      createPlannedMeal(input.slot, input.recipe, {
+        selectedVariationId: input.selectedVariationId,
+        mealPrep: { batchId: "meal-prep-preview", portionsCooked: keys.length, portionIndex: index + 1, source: "manual", cookDateKey: keys[0] },
+      }),
+    ];
+  });
+  const first = dailyPlans[keys[0]!]![0]!;
+  return (
+    batchPrepFor({
+      meal: first,
+      dateKey: keys[0]!,
+      todayKey: input.todayKey,
+      dailyPlans,
+      profile: input.profile,
+      todayOverride: input.todayOverride,
+    })?.split ?? null
+  );
 }

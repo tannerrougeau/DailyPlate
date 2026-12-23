@@ -4,7 +4,7 @@ import type { MealSlotId, Recipe } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
 import { formatQty } from "@/utils/grocery";
 import { appDay, fromDateKey } from "@/utils/date";
-import { countsFromOverride, formatHouseholdServingSplit, householdMultiplierFor, resolveHouseholdCounts } from "@/utils/household";
+import { countsFromOverride, householdMultiplierFor, resolveHouseholdCounts } from "@/utils/household";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { scaledIngredientsForMeal } from "@/utils/recipeDisplay";
 import {
@@ -19,6 +19,7 @@ import {
   suggestMealPrepDateKeys,
 } from "@/utils/mealPrep";
 import { recipeFitsSlot, slotsForMealsPerDay } from "@/utils/generateDayPlan";
+import { mealPrepSheetSplit } from "@/utils/batchPrep";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 
 export function MealPrepSheet({
@@ -85,6 +86,16 @@ export function MealPrepSheet({
     placement.placedDays,
     householdMult,
   );
+  // S6: who gets what, per person and day, the same split Recipe details shows.
+  const split = mealPrepSheetSplit({
+    recipe,
+    slot,
+    selectedVariationId: prepVariationId,
+    dateKeys: selectedKeys.slice(0, placement.daysNeeded),
+    todayKey: todayDateKey,
+    profile: userProfile,
+    todayOverride: todayHouseholdOverride,
+  });
   const profileSlots = userProfile
     ? slotsForMealsPerDay(userProfile)
     : (["breakfast", "lunch", "dinner", "snack"] as MealSlotId[]);
@@ -265,9 +276,10 @@ export function MealPrepSheet({
           <section className="mb-5 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
             <p className="text-sm font-semibold text-emerald-950">Batch ingredients</p>
             <p className="mt-1 text-xs text-emerald-900/80">
-              {placement.placedPortions} portions over {placement.placedDays} day{placement.placedDays === 1 ? "" : "s"} · {formatHouseholdServingSplit(userProfile, householdCounts)} each
+              {placement.placedPortions} portions over {placement.placedDays} day{placement.placedDays === 1 ? "" : "s"}
               {householdMult !== 1 ? ` (${householdMult.toFixed(2)}× recipe)` : ""}
             </p>
+            {split && <p className="mt-1 text-xs text-emerald-950">{split}</p>}
             <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-emerald-950">
               {batchIngredients.map((ing) => (
                 <li key={`${ing.name}-${ing.unit}`}>
