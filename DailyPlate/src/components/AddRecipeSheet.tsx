@@ -173,34 +173,34 @@ export function AddRecipeSheet({
         </p>
         <div className="mb-3 space-y-2">
           {ingredients.map((ing, index) => (
-            <div key={index} className="grid grid-cols-[4.5rem_4.5rem_1fr] gap-1.5">
+            <div key={index} className="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] gap-1.5">
               <input
                 type="number"
                 inputMode="decimal"
                 value={ing.quantity}
                 onChange={(e) => updateIngredient(index, { quantity: Number(e.target.value) || 0 })}
-                className="min-h-[40px] rounded-lg border border-slate-200 px-2 text-sm outline-none"
+                className="min-h-[40px] w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm outline-none"
                 aria-label="Quantity"
               />
               <input
                 value={ing.unit}
                 onChange={(e) => updateIngredient(index, { unit: e.target.value })}
                 placeholder="cup"
-                className="min-h-[40px] rounded-lg border border-slate-200 px-2 text-sm outline-none"
+                className="min-h-[40px] w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm outline-none"
                 aria-label="Unit"
               />
               <input
                 value={ing.name}
                 onChange={(e) => updateIngredient(index, { name: e.target.value })}
                 placeholder="Ingredient"
-                className="min-h-[40px] rounded-lg border border-slate-200 px-2 text-sm outline-none"
+                className="min-h-[40px] w-full min-w-0 rounded-lg border border-slate-200 px-2 text-sm outline-none"
               />
               <select
                 value={ing.category}
                 onChange={(e) =>
                   updateIngredient(index, { category: e.target.value as IngredientCategory })
                 }
-                className="col-span-3 min-h-[36px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600"
+                className="col-span-3 min-h-[36px] w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600"
               >
                 {INGREDIENT_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
