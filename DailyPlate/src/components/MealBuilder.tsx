@@ -570,7 +570,7 @@ function DescribeBox({ describe, readyToType }: { describe: Describe; readyToTyp
         {describe.busy ? "Finding the foods…" : "Add these foods"}
       </button>
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-        Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA. Speech is turned into text by your phone.
+        Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA. Speech is turned into text by your phone or browser. DailyPlate never receives the audio.
       </p>
     </form>
   );

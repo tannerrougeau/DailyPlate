@@ -84,7 +84,7 @@ describe("Item 72: speaking Describe it (L10)", () => {
     for (const snack of [false, true]) {
       expect(box(snack)).toContain(KEYBOARD_MIC_HINT);
       expect(box(snack)).not.toContain('aria-label="Speak"');
-      expect(box(snack)).toContain("Speech is turned into text by your phone.");
+      expect(box(snack)).toContain("Speech is turned into text by your phone or browser. DailyPlate never receives the audio.");
     }
     vi.stubGlobal("webkitSpeechRecognition", FakeRecognizer);
     for (const snack of [false, true]) {
