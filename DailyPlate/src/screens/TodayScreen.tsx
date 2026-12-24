@@ -14,6 +14,9 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { TodayHeader } from "@/components/TodayHeader";
 import { TodayHouseholdSheet } from "@/components/TodayHouseholdSheet";
 import { TodayMealRow, UndoToast } from "@/components/TodayMealRow";
+import { DayDetailsSheet } from "@/components/DayDetailsSheet";
+import { findRecipe } from "@/recipes/recipePool";
+import { dayNutrients } from "@/utils/dayNutrients";
 import { TodayProgressCard } from "@/components/TodayProgressCard";
 import { TodayMessage } from "@/components/TodayMessage";
 import { isMessageClosed } from "@/utils/closedMessages";
@@ -81,6 +84,8 @@ export function TodayScreen() {
   );
   const [snackOpen, setSnackOpen] = useState(false);
   const [addMealOpen, setAddMealOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const userRecipes = useAppStore((s) => s.userRecipes);
   const [topicOpen, setTopicOpen] = useState<PersonalizeTopic | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const display = useDisplayPrefs();
@@ -493,6 +498,15 @@ export function TodayScreen() {
       <aside className="lg:sticky lg:top-4 lg:order-2">
         <div className="section-gap">
           <TodayProgressCard targets={targets} eaten={eaten} />
+          {userProfile && (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen(true)}
+              className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-[#2563EB] shadow-sm"
+            >
+              Day details
+            </button>
+          )}
         </div>
         <div className="section-gap flex flex-col items-center gap-1">
           <FeedbackCheckInButton due={checkInDue} onOpen={() => setFeedbackOpen(true)} />
@@ -708,6 +722,22 @@ export function TodayScreen() {
           onLogPlanned={(slot, entry) => handleLog(slot, entry, false)}
           onLogExtra={handleSnackLogged}
           onClose={() => setAddMealOpen(false)}
+        />
+      )}
+      {detailsOpen && userProfile && (
+        <DayDetailsSheet
+          rows={dayNutrients({
+            meals: sortedMeals,
+            tracking: dayTracking,
+            snackLogs: todaySnacks,
+            targets,
+            age: userProfile.age,
+            sex: userProfile.sex,
+            isBought: (slot) => isBoughtMeal(userProfile, slotSourceOverrides, todayDateKey, slot),
+            findRecipe: (id) => findRecipe(id, userRecipes),
+          })}
+          sex={userProfile.sex}
+          onClose={() => setDetailsOpen(false)}
         />
       )}
       {snackOpen && (

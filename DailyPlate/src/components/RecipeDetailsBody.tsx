@@ -140,7 +140,16 @@ export function RecipeDetailsBody({
   const portioned = previewMeal ? mealFoodNutrition(previewMeal) : null;
   const foodScale =
     portioned && macros.calories > 0 ? portioned.calories / macros.calories : mealScale;
-  const micros = notableMicronutrients(recipe, selectedId, foodScale);
+  const micros = notableMicronutrients(
+    previewMeal ?? {
+      slot: "dinner",
+      recipe,
+      scale: foodScale,
+      selectedVariationId: selectedId,
+      selectedCarbVariationId: selectedCarbId,
+      selectedFatVariationId: selectedFatId,
+    },
+  );
   const drink = meal ? resolveBeverage(meal.beverageId) : null;
   const food = portioned
     ? {

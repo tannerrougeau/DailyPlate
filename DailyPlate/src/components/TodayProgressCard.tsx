@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import type { DailyTargets } from "@/types";
-
-function fiberTarget(targets: DailyTargets): number {
-  if (targets.fiber != null && Number.isFinite(targets.fiber)) return targets.fiber;
-  return Math.round((targets.calories / 1000) * 14);
-}
+import { fiberTarget } from "@/utils/nutrientTargets";
 
 function ThinBar({
   label,
