@@ -9,6 +9,8 @@ import type {
   Recipe,
 } from "@/types";
 import { mealMacrosWithBeverage, resolveBeverage } from "@/utils/beverages";
+import { mealFoodParts } from "@/utils/mealNutrients";
+import { factsOfParts, withFacts } from "@/utils/nutrientFacts";
 import { mealFoodNutrition } from "@/utils/mealPortions";
 import { isEatenInstead } from "@/utils/mealActions";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
@@ -142,6 +144,8 @@ export function foodLogFromRecipe(
     carbs: Math.round(macros.carbs),
     fat: Math.round(macros.fat),
     fiber: Math.round(recipeFiberGrams(recipe, variationId)),
+    // Kept with the log: eaten in a planned meal's place, it no longer points to its recipe.
+    ...withFacts(factsOfParts(mealFoodParts({ slot, recipe, scale: 1, selectedVariationId: variationId }))),
   };
 }
 

@@ -4,6 +4,7 @@
  * User-Agent can be set (browsers don't allow it).
  */
 import type { FoodItem, FoodPortion } from "../utils/foodTypes";
+import type { NutrientFacts, NutrientId } from "../utils/nutrientFacts";
 import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
 import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
@@ -54,6 +55,41 @@ function nutrient(food: UsdaFood, ids: number[]): number | null {
     if (n && typeof n.value === "number") return n.value;
   }
   return null;
+}
+
+/** USDA nutrient ids, best first (the same as scripts/fetchNutrients.ts, plus added sugar on labels). */
+const MICRO_IDS: Record<Exclude<NutrientId, "fiber">, number[]> = {
+  calcium: [1087], iron: [1089], potassium: [1092], magnesium: [1090], zinc: [1095],
+  vitaminA: [1106], vitaminC: [1162], vitaminD: [1114], vitaminE: [1109], vitaminK: [1185],
+  vitaminB12: [1178], folate: [1190, 1177], sodium: [1093], saturatedFat: [1258], addedSugar: [1235],
+};
+/** Vitamin D in IU, on older labels: 40 IU = 1 mcg. Vitamin A in IU has no exact mcg amount, so it isn't used. */
+const VITAMIN_D_IU = 1110;
+const sig = (n: number) => Number(n.toPrecision(4));
+
+/** What USDA reports besides the macros, times `f`. Fiber is included. Nothing reported is left out, never 0. */
+function usdaFacts(food: UsdaFood, f: number): NutrientFacts | undefined {
+  const amounts: NutrientFacts["amounts"] = {};
+  const set = (id: NutrientId, v: number | null) => {
+    if (v != null && v >= 0) amounts[id] = sig(v * f);
+  };
+  set("fiber", nutrient(food, [1079]));
+  for (const [id, ids] of Object.entries(MICRO_IDS)) set(id as NutrientId, nutrient(food, ids));
+  if (amounts.vitaminD == null) {
+    const iu = nutrient(food, [VITAMIN_D_IU]);
+    set("vitaminD", iu == null ? null : iu / 40);
+  }
+  return Object.keys(amounts).length > 0 ? { amounts } : undefined;
+}
+
+/** On a food, fiber sits with its macros and the rest under `nutrients`. */
+function onFood(facts: NutrientFacts | undefined): Pick<FoodItem, "fiber" | "nutrients"> {
+  if (!facts) return {};
+  const { fiber, ...amounts } = facts.amounts;
+  return {
+    ...(fiber != null ? { fiber: Math.round(fiber * 10) / 10 } : {}),
+    ...(Object.keys(amounts).length > 0 ? { nutrients: { amounts } } : {}),
+  };
 }
 
 /** Words kept upper case when tidying names. */
@@ -260,6 +296,7 @@ export function normalizeUsda(food: UsdaFood): FoodItem | null {
     protein: Math.round(protein100 * f * 10) / 10,
     carbs: carbs100 != null ? Math.round(carbs100 * f * 10) / 10 : undefined,
     fat: fat100 != null ? Math.round(fat100 * f * 10) / 10 : undefined,
+    ...onFood(usdaFacts(food, f)),
     source: "usda",
     sourceId: String(food.fdcId),
     generic: !branded && food.dataType !== "Branded",
@@ -289,13 +326,27 @@ export function normalizePortions(portions: UsdaPortion[] | undefined): FoodPort
   return out;
 }
 
-export async function usdaPortions(fdcId: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodPortion[]> {
+/** Portions, and nutrients per 100 g, from a USDA detail record. */
+export async function usdaDetails(
+  fdcId: string,
+  apiKey: string,
+  fetchImpl: Fetch = fetch,
+): Promise<{ portions: FoodPortion[]; nutrients?: NutrientFacts }> {
   const url = new URL(`https://api.nal.usda.gov/fdc/v1/food/${encodeURIComponent(fdcId)}`);
   url.searchParams.set("api_key", apiKey);
   const res = await fetchImpl(url.toString());
   if (!res.ok) throw new Error(`USDA details failed (${res.status})`);
-  const body = (await res.json()) as { foodPortions?: UsdaPortion[] };
-  return normalizePortions(body.foodPortions);
+  const body = (await res.json()) as {
+    foodPortions?: UsdaPortion[];
+    foodNutrients?: { nutrient?: { id?: number }; amount?: number }[];
+  };
+  const foodNutrients = (body.foodNutrients ?? []).map((n) => ({ nutrientId: n.nutrient?.id, value: n.amount }));
+  const nutrients = usdaFacts({ fdcId: Number(fdcId), description: "", foodNutrients }, 1);
+  return { portions: normalizePortions(body.foodPortions), ...(nutrients ? { nutrients } : {}) };
+}
+
+export async function usdaPortions(fdcId: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodPortion[]> {
+  return (await usdaDetails(fdcId, apiKey, fetchImpl)).portions;
 }
 
 /** USDA data types for generic foods (whole foods, home-style dishes). */
@@ -405,6 +456,16 @@ const num = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 
+/** Open Food Facts names, and how many of our unit are in its grams. */
+const OFF_NAMES: Record<NutrientId, [string, number]> = {
+  fiber: ["fiber", 1], sodium: ["sodium", 1e3], saturatedFat: ["saturated-fat", 1], addedSugar: ["added-sugars", 1],
+  calcium: ["calcium", 1e3], iron: ["iron", 1e3], potassium: ["potassium", 1e3], magnesium: ["magnesium", 1e3], zinc: ["zinc", 1e3],
+  vitaminA: ["vitamin-a", 1e6], vitaminC: ["vitamin-c", 1e3], vitaminD: ["vitamin-d", 1e6], vitaminE: ["vitamin-e", 1e3],
+  vitaminK: ["vitamin-k", 1e6], vitaminB12: ["vitamin-b12", 1e6], folate: ["vitamin-b9", 1e6],
+};
+/** Volunteers sometimes type mg as g: a vitamin or mineral can't be this much of the food. */
+const OFF_MAX_SHARE = 0.1;
+
 /** Per serving when the label gives one, else per 100 g. */
 export function normalizeOff(p: OffProduct): FoodItem | null {
   const n = p.nutriments ?? {};
@@ -420,6 +481,14 @@ export function normalizeOff(p: OffProduct): FoodItem | null {
   if (!p.code || !p.product_name || kcal == null || protein == null) return null;
   const carbs = pick("carbohydrates");
   const fat = pick("fat");
+  const weight = servingG ?? (perServing ? null : 100);
+  const amounts: NutrientFacts["amounts"] = {};
+  for (const [id, [name, per]] of Object.entries(OFF_NAMES) as [NutrientId, [string, number]][]) {
+    const grams = pick(name);
+    if (grams == null || grams < 0) continue;
+    if (per > 1 && grams > (weight ?? 100) * OFF_MAX_SHARE) continue;
+    amounts[id] = sig(grams * per);
+  }
   const servingLabel = perServing || servingG ? p.serving_size || `${servingG} g` : "100 g";
   return {
     id: `off:${p.code}`,
@@ -427,11 +496,12 @@ export function normalizeOff(p: OffProduct): FoodItem | null {
     brand: p.brands?.split(",")[0]?.trim() ? tidyCase(p.brands.split(",")[0]!.trim()) : undefined,
     sourceName: p.product_name,
     servingLabel,
-    servingGrams: servingG ?? (perServing ? null : 100),
+    servingGrams: weight,
     calories: Math.round(kcal),
     protein: Math.round(protein * 10) / 10,
     carbs: carbs != null ? Math.round(carbs * 10) / 10 : undefined,
     fat: fat != null ? Math.round(fat * 10) / 10 : undefined,
+    ...onFood({ amounts }),
     source: "off",
     sourceId: p.code,
     credit: OFF_CREDIT,
@@ -669,8 +739,8 @@ export async function handleFoodSearchRequest(
     }
     if (!/^\d{1,10}$/.test(fdcId)) return Response.json({ error: "bad_request", portions: [] }, { status: 400 });
     try {
-      const portions = await usdaPortions(fdcId, apiKey, fetchImpl);
-      return Response.json({ fdcId, portions }, { headers: { "Cache-Control": "public, max-age=86400" } });
+      const details = await usdaDetails(fdcId, apiKey, fetchImpl);
+      return Response.json({ fdcId, ...details }, { headers: { "Cache-Control": "public, max-age=86400" } });
     } catch (e) {
       log(`food-search: portions for ${fdcId} failed: ${e instanceof Error ? e.message : String(e)}`);
       return Response.json({ error: "search_failed", portions: [] }, { status: 502 });

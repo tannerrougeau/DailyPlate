@@ -8,7 +8,7 @@ import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type Add
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import { describedMatch, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
-import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
+import { fetchDetails, fitLine, searchFoods } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
 import { HOME_OIL_CHOICES, type HomeOil } from "@/utils/quickEstimate";
@@ -123,8 +123,8 @@ export function MealBuilder({
     const row: Row = { kind: "food", key, line };
     setRows((rs) => (rs.some((r) => r.key === key) ? rs.map((r) => (r.key === key ? row : r)) : [...rs, row]));
     if (!line.loading) return;
-    const portions = await fetchPortions(line.food);
-    updateLine(key, (l) => (l.loading ? withPortions(l, portions) : l));
+    const { portions, nutrients } = await fetchDetails(line.food);
+    updateLine(key, (l) => (l.loading ? withPortions(l, portions, nutrients) : l));
   }
 
   function addFood(food: FoodItem) {
@@ -143,7 +143,7 @@ export function MealBuilder({
     setRows((rs) => [...rs, ...lines.map((line): Row => ({ kind: "food", key: line.key, line }))]);
     setShow([lines[0]!.key, lines.at(-1)!.key]);
     for (const { key, food } of lines) {
-      if (food.generic) void fetchPortions(food).then((portions) => updateLine(key, (l) => addPortions(l, portions)));
+      if (food.generic) void fetchDetails(food).then((d) => updateLine(key, (l) => addPortions(l, d.portions, d.nutrients)));
     }
   }
   useImperativeHandle(ref, () => ({ addScanned, hasFoods: () => rows.length > 0 }));
@@ -650,7 +650,7 @@ function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onP
   useEffect(() => {
     if (!line.loading) return;
     let open = true;
-    void fetchPortions(line.food).then((portions) => open && setLine((l) => (l.loading ? withPortions(l, portions) : l)));
+    void fetchDetails(line.food).then((d) => open && setLine((l) => (l.loading ? withPortions(l, d.portions, d.nutrients) : l)));
     return () => {
       open = false;
     };

@@ -1,15 +1,16 @@
 import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
-import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
+import { scaleFacts, withFacts, type NutrientFacts } from "@/utils/nutrientFacts";
+import { commonSnackItems, knownFiber, type SnackItem } from "@/utils/snackItems";
 import { foodWords } from "@/utils/foodWords";
 
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
 /** Raised when the order changes, so results cached in the old order are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v7:";
+export const CACHE_PREFIX = "dailyplate-food-search-v8:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "7";
+export const RANKING_VERSION = "8";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -42,6 +43,8 @@ function snackItemToFood(item: SnackItem): FoodItem {
     protein: Math.round(item.nutrition.protein),
     carbs: Math.round(item.nutrition.carbs),
     fat: Math.round(item.nutrition.fat),
+    fiber: knownFiber(item),
+    ...withFacts(item.nutrients),
     source: "manual",
     sourceId: norm(item.name),
   };
@@ -191,39 +194,43 @@ export function proteinTopUp(proteinGap: number): string | null {
   return `Add a ${choice.name} to close the protein gap.`;
 }
 
+/** USDA's details for a generic food: household portions, and nutrients per 100 g. */
+export type FoodDetails = { portions: FoodPortion[]; nutrients?: NutrientFacts };
+
 /**
- * Household portions for a generic USDA food, through the same Netlify Function, cached a day.
- * Returns [] when there are none (then per 100 g is used) or the request fails.
+ * Household portions and nutrients for a generic USDA food, through the same Netlify Function, cached a day.
+ * No portions when there are none (then per 100 g is used) or the request fails.
  */
-export async function fetchPortions(
+export async function fetchDetails(
   food: FoodItem,
   deps: { fetchImpl?: typeof fetch; cache?: CacheStore | null; now?: number } = {},
-): Promise<FoodPortion[]> {
-  if (food.source !== "usda" || !food.generic) return [];
+): Promise<FoodDetails> {
+  if (food.source !== "usda" || !food.generic) return { portions: [] };
   const now = deps.now ?? Date.now();
   const cache = deps.cache === undefined ? safeLocalStorage() : deps.cache;
   const key = `details:${food.sourceId}`;
   try {
     const raw = cache?.getItem(CACHE_PREFIX + key);
     if (raw) {
-      const hit = JSON.parse(raw) as { at: number; portions: FoodPortion[] };
-      if (now - hit.at < DAY_MS) return hit.portions;
+      const hit = JSON.parse(raw) as { at: number } & FoodDetails;
+      if (now - hit.at < DAY_MS) return { portions: hit.portions, ...withFacts(hit.nutrients) };
     }
   } catch {
     /* ignore a bad cache entry */
   }
   try {
-    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?fdcId=${encodeURIComponent(food.sourceId)}`);
-    if (!res.ok) return [];
-    const portions = ((await res.json()) as { portions?: FoodPortion[] }).portions ?? [];
+    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?fdcId=${encodeURIComponent(food.sourceId)}&v=${RANKING_VERSION}`);
+    if (!res.ok) return { portions: [] };
+    const body = (await res.json()) as Partial<FoodDetails>;
+    const details: FoodDetails = { portions: body.portions ?? [], ...withFacts(body.nutrients) };
     try {
-      cache?.setItem(CACHE_PREFIX + key, JSON.stringify({ at: now, portions }));
+      cache?.setItem(CACHE_PREFIX + key, JSON.stringify({ at: now, ...details }));
     } catch {
       /* storage full or blocked */
     }
-    return portions;
+    return details;
   } catch {
-    return [];
+    return { portions: [] };
   }
 }
 
@@ -243,6 +250,7 @@ export function applyPortion(food: FoodItem, portion: FoodPortion): FoodItem {
     carbs: r1(food.carbs),
     fat: r1(food.fat),
     fiber: r1(food.fiber),
+    ...withFacts(scaleFacts(food.nutrients, f)),
     per100g: { protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber },
   };
 }

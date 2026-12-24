@@ -7,7 +7,7 @@ import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { normalizePortions, normalizeUsda } from "@/server/foodSources";
 import { buildExperienceRecommendations } from "@/utils/checkInExperience";
 import { startingDisplayPrefs } from "@/utils/displayPrefs";
-import { applyPortion, fetchPortions } from "@/utils/foodSearch";
+import { applyPortion, fetchDetails } from "@/utils/foodSearch";
 import { analyzePersonalizationSignals } from "@/utils/personalizationEngine";
 import {
   applyChange,
@@ -164,11 +164,11 @@ describe("household portions for generic USDA foods", () => {
     const store = new Map<string, string>();
     const cache = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ portions: [{ label: "1 cup", grams: 158 }] }), { status: 200 })) as unknown as typeof fetch;
-    expect(await fetchPortions(food, { fetchImpl, cache, now: 0 })).toEqual([{ label: "1 cup", grams: 158 }]);
-    await fetchPortions(food, { fetchImpl, cache, now: 3600_000 });
+    expect(await fetchDetails(food, { fetchImpl, cache, now: 0 })).toEqual({ portions: [{ label: "1 cup", grams: 158 }] });
+    await fetchDetails(food, { fetchImpl, cache, now: 3600_000 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const none = vi.fn(async () => new Response(JSON.stringify({ portions: [] }), { status: 200 })) as unknown as typeof fetch;
-    expect(await fetchPortions({ ...food, sourceId: "10" }, { fetchImpl: none, cache: null })).toEqual([]);
+    expect(await fetchDetails({ ...food, sourceId: "10" }, { fetchImpl: none, cache: null })).toEqual({ portions: [] });
     expect(food.servingLabel).toBe("100 g");
   });
 });

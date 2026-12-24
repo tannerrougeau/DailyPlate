@@ -6,6 +6,7 @@
 import type { IngredientCategory, IngredientRole, MealSlotId, MealTrackingEntry, Recipe, RecipeIngredient } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { matchIngredient, ZERO_NUTRIENTS, type NutrientVector } from "@/utils/ingredientNutrition";
+import { factsOfParts, foodPart, withFacts, type NutrientFacts } from "@/utils/nutrientFacts";
 
 /** One food from search, with how many of its servings went into the pot. */
 export type AddedLine = { food: FoodItem; servings: number };
@@ -36,6 +37,12 @@ export function eatenFromPot(lines: AddedLine[], made: number, ate: number): Nut
   };
 }
 
+/** The nutrients of what was eaten, from the same foods. */
+function factsFromPot(lines: AddedLine[], made: number, ate: number): NutrientFacts | undefined {
+  const f = made > 0 ? ate / made : 0;
+  return factsOfParts(lines.map((l) => foodPart(l.food, l.servings * f)));
+}
+
 /** The log entry: on a planned meal's slot (like "ate something else"), or an extra meal on the day. */
 export function addedMealEntry(input: {
   dateKey: string;
@@ -62,6 +69,7 @@ export function addedMealEntry(input: {
     carbs: Math.round(n.carbs),
     fat: Math.round(n.fat),
     fiber: Math.round(n.fiber),
+    ...withFacts(factsFromPot(input.lines, input.made, input.ate)),
   };
 }
 
@@ -133,6 +141,7 @@ export function recipeFromAddedMeal(input: {
     carbs: Math.round(per.carbs),
     fat: Math.round(per.fat),
     fiber: Math.round(per.fiber),
+    ...withFacts(factsFromPot(input.lines, made, 1)),
     prepMinutes: 15,
     cookMinutes: 20,
     servings: made,

@@ -1,3 +1,4 @@
+import type { NutrientFacts } from "@/utils/nutrientFacts";
 export type RecipeMealSlotId = "breakfast" | "lunch" | "dinner" | "snack";
 export type MealSlotId = RecipeMealSlotId | "snack_2" | "snack_3";
 
@@ -87,6 +88,8 @@ export interface Recipe {
   fat: number;
   /** Optional authored fiber (g). When omitted, estimated from ingredients. */
   fiber?: number;
+  /** N1: vitamins, minerals and limits per serving, for recipes made from searched foods. Missing = saved before nutrients were kept, or not reported. */
+  nutrients?: NutrientFacts;
   prepMinutes: number;
   cookMinutes: number;
   /** How many servings the ingredient list makes (default 1). Stored macros are per serving. */
@@ -245,6 +248,8 @@ export interface MealTrackingEntry {
   carbs?: number;
   fat?: number;
   fiber?: number;
+  /** N1: vitamins, minerals and limits for what was eaten. Missing = saved before nutrients were kept, or not reported. */
+  nutrients?: NutrientFacts;
   /**
    * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
    * open meals get smaller (D7), or a skipped meal's calories move to the open meals (D10).

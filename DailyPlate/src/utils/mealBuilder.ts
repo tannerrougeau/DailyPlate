@@ -6,9 +6,10 @@
 import type { AddedLine } from "@/utils/addedMeal";
 import { applyPortion } from "@/utils/foodSearch";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
+import { factsOfParts, fillFacts, ingredientPart, scaleFacts, withFacts, type NutrientFacts } from "@/utils/nutrientFacts";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
-import { oilAllowance, type HomeOil } from "@/utils/quickEstimate";
+import { oilAllowance, oilGrams, type HomeOil } from "@/utils/quickEstimate";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
@@ -67,6 +68,7 @@ export function toBase(food: FoodItem): FoodItem {
   return {
     ...rest,
     ...per,
+    ...withFacts(scaleFacts(food.nutrients, 100 / g)),
     id: `usda:${food.sourceId}`,
     generic: true,
     calories: food.kcalPer100g,
@@ -302,11 +304,11 @@ export function newLine(key: string, picked: FoodItem, described: WantedAmount |
   return line.loading ? line : settle(line);
 }
 
-/** The row once USDA portions arrived ([] when there are none or the request failed). */
-export function withPortions(line: BuilderLine, portions: FoodPortion[]): BuilderLine {
+/** The row once USDA portions arrived ([] when there are none or the request failed), with its nutrients. */
+export function withPortions(line: BuilderLine, portions: FoodPortion[], nutrients?: NutrientFacts): BuilderLine {
   const fromUsda = unitOptions(line.food, portions);
   const extra = line.units.filter((o) => !fromUsda.some((u) => u.unit === o.unit));
-  return settle({ ...line, units: [...extra, ...fromUsda] });
+  return settle({ ...line, food: fillFacts(line.food, nutrients), units: [...extra, ...fromUsda] });
 }
 
 /**
@@ -342,9 +344,9 @@ export function scannedLine(key: string, { food: sized, servings }: AddedLine): 
 }
 
 /** USDA's portions added to a scanned row's unit menu. The scan's own unit keeps its weight. */
-export function addPortions(line: BuilderLine, portions: FoodPortion[]): BuilderLine {
+export function addPortions(line: BuilderLine, portions: FoodPortion[], nutrients?: NutrientFacts): BuilderLine {
   const own = line.units.filter((o) => !isWeight(o.unit));
-  return { ...line, units: [...own, ...unitOptions(line.food, portions).filter((u) => !own.some((o) => o.unit === u.unit))] };
+  return { ...line, food: fillFacts(line.food, nutrients), units: [...own, ...unitOptions(line.food, portions).filter((u) => !own.some((o) => o.unit === u.unit))] };
 }
 
 /** Changing between weight and a portion keeps about the same amount of food; other changes keep the number. */
@@ -389,6 +391,7 @@ export function asksCookingFat(foods: (Pick<FoodItem, "name"> & Partial<Pick<Foo
 export function cookingFatLine(choice: HomeOil): AddedLine | null {
   if (choice === "none") return null;
   const n = oilAllowance(choice);
+  const oil = ingredientPart("Olive oil", oilGrams(choice));
   const food: FoodItem = {
     id: `manual:cooking-fat-${choice}`,
     name: "Oil or butter",
@@ -399,6 +402,7 @@ export function cookingFatLine(choice: HomeOil): AddedLine | null {
     carbs: n.carbs,
     fat: n.fat,
     fiber: n.fiber,
+    ...withFacts(oil ? factsOfParts([oil]) : undefined),
     source: "manual",
     sourceId: `cooking-fat-${choice}`,
   };
