@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { X } from "lucide-react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { Mic, Square, X } from "lucide-react";
 import { FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
@@ -31,6 +31,7 @@ import {
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { SNACK_FOOD } from "@/utils/snackItems";
+import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
 
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
@@ -401,8 +402,48 @@ function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [listening, setListening] = useState(false);
+  const session = useRef<Listening | null>(null);
+  const canTalk = speechRecognizer() != null;
+
+  function stopListening() {
+    session.current?.cancel();
+    session.current = null;
+    setListening(false);
+  }
+  useEffect(() => () => session.current?.cancel(), []);
+
+  /** Speech-to-text into the box, after anything already typed. Nothing is added until the user taps the button. */
+  function toggleMic(box: HTMLElement | null) {
+    if (listening) {
+      session.current?.stop();
+      return;
+    }
+    const Recognition = speechRecognizer();
+    if (!Recognition || busy) return;
+    session.current?.cancel();
+    // The keyboard isn't needed while talking.
+    box?.blur();
+    setMessage(null);
+    setListening(true);
+    session.current = listen(Recognition, {
+      text: (spoken) => setText(withSpoken(text, spoken, DESCRIBE_MAX_CHARS)),
+      end: (problem) => {
+        setListening(false);
+        setMessage(problem);
+      },
+    });
+  }
+
+  /** Typing wins over speech still arriving. */
+  function edit(value: string) {
+    stopListening();
+    setText(value);
+  }
+
   async function submit(box: HTMLElement | null) {
     if (busy || text.trim().length < 2) return;
+    stopListening();
     setBusy(true);
     setMessage(null);
     const out = await describeMeal(text);
@@ -418,9 +459,34 @@ function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {
     onFoods(out.foods, text);
   }
 
-  return { text, setText, busy, message, submit, canSubmit: !busy && text.trim().length >= 2 };
+  return { text, edit, busy, message, submit, listening, canTalk, toggleMic, canSubmit: !busy && text.trim().length >= 2 };
 }
 type Describe = ReturnType<typeof useDescribe>;
+
+/** Talk instead of typing (L10). Not shown where the browser has no speech-to-text; MicHint is. */
+function MicButton({ describe, box }: { describe: Describe; box: RefObject<HTMLElement | null> }) {
+  if (!describe.canTalk) return null;
+  const Icon = describe.listening ? Square : Mic;
+  return (
+    <button
+      type="button"
+      onClick={() => describe.toggleMic(box.current)}
+      disabled={describe.busy}
+      aria-label={describe.listening ? "Stop listening" : "Speak"}
+      aria-pressed={describe.listening}
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border disabled:opacity-40 ${
+        describe.listening ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-600"
+      }`}
+    >
+      <Icon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
+function MicHint({ describe }: { describe: Describe }) {
+  if (describe.canTalk) return null;
+  return <p className="mt-1 text-xs text-slate-500">{KEYBOARD_MIC_HINT}</p>;
+}
 
 /** "Anything else?": Describe it in one line, always on screen above the total once there are foods. */
 function MoreBox({ describe }: { describe: Describe }) {
@@ -436,12 +502,13 @@ function MoreBox({ describe }: { describe: Describe }) {
         <input
           ref={boxRef}
           value={describe.text}
-          onChange={(e) => describe.setText(e.target.value)}
+          onChange={(e) => describe.edit(e.target.value)}
           maxLength={DESCRIBE_MAX_CHARS}
-          placeholder="Anything else?"
+          placeholder={describe.listening ? "Listening…" : "Anything else?"}
           aria-label="Anything else? Describe more foods"
           className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-base outline-none focus:border-[#2563EB]"
         />
+        <MicButton describe={describe} box={boxRef} />
         <button
           type="submit"
           disabled={!describe.canSubmit}
@@ -450,6 +517,7 @@ function MoreBox({ describe }: { describe: Describe }) {
           {describe.busy ? "Finding…" : "Add"}
         </button>
       </div>
+      <MicHint describe={describe} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
           {describe.message}
@@ -462,6 +530,7 @@ function MoreBox({ describe }: { describe: Describe }) {
 /** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
 function DescribeBox({ describe, readyToType }: { describe: Describe; readyToType?: boolean }) {
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const boxId = useId();
   return (
     <form
       onSubmit={(e) => {
@@ -470,19 +539,24 @@ function DescribeBox({ describe, readyToType }: { describe: Describe; readyToTyp
       }}
       className="rounded-2xl border border-slate-200 p-3"
     >
-      <label className="block text-sm font-semibold text-slate-900">
+      <label htmlFor={boxId} className="block text-sm font-semibold text-slate-900">
         Describe it
+      </label>
+      <div className="mt-1 flex items-start gap-2">
         <textarea
+          id={boxId}
           ref={boxRef}
           value={describe.text}
-          onChange={(e) => describe.setText(e.target.value)}
+          onChange={(e) => describe.edit(e.target.value)}
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
           autoFocus={readyToType}
-          placeholder="2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"
-          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
+          placeholder={describe.listening ? "Listening…" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
-      </label>
+        <MicButton describe={describe} box={boxRef} />
+      </div>
+      <MicHint describe={describe} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
           {describe.message}
@@ -496,7 +570,7 @@ function DescribeBox({ describe, readyToType }: { describe: Describe; readyToTyp
         {describe.busy ? "Finding the foods…" : "Add these foods"}
       </button>
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-        Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA.
+        Your text is sent to our AI provider to split it into foods. DailyPlate doesn&apos;t keep it. Calories come from USDA. Speech is turned into text by your phone.
       </p>
     </form>
   );

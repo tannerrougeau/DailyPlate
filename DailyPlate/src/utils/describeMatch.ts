@@ -8,6 +8,7 @@ import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords, queryKey } from "@/utils/foodWords";
+import { isIngredientItself } from "@/utils/plainIngredients";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
 const FORMS = commonForms.queries as Record<string, number[]>;
@@ -29,10 +30,15 @@ const COOKED = new Set(foodWords("cooked grilled roasted baked broiled steamed b
 /** How a food is cut or served, not which food: "salmon fillet" is plated salmon, cooked unless "raw" is written. */
 const SERVED_AS = /\b(fillets?|filets?|portions?|pieces?)\b/gi;
 
+/** The food's name to match: "salmon fillet" → "salmon"; "oil" is olive oil unless another is named (L10). */
+function matchName(item: Pick<DescribedFood, "name" | "brand">): string {
+  const name = item.name.replace(SERVED_AS, " ").replace(/\s+/g, " ").trim() || item.name;
+  return !item.brand?.trim() && /^(cooking )?oil$/i.test(name) ? "olive oil" : name;
+}
+
 /** The search words for a described food: "salmon fillet" → "salmon". */
 export function describedQuery(item: Pick<DescribedFood, "name" | "brand">): string {
-  const name = item.name.replace(SERVED_AS, " ").replace(/\s+/g, " ").trim() || item.name;
-  return itemQuery({ ...item, name });
+  return itemQuery({ ...item, name: matchName(item) });
 }
 
 /** Cooking fat is counted once (L10): entries cooked with fat are never picked for the user. */
@@ -61,8 +67,15 @@ export function isUnready(described: string, name: string): boolean {
   return /\braw\b/i.test(name.replace(/\bfrom raw\b/gi, " ")) && EATEN_COOKED.test(name) && !saidRaw;
 }
 
-/** The results to offer: ready-to-eat ones, or everything when there are none. */
-export function readyFirst(item: Pick<DescribedFood, "name">, results: FoodItem[]): FoodItem[] {
+/** L10: a plain ingredient's results without the dishes that contain it. A named brand's products are matched by brand. */
+function withoutDishes(item: Pick<DescribedFood, "name"> & { brand?: string | null }, results: FoodItem[]): FoodItem[] {
+  if (item.brand?.trim()) return results;
+  return results.filter((f) => isIngredientItself(item.name, f.name));
+}
+
+/** The results to offer: ready-to-eat ones, or everything when there are none. Never a dish for a plain ingredient. */
+export function readyFirst(item: Pick<DescribedFood, "name"> & { brand?: string | null }, results: FoodItem[]): FoodItem[] {
+  results = withoutDishes(item, results);
   const ready = results.filter((f) => !isUnready(item.name, f.name));
   return ready.length > 0 ? ready : results;
 }
@@ -189,8 +202,9 @@ export function describedMatch(
 ): FoodItem | null {
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
   const ready = (f: FoodItem) => !isUnready(item.name, f.name);
-  results = { local: results.local.filter(ready), remote: results.remote.filter(ready) };
-  item = { ...item, name: describedQuery({ name: item.name, brand: null }) };
+  const usable = (foods: FoodItem[]) => withoutDishes(item, foods.filter(ready));
+  results = { local: usable(results.local), remote: usable(results.remote) };
+  item = { ...item, name: matchName(item) };
   if (item.brand?.trim()) {
     // The user's own saved product first, then the closest one found.
     const own = brandProducts(item.name, item.brand, results.local);
