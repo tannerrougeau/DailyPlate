@@ -22,12 +22,12 @@ export type DayLog = {
 };
 
 export type NextStep =
-  | { kind: "slotAddOn"; slot: MealSourceSlot; gap: number; option: AddOnOption; text: string }
-  | { kind: "easierMeal"; slot: MealSourceSlot; text: string }
-  | { kind: "dropMeal"; slot: MealSourceSlot; text: string }
-  | { kind: "addSnack"; kcal: number; text: string }
-  | { kind: "openCheckIn"; kcal: number; text: string }
-  | { kind: "prepLunch"; text: string };
+  | { kind: "slotAddOn"; slot: MealSourceSlot; gap: number; option: AddOnOption; text: string; why: string }
+  | { kind: "easierMeal"; slot: MealSourceSlot; text: string; why: string }
+  | { kind: "dropMeal"; slot: MealSourceSlot; text: string; why: string }
+  | { kind: "addSnack"; kcal: number; text: string; why: string }
+  | { kind: "openCheckIn"; kcal: number; text: string; why: string }
+  | { kind: "prepLunch"; text: string; why: string };
 
 const SLOTS: MealSourceSlot[] = ["breakfast", "lunch", "dinner"];
 const PLURAL: Record<MealSourceSlot, string> = { breakfast: "breakfasts", lunch: "lunches", dinner: "dinners" };
@@ -96,14 +96,14 @@ export function pickNextStep(input: {
       const option = firstAllowedAddOn(profile);
       if (short.length >= 4 && option) {
         const gap = Math.round(short.reduce((a, b) => a + b, 0) / short.length);
-        const closes = option.protein >= gap ? "would close the gap" : "would close most of the gap";
         options.push({
           step: {
             kind: "slotAddOn",
             slot,
             gap,
             option,
-            text: `Your ${PLURAL[slot]} have been about ${round(gap, 5)} g short on protein most days. Adding ${option.label} ${closes}. Add it to your ${PLURAL[slot]}?`,
+            text: `Add ${option.label} to your ${PLURAL[slot]}?`,
+            why: `They're about ${round(gap, 5)} g short on protein most days.`,
           },
           benefit: gap / Math.max(1, targets.protein),
           effort: 1,
@@ -123,14 +123,15 @@ export function pickNextStep(input: {
           step: {
             kind: "easierMeal",
             slot,
-            text: `You've skipped ${slot} most days. Want quicker, no-cook ${PLURAL[slot]}?`,
+            text: `Want quicker, no-cook ${PLURAL[slot]}?`,
+            why: `You've skipped ${slot} most days.`,
           },
           benefit: skipped / 7,
           effort: 1,
         });
       } else if (eatenMeals.length > 1) {
         options.push({
-          step: { kind: "dropMeal", slot, text: `You've skipped ${slot} on most days lately. Want plans without ${slot}?` },
+          step: { kind: "dropMeal", slot, text: `Want plans without ${slot}?`, why: `You've skipped ${slot} most days.` },
           benefit: skipped / 7,
           effort: 1,
         });
@@ -152,7 +153,7 @@ export function pickNextStep(input: {
   if (under.length >= 5 && (profile.snacksPerDay ?? 0) < 3) {
     const kcal = Math.max(100, round(under.reduce((a, k) => a + (targets.calories - k), 0) / under.length, 50));
     options.push({
-      step: { kind: "addSnack", kcal, text: `Your days have been about ${kcal} kcal under your target most days. Want a planned snack of about ${kcal} kcal?` },
+      step: { kind: "addSnack", kcal, text: `Add a snack of about ${kcal} kcal?`, why: `Most days end about ${kcal} kcal under your target.` },
       benefit: kcal / targets.calories,
       effort: 1,
     });
@@ -160,7 +161,7 @@ export function pickNextStep(input: {
   if (over.length >= 5) {
     const kcal = round(over.reduce((a, k) => a + (k - targets.calories), 0) / over.length, 50);
     options.push({
-      step: { kind: "openCheckIn", kcal, text: `Your days have been about ${kcal} kcal over your target most days. A check-in can update your target to match. Open a check-in?` },
+      step: { kind: "openCheckIn", kcal, text: "Open a check-in to update your target?", why: `Most days end about ${kcal} kcal over your target.` },
       benefit: kcal / targets.calories,
       effort: 2,
     });
@@ -172,7 +173,7 @@ export function pickNextStep(input: {
     const hard = week.filter((d) => d.tracking?.lunch?.status === "skipped" || input.boughtLunch?.(d.dateKey)).length;
     if (hard >= 4) {
       options.push({
-        step: { kind: "prepLunch", text: "Lunch has been hard to plan for lately. Want to prep lunches for the week?" },
+        step: { kind: "prepLunch", text: "Want to prep lunches for the week?", why: "Lunch was skipped or bought most days." },
         benefit: hard / 7,
         effort: 3,
       });

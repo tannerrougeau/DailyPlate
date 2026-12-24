@@ -94,11 +94,11 @@ describe("Item 44: light meals and skipped meals", () => {
 
   it("shows one line on Today when it applies", () => {
     expect(mealShareNote(["breakfast", "dinner", "snack"], { breakfast: "light" })).toBe(
-      "Light breakfast and no lunch: more of today goes to your snack and dinner.",
+      "Light breakfast and no lunch, so your snack and dinner get more.",
     );
     expect(mealShareNote(["breakfast", "lunch", "dinner", "snack"], {})).toBeNull();
     expect(mealShareNote(["breakfast", "lunch", "dinner"], { dinner: "large" })).toBe(
-      "Large dinner: more of today goes to your dinner.",
+      "Large dinner, so breakfast and lunch get a bit less.",
     );
   });
 

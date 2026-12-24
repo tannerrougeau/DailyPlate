@@ -215,7 +215,7 @@ describe("meal-log patterns go through the queue", () => {
 
     useAppStore.getState().refreshQuestions();
     const q = useAppStore.getState().questionQueue.find((x) => x.id === "plan:minimal-prep")!;
-    expect(q.text).toBe("You've been skipping longer recipes. Want quicker, minimal-prep meals?");
+    expect(q.text).toBe("Want quicker meals?");
 
     const cp = useAppStore.getState().answerQuestion(q.id, "yes")!;
     expect(useAppStore.getState().userProfile!.prioritizeMinimalPrep).toBe(true);

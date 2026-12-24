@@ -45,6 +45,8 @@ export type PersonalizationInsight = {
   id: string;
   message: string;
   generatedAt: string;
+  /** Short wording (P8). Longer messages saved by older versions don't have it and aren't shown. */
+  plain?: true;
 };
 
 function totalPrepMinutes(recipe: Recipe): number {
@@ -224,9 +226,9 @@ export function logPlanPatterns(
 function macroSplitLabel(pref: UserProfile["macroSplitPreference"]): string {
   switch (pref) {
     case "higher_carb":
-      return "60/40 carbs-to-fat";
+      return "more carbs than fat";
     case "lower_carb":
-      return "40/60 carbs-to-fat";
+      return "more fat than carbs";
     default:
       return "balanced carbs and fat";
   }
@@ -247,12 +249,12 @@ export function buildPersonalizationInsights(input: {
   if (entry && source === "check_in") {
     if (isMidLowScore(checkInScale(entry, "mealVarietySatisfaction"))) {
       messages.push(
-        "Meals felt repetitive — we’ll rotate recipes more and lean on your favorites and cuisine preferences.",
+        "Want more variety? Tap Swap on any meal.",
       );
     }
     if (isHighScore(checkInScale(entry, "recipeEnjoyment")) && favoriteIds.length > 0) {
       messages.push(
-        "Recipes you marked as favorites are weighted higher in upcoming meal suggestions.",
+        "Your favorites show up more often.",
       );
     }
   }
@@ -260,30 +262,30 @@ export function buildPersonalizationInsights(input: {
   if (signals.loggedMealCount >= 3 && source === "tracking") {
     if (signals.skipRate >= 0.4) {
       messages.push(
-        "Several logged meals were skipped — we’re deprioritizing those recipes and boosting options that match your preferences.",
+        "Want something else? Tap Swap on any meal.",
       );
     } else if (signals.enjoyedBatchCount >= 2 && nextProfile.weeklyMealPrepEnabled) {
       messages.push(
-        "Your eaten meals lean batch-friendly — week plans will prioritize fewer cooking days.",
+        "Batch cooking is on, so you cook on fewer days.",
       );
     }
   }
 
   if (source === "profile") {
     messages.push(
-      `Your macro split is set to ${macroSplitLabel(nextProfile.macroSplitPreference)} and meal timing preferences are applied to each slot.`,
+      `Your plan uses ${macroSplitLabel(nextProfile.macroSplitPreference)}.`,
     );
     if (nextProfile.preferredCuisines?.length) {
       const labels = nextProfile.preferredCuisines
         .map((c) => CUISINE_OPTIONS.find((o) => o.id === c)?.label ?? c)
         .join(", ");
-      messages.push(`Cuisine preferences (${labels}) will guide recipe selection.`);
+      messages.push(`You'll see more ${labels} meals.`);
     }
   }
 
   if (messages.length === 0 && signals.loggedMealCount >= 2) {
     messages.push(
-      "Keep logging meals and completing check-ins — your plan adapts as we learn what you enjoy.",
+      "Log your meals and your plan fits you better.",
     );
   }
 
@@ -296,6 +298,7 @@ export function buildPersonalizationInsights(input: {
     id: `${source ?? "general"}-${index}-${message.slice(0, 24).replace(/\s+/g, "-").toLowerCase()}`,
     message,
     generatedAt,
+    plain: true as const,
   }));
 }
 

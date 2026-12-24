@@ -11,13 +11,12 @@ import { CheckInSheet } from "@/components/CheckInSheet";
 import { PersonalizeTopicSheet } from "@/components/PersonalizeTopicSheet";
 import type { PersonalizeTopic } from "@/utils/personalizeTopics";
 import { SettingsSheet } from "@/components/SettingsSheet";
-import { SmartAdjustmentBadge } from "@/components/SmartAdjustmentBadge";
 import { TodayHeader } from "@/components/TodayHeader";
 import { TodayHouseholdSheet } from "@/components/TodayHouseholdSheet";
 import { TodayMealRow, UndoToast } from "@/components/TodayMealRow";
 import { TodayProgressCard } from "@/components/TodayProgressCard";
-import { UsageNote } from "@/components/UsageNote";
-import { PersonalizationInsightBanner } from "@/components/PersonalizationInsightBanner";
+import { TodayMessage } from "@/components/TodayMessage";
+import { isMessageClosed } from "@/utils/closedMessages";
 import { useAppStore } from "@/store/useAppStore";
 import { slotsForMealsPerDay } from "@/utils/generateDayPlan";
 import {
@@ -32,8 +31,6 @@ import {
 import { calorieFloorApplies } from "@/utils/tdee";
 import { isMealLocked } from "@/utils/mealLocks";
 import {
-  CalorieFloorNote,
-  FreedShareNote,
   MealCeilingNotice,
   RebalanceOffer,
   calorieFloorText,
@@ -131,7 +128,10 @@ export function TodayScreen() {
   const undoMealCeiling = useAppStore((s) => s.undoMealCeiling);
   const floorNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.calorieFloor === true);
   const personalizationInsight = useAppStore((s) => s.personalizationInsight);
-  const dismissPersonalizationInsight = useAppStore((s) => s.dismissPersonalizationInsight);
+  const closedMessages = useAppStore((s) => s.closedMessages);
+  const closeMessage = useAppStore((s) => s.closeMessage);
+  // Q7: closed with ✕ in the last week.
+  const open = (key: string) => !isMessageClosed(closedMessages, key);
 
   const profileSlots = userProfile ? slotsForMealsPerDay(userProfile) : [];
   const prefs = userProfile ? splitPrefs(userProfile, profileSlots) : null;
@@ -143,11 +143,15 @@ export function TodayScreen() {
     ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed, prefs.pattern, loggedSlots)
     : null;
   const shareNote = prefs && !prefs.custom && !freedNote ? mealShareNote(profileSlots, prefs.sizes, loggedSlots) : null;
+  // A different meal setup is a different message, so its note isn't hidden by an older ✕.
+  const setupKey = prefs ? mealSetupKey(profileSlots, prefs.sizes, prefs.pattern) : "";
+  const shareKey = `share:${setupKey}`;
+  const ceilingKey = `ceiling:${setupKey}`;
   // D9: one meal above 60% of the day.
   const overCeiling = prefs ? mealAboveCeiling(profileSlots, prefs, targets.calories) : null;
   const askCeiling =
     prefs != null &&
-    shouldAskMealCeiling(overCeiling, userProfile?.mealCeiling, mealSetupKey(profileSlots, prefs.sizes, prefs.pattern));
+    shouldAskMealCeiling(overCeiling, userProfile?.mealCeiling, setupKey);
   // T8: said once.
   const showFloorNote =
     userProfile != null && !floorNoteDismissed && calorieFloorApplies(userProfile, targets.calories);
@@ -193,7 +197,8 @@ export function TodayScreen() {
     const s = useAppStore.getState();
     if (!s.questionsAllowedNow()) return;
     if (!canAskOnOpen(s.lastQuestionAskedAt, new Date(), s.questionSkipStreak)) return;
-    setQuestion(nextQuestions(s.questionQueue, s.questionLog, new Date(), MAX_ON_OPEN)[0] ?? null);
+    const queue = s.questionQueue.filter((q) => !isMessageClosed(s.closedMessages, `question:${q.id}`));
+    setQuestion(nextQuestions(queue, s.questionLog, new Date(), MAX_ON_OPEN)[0] ?? null);
     // Once per visit to Today.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -444,19 +449,17 @@ export function TodayScreen() {
 
       {!todayNoteDismissed && (
         <div className="section-gap">
-          <UsageNote
-            text="Tap the circle to mark a meal eaten. Open a row for details, or use ⋯ to adjust servings or skip. Swap logs what you had instead, or picks another recipe."
-            onDismiss={() => dismissUsageNote("today")}
-          />
+          <TodayMessage onClose={() => dismissUsageNote("today")}>
+            Tap the circle to log a meal.
+          </TodayMessage>
         </div>
       )}
 
       {showFloorNote && userProfile && (
         <div className="section-gap">
-          <CalorieFloorNote
-            text={calorieFloorText(targets.calories, userProfile.sex)}
-            onDismiss={() => dismissUsageNote("calorieFloor")}
-          />
+          <TodayMessage onClose={() => dismissUsageNote("calorieFloor")}>
+            {calorieFloorText(targets.calories, userProfile.sex)}
+          </TodayMessage>
         </div>
       )}
 
@@ -465,24 +468,25 @@ export function TodayScreen() {
           <QuestionCard
             question={question}
             onAnswer={(a) => handleAnswer(question, a)}
+            onClose={() => {
+              closeMessage(`question:${question.id}`);
+              handleAnswer(question, "not_now");
+            }}
             onPaused={() => setQuestion(null)}
           />
         </div>
       )}
 
-      {display.insightBanners && suggestionsOn && checkInRecent && (
-        <div className="section-gap flex justify-center">
-          <SmartAdjustmentBadge variant="success">
-            Adjusted based on your recent check-in
-          </SmartAdjustmentBadge>
+      {display.insightBanners && suggestionsOn && checkInRecent && open("checkInUpdate") && (
+        <div className="section-gap">
+          <TodayMessage onClose={() => closeMessage("checkInUpdate")}>Your plan uses your last check-in.</TodayMessage>
         </div>
       )}
 
-      {display.insightBanners && suggestionsOn && personalizationInsight && (
-        <PersonalizationInsightBanner
-          message={personalizationInsight.message}
-          onDismiss={dismissPersonalizationInsight}
-        />
+      {display.insightBanners && suggestionsOn && personalizationInsight?.plain && open("insight") && (
+        <div className="section-gap">
+          <TodayMessage onClose={() => closeMessage("insight")}>{personalizationInsight.message}</TodayMessage>
+        </div>
       )}
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
@@ -492,7 +496,9 @@ export function TodayScreen() {
         </div>
         <div className="section-gap flex flex-col items-center gap-1">
           <FeedbackCheckInButton due={checkInDue} onOpen={() => setFeedbackOpen(true)} />
-          <p className="max-w-xs text-center text-[11px] leading-snug text-slate-400">{CHECK_IN_OPTIONAL_NOTE}</p>
+          {open("checkInNote") && (
+            <TodayMessage onClose={() => closeMessage("checkInNote")}>{CHECK_IN_OPTIONAL_NOTE}</TodayMessage>
+          )}
         </div>
       </aside>
 
@@ -510,35 +516,30 @@ export function TodayScreen() {
         </div>
 
         {showAutoPlanNote && sortedMeals.length > 0 && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2" role="status">
-            <p className="min-w-0 flex-1 text-sm font-medium text-emerald-900">Today's meals are ready.</p>
-            <button
-              type="button"
-              onClick={dismissAutoPlanNote}
-              aria-label="Dismiss"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-emerald-800"
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </button>
-          </div>
+          <TodayMessage onClose={dismissAutoPlanNote}>Today's meals are ready.</TodayMessage>
         )}
-        {freedNote && prefs && sortedMeals.length > 0 && (
-          <FreedShareNote
-            text={freedNote}
-            declined={prefs.declineFreed}
-            onToggle={() => setDeclineFreedShare(!prefs.declineFreed)}
-          />
+        {freedNote && prefs && sortedMeals.length > 0 && open(shareKey) && (
+          <TodayMessage
+            action={{
+              label: prefs.declineFreed ? "Add it back" : "Undo",
+              onClick: () => setDeclineFreedShare(!prefs.declineFreed),
+            }}
+            onClose={() => closeMessage(shareKey)}
+          >
+            {freedNote}
+          </TodayMessage>
         )}
-        {shareNote && sortedMeals.length > 0 && (
-          <p className="px-1 text-xs leading-snug text-slate-500">{shareNote}</p>
+        {shareNote && sortedMeals.length > 0 && open(shareKey) && (
+          <TodayMessage onClose={() => closeMessage(shareKey)}>{shareNote}</TodayMessage>
         )}
-        {askCeiling && overCeiling && sortedMeals.length > 0 && (
+        {askCeiling && overCeiling && sortedMeals.length > 0 && open(ceilingKey) && (
           <MealCeilingNotice
             slot={overCeiling.slot}
             share={overCeiling.share}
             dailyKcal={targets.calories}
             onKeep={() => chooseCeiling("keep")}
             onSpread={() => chooseCeiling("spread")}
+            onClose={() => closeMessage(ceilingKey)}
           />
         )}
 

@@ -77,7 +77,7 @@ describe("A1 / D4: a filled snack keeps its fill when other items count first", 
 describe("D4: where freed calories went, and Decline", () => {
   const slots: MealSlotId[] = ["breakfast", "dinner", "snack"];
 
-  it("the note names the meals and amounts", () => {
+  it("the note names the meals that get more", () => {
     const { moves, total } = freedShareMoves(slots, light, mySetup.calories);
     expect(total).toBeGreaterThan(0);
     expect(moves.map((m) => m.slot)).toEqual(expect.arrayContaining(["snack", "dinner"]));
@@ -85,9 +85,8 @@ describe("D4: where freed calories went, and Decline", () => {
     expect(moves.map((m) => m.slot)).not.toContain("breakfast");
     expect(moves.reduce((a, m) => a + m.kcal, 0)).toBeLessThan(total);
     const note = freedShareNote(slots, light, mySetup.calories, false)!;
-    expect(note).toMatch(/^Light breakfast and no lunch: about [\d,]+ kcal moved to your /);
-    expect(note).toMatch(/snack \(\+[\d,]+\)/);
-    expect(note).toMatch(/dinner \(\+[\d,]+\)/);
+    // More than a bit: a whole lunch moved.
+    expect(note).toBe("Light breakfast and no lunch, so your snack and dinner get more.");
   });
 
   it("declined: each meal keeps its own size and the day ends lower", () => {
@@ -96,7 +95,7 @@ describe("D4: where freed calories went, and Decline", () => {
     expect(Math.abs(parts.dinner!.calories - 0.325 * mySetup.calories)).toBeLessThanOrEqual(1);
     expect(Math.abs(parts.snack!.calories - 0.1 * mySetup.calories)).toBeLessThanOrEqual(1);
     expect(kcalSum(parts)).toBeLessThan(mySetup.calories - 900);
-    expect(freedShareNote(slots, light, mySetup.calories, true)).toMatch(/aren't planned, so today ends about [\d,]+ kcal lower\.$/);
+    expect(freedShareNote(slots, light, mySetup.calories, true)).toMatch(/^Light breakfast and no lunch, so today is about [\d,]+ kcal lower\.$/);
   });
 
   it("no note when nothing is freed (every meal eaten at normal size, or only a Large meal)", () => {
@@ -261,8 +260,7 @@ describe("G3: a skipped cook day doesn't count as cooked", () => {
 describe("Q3: like message", () => {
   it("says the recipe will be planned more often, nothing broader", () => {
     const recipe = allRecipes([])[0]!;
-    const p = { favoriteFoodChips: [], preferredCuisines: [] } as unknown as UserProfile;
-    expect(buildRecipePreferenceInsight(recipe, "favorite", p, p).message).toBe("We'll plan this recipe more often.");
+    expect(buildRecipePreferenceInsight(recipe, "favorite").message).toBe("We'll plan this recipe more often.");
   });
 });
 

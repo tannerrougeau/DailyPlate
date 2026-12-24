@@ -135,7 +135,7 @@ describe("S-003 (Q6): breakfast skipped most days", () => {
   it("offers quicker, no-cook breakfasts first, not dropping breakfast", () => {
     const step = pickNextStep({ todayKey: "2026-11-23", targets, profile, days })!;
     expect(step.kind).toBe("easierMeal");
-    expect(step.text).toBe("You've skipped breakfast most days. Want quicker, no-cook breakfasts?");
+    expect(step.text).toBe("Want quicker, no-cook breakfasts?");
   });
 });
 
@@ -1049,31 +1049,27 @@ describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", 
     expect(target(after, "dinner")).toBe(after.targets.calories - 290);
   });
 
-  it("the note adds up, names no light breakfast as a receiver, and only meals still to come", async () => {
-    const { freedShareNote, mealShareNote } = await import("@/utils/mealTargets");
+  it("the note names no light breakfast as a receiver, only meals still to come, and what they really gain", async () => {
+    const { freedShareMoves, freedShareNote, mealShareNote } = await import("@/utils/mealTargets");
     const light = { breakfast: "light" } as const;
-    // The reported day: with a snack, about 2,200 kcal. It said 220 with +20 for the breakfast itself.
     expect(freedShareNote([...slots, "snack"], light, 2200, false, null, ["breakfast"])).toBe(
-      "Light breakfast: about 200 kcal moved to your lunch (+100) and dinner (+100).",
+      "Light breakfast, so lunch and dinner get a bit more.",
     );
     for (const [kcal, day] of [1600, 1800, 2000, 2200, 2263, 2600, 3000].flatMap((k) => [[k, slots], [k, [...slots, "snack"]]] as [number, MealSlotId[]][])) {
       const note = (logged: MealSlotId[]) => freedShareNote(day, light, kcal, false, null, logged);
-      const parts = (n: string) => [...n.matchAll(/\(\+([\d,]+)\)/g)].map((m) => Number(m[1]!.replace(",", "")));
-      for (const logged of [[], ["breakfast"], ["breakfast", "lunch"]] as MealSlotId[][]) {
-        const n = note(logged)!;
-        expect(n).not.toMatch(/moved to your[^.]*breakfast/);
-        expect(Number(/about ([\d,]+) kcal/.exec(n)![1]!.replace(",", ""))).toBe(parts(n).reduce((a, b) => a + b, 0));
-        for (const slot of logged) expect(n.split("moved to your")[1]).not.toContain(slot);
-        // What each meal gains is what the split really gives it over its normal size (to the nearest 10).
-        const split = (sizes: object) => splitMealTargets({ daily: { calories: kcal, protein: 120, carbs: 200, fat: 70, fiber: 30 }, slots: day.map((slot) => ({ slot, kind: "cooked" as const })), sizes });
-        for (const [, slot, gain] of n.matchAll(/(lunch|dinner) \(\+([\d,]+)\)/g)) {
-          const real = split(light)[slot as MealSlotId]!.calories - split({})[slot as MealSlotId]!.calories;
-          expect(Math.abs(real - Number(gain))).toBeLessThanOrEqual(6);
-        }
-      }
+      expect(note([])).toMatch(/^Light breakfast, so lunch and dinner get (a bit )?more\.$/);
+      expect(note(["breakfast"])).toBe(note([]));
+      expect(note(["breakfast", "lunch"])).toMatch(/^Light breakfast, so dinner gets (a bit )?more\.$/);
       expect(note(slots)).toBeNull();
+      // What each meal gains is what the split really gives it over its normal size.
+      const split = (sizes: object) => splitMealTargets({ daily: { calories: kcal, protein: 120, carbs: 200, fat: 70, fiber: 30 }, slots: day.map((slot) => ({ slot, kind: "cooked" as const })), sizes });
+      const { moves } = freedShareMoves(day, light, kcal);
+      expect(moves.map((m) => m.slot).sort()).toEqual(["dinner", "lunch"]);
+      for (const m of moves) {
+        expect(Math.abs(split(light)[m.slot]!.calories - split({})[m.slot]!.calories - m.kcal)).toBeLessThanOrEqual(1);
+      }
     }
-    expect(mealShareNote(slots, light, ["breakfast", "lunch"])).toBe("Light breakfast: more of today goes to your dinner.");
+    expect(mealShareNote(slots, light, ["breakfast", "lunch"])).toBe("Light breakfast, so dinner gets more.");
     expect(mealShareNote(slots, light, slots)).toBeNull();
   });
 

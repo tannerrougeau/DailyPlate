@@ -99,7 +99,8 @@ describe("D2: offered from feedback", () => {
   it("a consistent shift (dinner bigger, lunch smaller) on most days → a proposal adding to 100", () => {
     const days = [1, 2, 3, 4, 5].map((o) => day(o, { breakfast: 500, lunch: 400, dinner: 900 }));
     const q = splitFollowUp({ days, todayKey, profile, slots: mains, now: new Date(`${todayKey}T08:00:00Z`), dailyKcal: 2000 })!;
-    expect(q.text).toMatch(/^Your dinners have been bigger and lunches smaller than planned most days this week\. Plan /);
+    expect(q.why).toBe("Most days this week, dinners were bigger and lunches smaller than planned.");
+    expect(q.text).toMatch(/^Plan /);
     expect(q.text).not.toMatch(/\d+ of \d+|\d+ days/);
     // D2 in words: kcal, never percentages.
     expect(q.text).toMatch(/dinner at about [\d,]+ kcal/);

@@ -110,7 +110,7 @@ Plans get more personal only as fast as the user's own answers and actions take 
 - **Q4. Variety:** a swapped-away recipe is weighted down for 30 days. A recipe appears on at most 2 days in any 7 (favorites 3); one batch counts as one cook event; the limit loosens only when no other recipe fits. *Live*
 - **Q5. "How I eat" filters:** equipment limits are hard filters; budget ranks recipes by estimated cost per serving; bought meals add nothing to the grocery list. Budget is optional for the user, and its details will get their own rule set later. *Live*
 - **Q6. Next best step:** only after 7 logged days, at most one a week, picking the biggest benefit for the least effort. For an often-skipped meal, offer an easier version before dropping it. *Live*
-- **Q7. Display** changes only through a Yes or Settings. Each change saves a checkpoint, and Simplest view is always available. *Live*
+- **Q7. Display** changes only through a Yes or Settings. Each change saves a checkpoint, and Simplest view is always available. Messages at the top of Today can be closed with ✕; a closed message comes back only after about a week, and may be replaced by a different one. Every message is short and plain (P8). *Live*
 
 ## Logging and scanning
 

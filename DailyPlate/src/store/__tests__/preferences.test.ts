@@ -139,7 +139,7 @@ describe("likes and dislikes are recipe-level", () => {
     for (const r of mexican.slice(0, 3)) useAppStore.getState().toggleFavorite(r.id);
     useAppStore.getState().refreshQuestions();
     const q = useAppStore.getState().questionQueue.find((x) => x.id === "like:cuisine:mexican")!;
-    expect(q.text).toBe("You've liked several Mexican-style meals. Want more like these?");
+    expect(q.text).toBe("Want more Mexican meals?");
     expect(useAppStore.getState().userProfile!.preferredCuisines).toEqual([]);
     const cp = useAppStore.getState().answerQuestion(q.id, "yes")!;
     expect(useAppStore.getState().userProfile!.preferredCuisines).toEqual(["mexican"]);
@@ -152,7 +152,8 @@ describe("likes and dislikes are recipe-level", () => {
     useAppStore.getState().toggleFavorite(withMushrooms.id);
     expect(useAppStore.getState().userProfile!.dislikedFoodChips).toEqual(["mushrooms"]);
     const q = useAppStore.getState().questionQueue.find((x) => x.id === "unavoid:mushrooms")!;
-    expect(q.text).toBe(`You liked ${withMushrooms.name}, which has mushrooms. Take mushrooms off your avoid list?`);
+    expect(q.text).toBe("Take mushrooms off your avoid list?");
+    expect(q.why).toBe(`You liked ${withMushrooms.name}, which has mushrooms.`);
     const cp = useAppStore.getState().answerQuestion(q.id, "yes")!;
     expect(useAppStore.getState().userProfile!.dislikedFoodChips).toEqual([]);
     useAppStore.getState().restoreCheckpoint(cp.id);
@@ -174,7 +175,7 @@ describe("pure question rules for likes", () => {
     const salmon = recipeLibrary.filter((r) => r.ingredients.some((i) => /salmon/i.test(i.name)));
     const liked: Pick<Recipe, "cuisine" | "ingredients">[] = [salmon[0]!, salmon[1] ?? salmon[0]!, salmon[0]!];
     const q = likePatternQuestions(liked, p, new Date()).find((x) => x.id === "like:food:salmon")!;
-    expect(q.text).toBe("You've liked several meals with salmon. Want more like these?");
+    expect(q.text).toBe("Want more meals with salmon?");
   });
 
   it("custom avoid words are checked too", () => {
