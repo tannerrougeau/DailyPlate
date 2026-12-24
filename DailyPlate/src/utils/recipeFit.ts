@@ -80,7 +80,8 @@ export function costTierFor(recipe: Recipe, cost: number): CostTier {
  * recipe with a low-cost build shows the tag in the Recipes list).
  */
 export function isBudgetFriendly(recipe: Recipe, variationId?: string): boolean {
-  if (recipe.id.startsWith("bev-")) return false;
+  // Without ingredients (something eaten instead of the plan) the cost isn't known.
+  if (recipe.id.startsWith("bev-") || recipe.ingredients.length === 0) return false;
   const cost = variationId != null ? buildCost(recipe, variationId) : cheapestCost(recipe);
   return costTierFor(recipe, cost) === "low";
 }

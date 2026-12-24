@@ -12,14 +12,13 @@ import {
   ThumbsDown,
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
-import { AddMealSheet } from "@/components/AddMealSheet";
 import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
-import { foodLogForServings } from "@/utils/mealTracking";
+import { foodLogForServings, hasNoNutrition, loggedNutrition } from "@/utils/mealTracking";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { additionLabel } from "@/utils/freeAdditions";
 import { daySizeText } from "@/components/DaySizeRow";
 import { UndoToast } from "@/components/TodayMealRow";
-import { ReplaceMealSheet } from "@/components/ReplaceMealSheet";
+import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwipeableRow } from "@/components/SwipeableRow";
@@ -118,13 +117,11 @@ export function MealCard({
     const t = window.setTimeout(() => setSizeUndo(null), 8000);
     return () => window.clearTimeout(t);
   }, [sizeUndo]);
-  const [replaceOpen, setReplaceOpen] = useState(false);
-  const [elseOpen, setElseOpen] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
   const restoreDay = useAppStore((s) => s.restoreDay);
   const storedEntry = useAppStore((s) => (dateKey ? s.mealTracking[dateKey]?.[meal.slot] : undefined));
-  const [swapFromNotice, setSwapFromNotice] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
     effectiveCarbVariationId(meal),
@@ -184,7 +181,11 @@ export function MealCard({
       : null;
   const householdMult = householdMultiplierFor(userProfile, householdCounts);
 
-  const macros = mealMacrosWithBeverage(meal);
+  const loggedEntry = trackingEntry ?? storedEntry;
+  // An eaten meal shows what was logged, not the plan (L1).
+  const loggedMacros = loggedNutrition(meal, loggedEntry);
+  const macros = loggedMacros ?? mealMacrosWithBeverage(meal);
+  const noNutrition = loggedMacros != null && hasNoNutrition(loggedMacros);
   const serving = servingSummary(meal, householdMult);
   const notice = fitNotice(meal);
   const side = notice ? sideSuggestionFor(meal) : null;
@@ -196,7 +197,6 @@ export function MealCard({
   const fat = Math.round(macros.fat);
   const fiber = Math.round(macros.fiber ?? 0);
   const servingLine = formatHouseholdServesLine(userProfile, householdCounts);
-  const loggedEntry = trackingEntry ?? storedEntry;
   const actions = mealCardActions({
     isToday: effectiveDateKey === todayDateKey,
     isPast: effectiveDateKey < todayDateKey,
@@ -209,6 +209,16 @@ export function MealCard({
     const previous = loggedEntry ?? null;
     setMealTracking(effectiveDateKey, slot, foodLogForServings(effectiveDateKey, meal, 1));
     setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
+  }
+
+  /** Swap → "Describe what you're having": logged in this meal's place, and the rest of today re-sizes. */
+  function handleDescribed(entry: MealTrackingEntry) {
+    const previous = ateSomethingElse(effectiveDateKey, slot, entry);
+    if (!previous) return;
+    setSizeUndo({
+      message: `Logged ${entry.note?.trim() || "something else"} instead. The rest of today now fits`,
+      undo: () => restoreDay(effectiveDateKey, previous.meals, previous.tracking),
+    });
   }
 
   /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
@@ -252,6 +262,8 @@ export function MealCard({
         carbs={carbs}
         fat={fat}
         fiber={fiber}
+        noNutrition={noNutrition}
+        onFix={effectiveDateKey === todayDateKey ? () => setSwapOpen(true) : undefined}
         servingLine={servingLine}
         portionLine={serving?.text ?? null}
         sidesLine={
@@ -392,10 +404,7 @@ export function MealCard({
             )}
             <button
               type="button"
-              onClick={() => {
-                setSwapFromNotice(true);
-                setReplaceOpen(true);
-              }}
+              onClick={() => setSwapOpen(true)}
               className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950"
             >
               Swap meal
@@ -474,14 +483,16 @@ export function MealCard({
             dayLocked={dayLocked}
             actionsDisabled={actionsDisabled}
             onClose={() => setMenuOpen(false)}
-            onReplace={() => {
-              setSwapFromNotice(false);
-              setReplaceOpen(true);
-            }}
+            onSwap={actions.swap ? () => setSwapOpen(true) : undefined}
+            swapHint={
+              effectiveDateKey !== todayDateKey
+                ? "Pick another recipe"
+                : actions.pickRecipe
+                  ? "Describe what you're having, or pick a recipe"
+                  : "Describe what you're having"
+            }
             onRegenerate={() => regenerateSlot(slot, dateKey)}
-            canSwap={actions.swap}
             onAteIt={actions.ateIt ? handleAteIt : undefined}
-            onAteSomethingElse={actions.ateSomethingElse ? () => setElseOpen(true) : undefined}
             onDislike={actions.dislike ? handleDislike : undefined}
             disliked={dislike}
             onRemove={handleRemove}
@@ -545,36 +556,16 @@ export function MealCard({
           document.body,
         )}
 
-      {elseOpen &&
+      {swapOpen &&
         createPortal(
-          <AddMealSheet
-            dateKey={effectiveDateKey}
-            openSlots={[slot]}
-            fixedSlot={slot}
-            plannedName={mealDisplayName(meal)}
-            onLogSlot={(_slot, entry) => {
-              const previous = ateSomethingElse(effectiveDateKey, slot, entry);
-              if (!previous) return;
-              setSizeUndo({
-                message: `Logged ${entry.note?.trim() || "something else"} instead. The rest of today now fits`,
-                undo: () => restoreDay(effectiveDateKey, previous.meals, previous.tracking),
-              });
-            }}
-            onLogExtra={() => undefined}
-            onClose={() => setElseOpen(false)}
-          />,
-          document.body,
-        )}
-
-      {replaceOpen &&
-        createPortal(
-          <ReplaceMealSheet
+          <SwapMealSheet
             meal={meal}
             dateKey={effectiveDateKey}
             excludeRecipeIds={excludeRecipeIds}
-            closestFit={swapFromNotice}
-            onClose={() => setReplaceOpen(false)}
-            onSelect={(recipeId) => replaceMealSlot(effectiveDateKey, slot, recipeId)}
+            logged={Boolean(loggedEntry)}
+            onLog={effectiveDateKey === todayDateKey ? handleDescribed : undefined}
+            onPick={actions.pickRecipe ? (recipeId) => replaceMealSlot(effectiveDateKey, slot, recipeId) : undefined}
+            onClose={() => setSwapOpen(false)}
           />,
           document.body,
         )}
@@ -593,6 +584,8 @@ function MealCardMainContent({
   carbs,
   fat,
   fiber,
+  noNutrition,
+  onFix,
   servingLine,
   portionLine,
   sidesLine,
@@ -614,6 +607,10 @@ function MealCardMainContent({
   carbs: number;
   fat: number;
   fiber: number;
+  /** Logged as eaten without any nutrition. */
+  noNutrition?: boolean;
+  /** Today only: past days never change (D8). */
+  onFix?: () => void;
   servingLine: string | null;
   portionLine: string | null;
   sidesLine: string | null;
@@ -667,16 +664,27 @@ function MealCardMainContent({
         {tagLine(recipe)}
         {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}
       </p>
-      <MealMacroLine
-        compact
-        kcal={kcal}
-        protein={protein}
-        carbs={carbs}
-        fat={fat}
-        fiber={fiber}
-        showCarbsFat={display.cardMacros}
-        showFiber={display.cardFiber}
-      />
+      {noNutrition ? (
+        <p className="text-xs font-semibold text-slate-800">
+          No calories found.{" "}
+          {onFix && (
+            <button type="button" onClick={onFix} className="min-h-[36px] text-[#2563EB]">
+              Fix it
+            </button>
+          )}
+        </p>
+      ) : (
+        <MealMacroLine
+          compact
+          kcal={kcal}
+          protein={protein}
+          carbs={carbs}
+          fat={fat}
+          fiber={fiber}
+          showCarbsFat={display.cardMacros}
+          showFiber={display.cardFiber}
+        />
+      )}
       {portionLine && display.servingLine && (
         <span
           role="button"

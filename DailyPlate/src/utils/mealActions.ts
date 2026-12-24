@@ -4,7 +4,7 @@ import type { MealSlotId, MealTrackingEntry, Recipe, RecipeMealSlotId } from "@/
 export const EATEN_INSTEAD_TAG = "eaten-instead";
 
 /**
- * "I ate something else": the plan's slot shows what was eaten. A one-off recipe at the logged
+ * Swap → "Describe what you're having": the plan's slot shows what was eaten. A one-off recipe at the logged
  * amount, with no ingredients, so it adds nothing to groceries and isn't in the library.
  */
 export function recipeFromEaten(entry: MealTrackingEntry, slot: MealSlotId): Recipe {
@@ -36,14 +36,16 @@ export function isEatenInstead(recipe: Pick<Recipe, "tags">): boolean {
 export type MealCardActions = {
   ateIt: boolean;
   swap: boolean;
-  ateSomethingElse: boolean;
+  /** Inside Swap: change the plan to another recipe. */
+  pickRecipe: boolean;
   dislike: boolean;
 };
 
 /**
- * Which meal actions show. Logging (Ate it, I ate something else) is for today only: past days
- * never change (D8) and future meals can't be eaten yet. Swap needs an unlocked meal; once a meal
- * is logged the row is done (the circle undoes it). Dislike is about the recipe, so it stays.
+ * Which meal actions show. Logging (Ate it, and describing in Swap) is for today only: past days
+ * never change (D8) and future meals can't be eaten yet, so there Swap only picks a recipe. A locked
+ * meal keeps its recipe but can be described. Once a meal is logged the row is done (the circle
+ * undoes it). Dislike is about the recipe, so it stays.
  */
 export function mealCardActions(input: {
   isToday: boolean;
@@ -54,10 +56,11 @@ export function mealCardActions(input: {
   eatenInstead?: boolean;
 }): MealCardActions {
   const open = !input.logged;
+  const pickRecipe = !input.isPast && open && !input.locked && !input.eatenInstead;
   return {
     ateIt: input.isToday && open,
-    ateSomethingElse: input.isToday && open,
-    swap: !input.isPast && open && !input.locked && !input.eatenInstead,
+    swap: pickRecipe || (input.isToday && open),
+    pickRecipe,
     dislike: !input.eatenInstead,
   };
 }

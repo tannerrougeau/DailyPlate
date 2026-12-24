@@ -1,0 +1,133 @@
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it } from "vitest";
+import { BoughtMealCard } from "@/components/BoughtMealCard";
+import { MealCard } from "@/components/MealCard";
+import { SwapMealSheet } from "@/components/SwapMealSheet";
+import { TodayMealRow } from "@/components/TodayMealRow";
+import { recipeLibrary } from "@/recipes/recipeLibrary";
+import { useAppStore } from "@/store/useAppStore";
+import type { MealTrackingEntry, Recipe } from "@/types";
+import { recipeFromEaten } from "@/utils/mealActions";
+import { foodLogForServings } from "@/utils/mealTracking";
+import { createPlannedMeal } from "@/utils/recipeDisplay";
+import { searchSwapRecipes, suggestedSwaps, SWAP_SUGGESTIONS } from "@/utils/swapRecipes";
+
+const TODAY = "2026-12-24";
+const breakfastRecipe = recipeLibrary.find((r) => r.mealSlots.includes("breakfast"))!;
+const planned = createPlannedMeal("breakfast", breakfastRecipe, { scale: 1 });
+const bar: MealTrackingEntry = {
+  status: "custom",
+  note: "Blueberry Oat Soft-Baked Sandwich Breakfast Bars",
+  loggedAt: "2026-12-24T13:00:00.000Z",
+  date: TODAY,
+  slot: "breakfast",
+  source: "manual",
+  portionMultiplier: 1,
+  calories: 190,
+  protein: 10,
+  carbs: 23,
+  fat: 8,
+  fiber: 0,
+};
+const eaten = { ...planned, recipe: recipeFromEaten(bar, "breakfast") };
+
+const row = (meal = planned, trackingEntry?: MealTrackingEntry) =>
+  renderToStaticMarkup(
+    createElement(TodayMealRow, { meal, dateKey: TODAY, expanded: true, upNext: false, trackingEntry, onToggleExpand: () => {}, onLog: () => {}, onAteSomethingElse: () => {} }),
+  );
+const planCard = (meal = planned, trackingEntry?: MealTrackingEntry, dateKey = TODAY) =>
+  renderToStaticMarkup(createElement(MealCard, { meal, dateKey, trackingEntry }));
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]).filter(Boolean);
+const sheet = (over: Partial<Parameters<typeof SwapMealSheet>[0]> = {}) =>
+  renderToStaticMarkup(
+    createElement(SwapMealSheet, { meal: planned, dateKey: TODAY, excludeRecipeIds: new Set<string>(), onLog: () => {}, onPick: () => {}, onClose: () => {}, ...over }),
+  );
+
+// The server render reads the store's initial state.
+beforeEach(() => {
+  useAppStore.getInitialState().todayDateKey = TODAY;
+});
+
+describe("Item 70: Swap does it all", () => {
+  it("the card's row is Ate it, Swap and thumbs-down", () => {
+    const html = row();
+    expect(buttons(html).slice(0, 2)).toEqual(["Ate it", "Swap"]);
+    expect(html).toContain('aria-label="Dislike this recipe"');
+    for (const f of ["TodayMealRow.tsx", "MealCard.tsx", "MealActionsMenu.tsx"]) {
+      expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).not.toContain("I ate something else");
+    }
+  });
+
+  it("another day can't be logged, so only recipes are offered; a logged or locked meal can only be described", () => {
+    const future = sheet({ onLog: undefined });
+    expect(future).toContain("Pick a recipe");
+    expect(future).not.toContain("<textarea");
+    const logged = sheet({ onPick: undefined, logged: true });
+    expect(logged).toContain("Change what you ate for breakfast");
+    expect(logged).not.toContain("Pick a recipe");
+  });
+
+  it("suggests the closest fits, without recipes on the day already or that clash", () => {
+    const first = suggestedSwaps(recipeLibrary, planned, new Set(), () => false);
+    expect(first).toHaveLength(SWAP_SUGGESTIONS);
+    expect(first.every((s) => s.recipe.mealSlots.includes("breakfast") && s.recipe.id !== breakfastRecipe.id)).toBe(true);
+    const [onDay, disliked] = first.map((s) => s.recipe.id);
+    const next = suggestedSwaps(recipeLibrary, planned, new Set([onDay!]), (r) => r.id === disliked).map((s) => s.recipe.id);
+    expect(next).toHaveLength(SWAP_SUGGESTIONS);
+    expect(next).not.toContain(onDay);
+    expect(next).not.toContain(disliked);
+  });
+
+  it("search covers the whole library and the user's own recipes, this meal's first", () => {
+    const mine: Recipe = { ...breakfastRecipe, id: "user-1", name: "Zebra chicken supper", mealSlots: ["dinner"], isUserRecipe: true };
+    const library = [mine, ...recipeLibrary];
+    expect(searchSwapRecipes(library, planned, "zebra").map((r) => r.id)).toEqual(["user-1"]);
+    const found = searchSwapRecipes(library, planned, "chicken").map((r) => r.mealSlots.includes("breakfast"));
+    expect(found).toContain(false);
+    expect(found).toEqual([...found].sort((a, b) => Number(b) - Number(a)));
+  });
+});
+
+describe("Item 70: eaten meals show what was logged (S-019)", () => {
+  it("something eaten instead shows its kcal and protein on Today and in Plan", () => {
+    expect(row(eaten, bar)).toContain("190 kcal · 10g protein");
+    expect(planCard(eaten, bar)).toContain("190 calories");
+    // Its cost isn't known.
+    expect(row(eaten, bar)).not.toContain("Budget-friendly");
+  });
+
+  it("logged again from the circle, it keeps its numbers, also when 0 was saved before the fix", () => {
+    const again = foodLogForServings(TODAY, eaten, 1);
+    expect(again).toMatchObject({ calories: 190, protein: 10 });
+    expect(row(eaten, { ...again, calories: 0, protein: 0, carbs: 0, fat: 0 })).toContain("190 kcal · 10g protein");
+  });
+
+  it("the planned recipe at half a serving shows the half that was logged", () => {
+    const half = foodLogForServings(TODAY, planned, 0.5);
+    expect(row(planned, half)).toContain(`${half.calories} kcal · ${half.protein}g protein`);
+  });
+
+  it("without any nutrition: No calories found. Fix it", () => {
+    const none = { ...bar, calories: 0, protein: 0, carbs: 0, fat: 0 };
+    const meal = { ...planned, recipe: recipeFromEaten(none, "breakfast") };
+    const html = row(meal, none);
+    expect(html).toContain("No calories found.");
+    expect(buttons(html)).toContain("Fix it");
+    expect(html).not.toMatch(/\b0 kcal/);
+    expect(planCard(meal, none)).toMatch(/No calories found\.[\s\S]*Fix it/);
+    // Past days never change (D8).
+    expect(planCard(meal, none, "2026-12-20")).not.toContain("Fix it");
+    const bought = renderToStaticMarkup(
+      createElement(BoughtMealCard, { meal: planned, slot: "breakfast", dateKey: TODAY, target: { calories: 500, protein: 30 }, trackingEntry: none, onLog: () => {}, onCookInstead: () => {} }),
+    );
+    expect(bought).toMatch(/No calories found\.[\s\S]*Fix it/);
+  });
+
+  it("a skipped or unlogged meal still shows the plan", () => {
+    const kcal = /(\d+) kcal · \d+g protein/.exec(row())![1];
+    expect(Number(kcal)).toBeGreaterThan(0);
+    expect(row(planned, foodLogForServings(TODAY, planned, 0))).toContain(`${kcal} kcal`);
+  });
+});

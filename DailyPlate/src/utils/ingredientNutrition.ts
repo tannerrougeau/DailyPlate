@@ -110,6 +110,8 @@ export function nutritionFromIngredients(
   ingredients: RecipeIngredient[],
   servings = 1,
 ): NutrientVector | null {
+  // An empty list says nothing about nutrition (something eaten instead of the plan has none).
+  if (ingredients.length === 0) return null;
   if (!(servings > 0)) return null;
   const totals: NutrientVector = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
   for (const ing of ingredients) {

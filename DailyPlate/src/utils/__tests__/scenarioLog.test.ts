@@ -996,6 +996,108 @@ describe("S-016 (L3, L10): a named brand brings its own products first", () => {
   });
 });
 
+describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", () => {
+  const TODAY = "2026-12-14";
+  const bar: MealTrackingEntry = {
+    status: "custom", note: "Blueberry Oat Soft-Baked Sandwich Breakfast Bars", loggedAt: "2026-12-14T13:00:00.000Z",
+    date: TODAY, slot: "breakfast", source: "manual", portionMultiplier: 1, calories: 190, protein: 10, carbs: 23, fat: 8, fiber: 0,
+  };
+  const slots: MealSlotId[] = ["breakfast", "lunch", "dinner"];
+
+  async function setup() {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore({ assumeMeals: false, snacksPerDay: 0, mealSizes: { breakfast: "light" } });
+    const meals = [meal("breakfast", byName("Cottage Cheese Pudding")), meal("lunch", byName("Turkey & Black Bean Chili")), meal("dinner", teriyakiLike())];
+    useAppStore.setState({ todayDateKey: TODAY, dailyPlans: { [TODAY]: meals }, plannedMeals: meals, lockedDays: [], lockedMeals: [], mealTracking: {} });
+    return useAppStore;
+  }
+  const teriyakiLike = () => library.find((r) => r.mealSlots.includes("dinner") && r.name !== "Turkey & Black Bean Chili")!;
+  type State = { dailyPlans: Record<string, PlannedMeal[]>; mealTracking: Record<string, Partial<Record<MealSlotId, MealTrackingEntry>>>; targets: DailyTargets };
+  const at = (s: State, slot: MealSlotId) => s.dailyPlans[TODAY]!.find((m) => m.slot === slot)!;
+  const target = (s: State, slot: MealSlotId) => at(s, slot).portion!.target.calories;
+
+  it("shows and counts the kcal and protein that were logged", async () => {
+    const { loggedNutrition, sumTrackedMacros, foodLogForServings } = await import("@/utils/mealTracking");
+    const store = await setup();
+    expect(store.getState().ateSomethingElse(TODAY, "breakfast", bar)).not.toBeNull();
+    let s = store.getState();
+    const card = () => loggedNutrition(at(s, "breakfast"), s.mealTracking[TODAY]!.breakfast);
+    expect(card()).toMatchObject({ calories: 190, protein: 10 });
+    expect(macrosForMeal(at(s, "breakfast"))).toMatchObject({ calories: 190, protein: 10 });
+    // The circle logs it again: the same numbers, not 0.
+    s.setMealTracking(TODAY, "breakfast", foodLogForServings(TODAY, at(s, "breakfast"), 1));
+    s = store.getState();
+    expect(card()).toMatchObject({ calories: 190, protein: 10 });
+    expect(sumTrackedMacros(s.dailyPlans[TODAY]!, s.mealTracking[TODAY]).eaten).toMatchObject({ calories: 190, protein: 10 });
+    // Saved as 0 before the fix.
+    s.setMealTracking(TODAY, "breakfast", { ...s.mealTracking[TODAY]!.breakfast!, calories: 0, protein: 0 });
+    s = store.getState();
+    expect(sumTrackedMacros(s.dailyPlans[TODAY]!, s.mealTracking[TODAY]).eaten).toMatchObject({ calories: 190, protein: 10 });
+  });
+
+  it("nothing moves to it: lunch and dinner share exactly what's left", async () => {
+    const store = await setup();
+    store.getState().ateSomethingElse(TODAY, "breakfast", bar);
+    const before = store.getState();
+    expect(target(before, "lunch") + target(before, "dinner")).toBe(before.targets.calories - 190);
+    // Lunch is eaten too: only dinner changes from here on.
+    const lunchBefore = at(before, "lunch");
+    before.setMealTracking(TODAY, "lunch", { ...bar, slot: "lunch", note: "Toast", calories: 100 });
+    const after = store.getState();
+    expect(at(after, "breakfast")).toEqual(at(before, "breakfast"));
+    expect(at(after, "lunch")).toEqual(lunchBefore);
+    expect(target(after, "dinner")).toBe(after.targets.calories - 290);
+  });
+
+  it("the note adds up, names no light breakfast as a receiver, and only meals still to come", async () => {
+    const { freedShareNote, mealShareNote } = await import("@/utils/mealTargets");
+    const light = { breakfast: "light" } as const;
+    // The reported day: with a snack, about 2,200 kcal. It said 220 with +20 for the breakfast itself.
+    expect(freedShareNote([...slots, "snack"], light, 2200, false, null, ["breakfast"])).toBe(
+      "Light breakfast: about 200 kcal moved to your lunch (+100) and dinner (+100).",
+    );
+    for (const [kcal, day] of [1600, 1800, 2000, 2200, 2263, 2600, 3000].flatMap((k) => [[k, slots], [k, [...slots, "snack"]]] as [number, MealSlotId[]][])) {
+      const note = (logged: MealSlotId[]) => freedShareNote(day, light, kcal, false, null, logged);
+      const parts = (n: string) => [...n.matchAll(/\(\+([\d,]+)\)/g)].map((m) => Number(m[1]!.replace(",", "")));
+      for (const logged of [[], ["breakfast"], ["breakfast", "lunch"]] as MealSlotId[][]) {
+        const n = note(logged)!;
+        expect(n).not.toMatch(/moved to your[^.]*breakfast/);
+        expect(Number(/about ([\d,]+) kcal/.exec(n)![1]!.replace(",", ""))).toBe(parts(n).reduce((a, b) => a + b, 0));
+        for (const slot of logged) expect(n.split("moved to your")[1]).not.toContain(slot);
+        // What each meal gains is what the split really gives it over its normal size (to the nearest 10).
+        const split = (sizes: object) => splitMealTargets({ daily: { calories: kcal, protein: 120, carbs: 200, fat: 70, fiber: 30 }, slots: day.map((slot) => ({ slot, kind: "cooked" as const })), sizes });
+        for (const [, slot, gain] of n.matchAll(/(lunch|dinner) \(\+([\d,]+)\)/g)) {
+          const real = split(light)[slot as MealSlotId]!.calories - split({})[slot as MealSlotId]!.calories;
+          expect(Math.abs(real - Number(gain))).toBeLessThanOrEqual(6);
+        }
+      }
+      expect(note(slots)).toBeNull();
+    }
+    expect(mealShareNote(slots, light, ["breakfast", "lunch"])).toBe("Light breakfast: more of today goes to your dinner.");
+    expect(mealShareNote(slots, light, slots)).toBeNull();
+  });
+
+  it("Swap, both ways: describing logs in its place with an undo; picking a recipe changes the plan and logs nothing", async () => {
+    const store = await setup();
+    const planned = at(store.getState(), "breakfast").recipe.id;
+    const previous = store.getState().ateSomethingElse(TODAY, "breakfast", bar)!;
+    expect(at(store.getState(), "breakfast").recipe.name).toBe(bar.note);
+    expect(store.getState().mealTracking[TODAY]!.breakfast).toMatchObject({ calories: 190 });
+    store.getState().restoreDay(TODAY, previous.meals, previous.tracking);
+    expect(at(store.getState(), "breakfast").recipe.id).toBe(planned);
+    expect(store.getState().mealTracking[TODAY]?.breakfast).toBeUndefined();
+
+    // Search can offer any recipe, also one for another meal.
+    const { searchSwapRecipes } = await import("@/utils/swapRecipes");
+    const pick = searchSwapRecipes(library, at(store.getState(), "breakfast"), "chicken").find((r) => !r.mealSlots.includes("breakfast"))!;
+    store.getState().replaceMealSlot(TODAY, "breakfast", pick.id);
+    const s = store.getState();
+    expect(at(s, "breakfast").recipe.id).toBe(pick.id);
+    expect(s.mealTracking[TODAY]?.breakfast).toBeUndefined();
+    expect(at(s, "lunch").recipe.name).toBe("Turkey & Black Bean Chili");
+  });
+});
+
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
   const recorded = { ...usdaDescribe66, ...usdaDescribe67 } as unknown as Record<string, unknown>;

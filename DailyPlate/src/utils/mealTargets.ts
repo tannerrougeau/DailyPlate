@@ -299,8 +299,9 @@ export function shouldAskMealCeiling(
 }
 
 /**
- * D4: where freed calories went, per meal (kcal added versus that meal's own size), and the total.
- * Empty when nothing was freed.
+ * D4: where freed calories went: what each meal gets over the same day with every main meal at its normal
+ * size. A Light meal keeps part of its own freed share, but still ends lower, so it isn't a move to it.
+ * `total` is how much lower the day ends when declined. Empty when nothing was freed.
  */
 export function freedShareMoves(
   slots: MealSlotId[],
@@ -312,8 +313,11 @@ export function freedShareMoves(
   const kept = slotShares(slots, { sizes, dailyKcal, declineFreed: true, pattern });
   const keptSum = slots.reduce((a, s) => a + kept[s]!, 0);
   if (keptSum >= 1 - 1e-9) return { moves: [], total: 0 };
+  const normalSlots = [...slots, ...MAIN_MEALS.filter((m) => !slots.includes(m))];
+  const normalSizes = Object.fromEntries(Object.entries(sizes).filter(([, size]) => size !== "light")) as MealSizes;
+  const normal = slotShares(normalSlots, { sizes: normalSizes, dailyKcal, pattern });
   const moves = slots
-    .map((slot) => ({ slot, kcal: Math.round((moved[slot]! - kept[slot]!) * dailyKcal) }))
+    .map((slot) => ({ slot, kcal: Math.round((moved[slot]! - normal[slot]!) * dailyKcal) }))
     .filter((m) => m.kcal > 0);
   return { moves, total: Math.round((1 - keptSum) * dailyKcal) };
 }
@@ -500,9 +504,10 @@ function joinWords(words: string[]): string {
 
 /**
  * One line for Today when meal sizes or skipped meals change how the day is split, e.g.
- * "Light breakfast and no lunch: more of today goes to your snack and dinner." Null otherwise.
+ * "Light breakfast and no lunch: more of today goes to your snack and dinner." Meals already
+ * `logged` today aren't named: nothing goes to them anymore. Null otherwise.
  */
-export function mealShareNote(slots: MealSlotId[], sizes: MealSizes): string | null {
+export function mealShareNote(slots: MealSlotId[], sizes: MealSizes, logged: MealSlotId[] = []): string | null {
   const causes: string[] = [];
   const skipped = MAIN_MEALS.filter((m) => !slots.includes(m));
   const presentMains = MAIN_MEALS.filter((m) => slots.includes(m));
@@ -515,12 +520,13 @@ export function mealShareNote(slots: MealSlotId[], sizes: MealSizes): string | n
   // Only Large meals (nothing light or skipped): those meals simply get more.
   const onlyLarge = causes.every((c) => c.startsWith("large"));
   const gainers: string[] = [];
+  const open = (m: MealSlotId) => !logged.includes(m);
   if (onlyLarge) {
-    gainers.push(...presentMains.filter((m) => sizes[m] === "large").map((m) => SLOT_WORD[m]));
+    gainers.push(...presentMains.filter((m) => sizes[m] === "large" && open(m)).map((m) => SLOT_WORD[m]));
   } else {
-    const snackCount = slots.filter(isSnack).length;
+    const snackCount = slots.filter((s) => isSnack(s) && open(s)).length;
     if (skipped.length > 0 && snackCount > 0) gainers.push(snackCount > 1 ? "snacks" : "snack");
-    gainers.push(...presentMains.filter((m) => sizes[m] !== "light").map((m) => SLOT_WORD[m]));
+    gainers.push(...presentMains.filter((m) => sizes[m] !== "light" && open(m)).map((m) => SLOT_WORD[m]));
   }
   if (gainers.length === 0) return null;
   const cause = joinWords(causes);
@@ -543,7 +549,9 @@ export function slotName(slot: MealSlotId): string {
 
 /**
  * D4: the Today note for freed calories, naming where they went (or, when declined, that the day
- * ends lower). Null when nothing was freed (e.g. only a Large meal; mealShareNote covers that).
+ * ends lower). Only meals still to come are named, never one already `logged` (S-019), and the total is
+ * the sum of the amounts shown. Null when nothing was freed (e.g. only a Large meal; mealShareNote
+ * covers that) or no meal is left to get it.
  */
 export function freedShareNote(
   slots: MealSlotId[],
@@ -551,9 +559,12 @@ export function freedShareNote(
   dailyKcal: number,
   declined: boolean,
   pattern?: DayPattern | null,
+  logged: MealSlotId[] = [],
 ): string | null {
-  const { moves, total } = freedShareMoves(slots, sizes, dailyKcal, pattern);
-  if (total <= 0) return null;
+  const { moves: all, total } = freedShareMoves(slots, sizes, dailyKcal, pattern);
+  const kcal = (n: number) => Math.round(n / 10) * 10;
+  const moves = all.filter((m) => !logged.includes(m.slot) && kcal(m.kcal) > 0);
+  if (total <= 0 || moves.length === 0) return null;
   const causes: string[] = [];
   for (const m of MAIN_MEALS) {
     if (!slots.includes(m)) causes.push(`no ${m}`);
@@ -562,12 +573,12 @@ export function freedShareNote(
   if (causes.length === 0) return null;
   const cause = joinWords(causes);
   const lead = `${cause.charAt(0).toUpperCase()}${cause.slice(1)}`;
-  const kcal = (n: number) => Math.round(n / 10) * 10;
   if (declined) {
     return `${lead}: those ${kcal(total).toLocaleString()} kcal aren't planned, so today ends about ${kcal(total).toLocaleString()} kcal lower.`;
   }
   const where = joinWords(moves.map((m) => `${slotName(m.slot)} (+${kcal(m.kcal).toLocaleString()})`));
-  return `${lead}: about ${kcal(total).toLocaleString()} kcal moved to your ${where}.`;
+  const movedKcal = moves.reduce((a, m) => a + kcal(m.kcal), 0);
+  return `${lead}: about ${movedKcal.toLocaleString()} kcal moved to your ${where}.`;
 }
 
 /** D2: about how many kcal each meal gets with this split (rounded to 10), and a meal above 60%. */

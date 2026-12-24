@@ -10,6 +10,7 @@ import type {
 } from "@/types";
 import { mealMacrosWithBeverage, resolveBeverage } from "@/utils/beverages";
 import { mealFoodNutrition } from "@/utils/mealPortions";
+import { isEatenInstead } from "@/utils/mealActions";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import {
   effectiveVariationId,
@@ -248,6 +249,35 @@ export function migrateMealTracking(
   return changed ? next : tracking;
 }
 
+/**
+ * What a logged meal counts as and shows on its card: the numbers logged, whatever the plan says.
+ * Null when nothing is logged or it was skipped.
+ */
+export function loggedNutrition(meal: PlannedMeal, entry: MealTrackingEntry | undefined): DailyTargets | null {
+  if (!entry || entry.status === "skipped") return null;
+  const servings = entry.portionMultiplier ?? trackingMultiplier(entry.status);
+  if (typeof entry.calories !== "number") {
+    return scaledMacros(macrosForMeal(meal), trackingMultiplier(entry.status));
+  }
+  // Before S-019 was fixed, logging something eaten instead a second time (the circle or Adjust) saved 0;
+  // the meal itself still has the numbers.
+  if (!entry.calories && !entry.protein && isEatenInstead(meal.recipe) && entry.recipeId === meal.recipe.id) {
+    return macrosForServings(meal, servings);
+  }
+  return {
+    calories: entry.calories ?? 0,
+    protein: entry.protein ?? 0,
+    carbs: entry.carbs ?? 0,
+    fat: entry.fat ?? 0,
+    fiber: entry.fiber ?? 0,
+  };
+}
+
+/** Logged as eaten, but the food had no nutrition: "No calories found. Fix it" instead of 0. */
+export function hasNoNutrition(n: Pick<DailyTargets, "calories" | "protein">): boolean {
+  return !(Math.round(n.calories) > 0) && !(Math.round(n.protein) > 0);
+}
+
 export function sumTrackedMacros(
   meals: PlannedMeal[],
   tracking: DayMealTracking | undefined,
@@ -274,23 +304,13 @@ export function sumTrackedMacros(
   }
 
   for (const meal of meals) {
-    const entry = tracking[meal.slot];
-    if (!entry) continue;
-    if (entryHasFoodLog(entry) || (entry.status === "custom" && entry.calories != null)) {
-      eaten.calories += entry.calories ?? 0;
-      eaten.protein += entry.protein ?? 0;
-      eaten.carbs += entry.carbs ?? 0;
-      eaten.fat += entry.fat ?? 0;
-      eaten.fiber = (eaten.fiber ?? 0) + (entry.fiber ?? 0);
-      continue;
-    }
-    const mult = trackingMultiplier(entry.status);
-    const m = macrosForMeal(meal);
-    eaten.calories += m.calories * mult;
-    eaten.protein += m.protein * mult;
-    eaten.carbs += m.carbs * mult;
-    eaten.fat += m.fat * mult;
-    eaten.fiber = (eaten.fiber ?? 0) + (m.fiber ?? 0) * mult;
+    const n = loggedNutrition(meal, tracking[meal.slot]);
+    if (!n) continue;
+    eaten.calories += n.calories;
+    eaten.protein += n.protein;
+    eaten.carbs += n.carbs;
+    eaten.fat += n.fat;
+    eaten.fiber = (eaten.fiber ?? 0) + (n.fiber ?? 0);
   }
   return { eaten, planned, hasTracking: true, loggedCount };
 }

@@ -89,7 +89,8 @@ export function mealFoodNutrition(meal: PlannedMeal): NutrientVector {
   if (hit) return hit;
   const ingredients = mealIngredients(meal);
   const label = hasLabelNutrition(meal.recipe, effectiveVariationId(meal));
-  const matched = !label && ingredients.every((ing) => gramsForIngredient(ing) != null);
+  // No ingredients (something eaten instead of the plan): the stored numbers are the only ones.
+  const matched = !label && ingredients.length > 0 && ingredients.every((ing) => gramsForIngredient(ing) != null);
   const food = matched
     ? (nutritionOfLines(portionLines(ingredients, m)) ?? storedNutrition(meal))
     : scaleNutrients(storedNutrition(meal), (m.protein + m.carb + m.fat) / 3);

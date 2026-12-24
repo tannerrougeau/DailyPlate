@@ -27,7 +27,9 @@ type MealActionsMenuProps = {
   dayLocked: boolean;
   actionsDisabled: boolean;
   onClose: () => void;
-  onReplace: () => void;
+  /** Omitted when there's nothing to swap (a logged or past meal). */
+  onSwap?: () => void;
+  swapHint?: string;
   onRegenerate: () => void;
   onRemove: () => void;
   onAddNote?: () => void;
@@ -44,13 +46,9 @@ type MealActionsMenuProps = {
   onMoveLeftover?: (toDateKey: string) => void;
   /** Today only: log 1 serving (L1). */
   onAteIt?: () => void;
-  /** Today only: log something else in this meal's place. */
-  onAteSomethingElse?: () => void;
   /** Q3: dislike this recipe (or undo it); omitted for a one-off "eaten instead" meal. */
   onDislike?: () => void;
   disliked?: boolean;
-  /** Swap is offered (not for a logged or past meal). */
-  canSwap?: boolean;
 };
 
 export function MealActionsMenu({
@@ -60,7 +58,8 @@ export function MealActionsMenu({
   dayLocked,
   actionsDisabled,
   onClose,
-  onReplace,
+  onSwap,
+  swapHint,
   onRegenerate,
   onRemove,
   onAddNote,
@@ -73,10 +72,8 @@ export function MealActionsMenu({
   moveTargets,
   onMoveLeftover,
   onAteIt,
-  onAteSomethingElse,
   onDislike,
   disliked = false,
-  canSwap = true,
 }: MealActionsMenuProps) {
   useOverlayBack(true, onClose);
   function run(action: () => void) {
@@ -125,21 +122,12 @@ export function MealActionsMenu({
               onClick={() => run(onAteIt)}
             />
           )}
-          {canSwap && (
+          {onSwap && (
             <MenuAction
               icon={<ArrowLeftRight className="h-5 w-5" />}
               label="Swap"
-              hint="Pick another recipe from your library"
-              disabled={actionsDisabled}
-              onClick={() => run(onReplace)}
-            />
-          )}
-          {onAteSomethingElse && (
-            <MenuAction
-              icon={<Utensils className="h-5 w-5" />}
-              label="I ate something else"
-              hint="Describe it, search or scan"
-              onClick={() => run(onAteSomethingElse)}
+              hint={swapHint ?? "Pick another recipe"}
+              onClick={() => run(onSwap)}
             />
           )}
           {onDislike && (
