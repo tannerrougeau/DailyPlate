@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Share, Smartphone, X } from "lucide-react";
+import { Smartphone, X } from "lucide-react";
 
 const STORAGE_KEY = "dailyplate-a2hs-dismissed";
 
@@ -10,6 +10,13 @@ function isInstalledPwa(): boolean {
     || window.matchMedia("(display-mode: minimal-ui)").matches;
   const iosStandalone = "standalone" in window.navigator && (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
   return standalone || Boolean(iosStandalone);
+}
+
+/** One short line for this device. */
+export function homeScreenTip(userAgent: string): string {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return "Get the app: in Safari, tap Share, then Add to Home Screen.";
+  if (/Android/.test(userAgent)) return "Get the app: in Chrome, tap ⋮, then Install app.";
+  return "Get the app: open DailyPlate on your phone.";
 }
 
 export function AddToHomeScreenBanner() {
@@ -37,20 +44,11 @@ export function AddToHomeScreenBanner() {
   }
 
   return (
-    <div className="border-b border-sky-200 bg-sky-50 px-4 py-3">
-      <div className="mx-auto flex max-w-lg items-start gap-3">
-        <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" aria-hidden />
+    <div className="border-b border-sky-200 bg-sky-50 px-4 py-1.5">
+      <div className="mx-auto flex max-w-lg items-center gap-3">
+        <Smartphone className="h-5 w-5 shrink-0 text-sky-700" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-sky-950">Add DailyPlate to your Home Screen</p>
-          <p className="mt-1 text-xs leading-relaxed text-sky-900">
-            <span className="font-semibold">Android:</span> Chrome → ⋮ → Install app
-          </p>
-          <p className="mt-0.5 flex items-start gap-1 text-xs leading-relaxed text-sky-900">
-            <Share className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span>
-              <span className="font-semibold">iPhone:</span> Safari → Share → Add to Home Screen
-            </span>
-          </p>
+          <p className="text-[13px] leading-snug text-sky-950">{homeScreenTip(navigator.userAgent)}</p>
         </div>
         <button
           type="button"

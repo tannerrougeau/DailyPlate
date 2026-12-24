@@ -1,7 +1,6 @@
 import type { Recipe } from "@/types";
 import type { UserProfile } from "@/types/profile";
 import {
-  DISLIKED_FOOD_CHIPS,
   matchingDislikeChips,
   matchingFavoriteChips,
 } from "@/utils/chipMatching";
@@ -41,15 +40,6 @@ function normalizeCuisineId(recipe: Recipe): string | null {
   const cuisine = recipe.cuisine?.toLowerCase();
   if (!cuisine) return null;
   return CUISINE_OPTIONS.find((option) => option.id === cuisine)?.id ?? null;
-}
-
-function chipLabels(chipIds: string[], options: { id: string; label: string }[]): string[] {
-  return chipIds.map((id) => options.find((chip) => chip.id === id)?.label ?? id);
-}
-
-function newlyAdded(before: string[], after: string[]): string[] {
-  const previous = new Set(before);
-  return after.filter((value) => !previous.has(value));
 }
 
 export function profileUpdatesForFavorite(
@@ -100,49 +90,13 @@ export function profileUpdatesForDislike(
 export function buildRecipePreferenceInsight(
   recipe: Recipe,
   action: "favorite" | "unfavorite" | "dislike" | "undislike",
-  previousProfile: UserProfile,
-  nextProfile: UserProfile,
 ): PersonalizationInsight {
-  const generatedAt = new Date().toISOString();
-
-  if (action === "favorite") {
-    // Q3: a like acts on this recipe only.
-    return {
-      id: `pref-fav-${recipe.id}-${Date.now()}`,
-      message: "We'll plan this recipe more often.",
-      generatedAt,
-    };
-  }
-
-  if (action === "unfavorite") {
-    return {
-      id: `pref-unfav-${recipe.id}-${Date.now()}`,
-      message: `Removed ${recipe.name} from favorites.`,
-      generatedAt,
-    };
-  }
-
-  if (action === "dislike") {
-    const addedChips = newlyAdded(
-      previousProfile.dislikedFoodChips ?? [],
-      nextProfile.dislikedFoodChips ?? [],
-    );
-    const chipText = chipLabels(addedChips, DISLIKED_FOOD_CHIPS);
-    const preferenceDetail =
-      chipText.length > 0
-        ? ` Updated your avoid list with ${chipText.join(", ")}.`
-        : "";
-
-    return {
-      id: `pref-dislike-${recipe.id}-${Date.now()}`,
-      message: `Marked ${recipe.name} as disliked — we’ll avoid it and similar meals in future plans.${preferenceDetail}`,
-      generatedAt,
-    };
-  }
-
-  return {
-    id: `pref-undislike-${recipe.id}-${Date.now()}`,
-    message: `Removed ${recipe.name} from dislikes — similar recipes may appear in plans again.`,
-    generatedAt,
-  };
+  // Q3: a like or dislike acts on this recipe only.
+  const message = {
+    favorite: "We'll plan this recipe more often.",
+    unfavorite: `${recipe.name} is off your favorites.`,
+    dislike: `We won't plan ${recipe.name} again.`,
+    undislike: `${recipe.name} can be planned again.`,
+  }[action];
+  return { id: `pref-${action}-${recipe.id}-${Date.now()}`, message, generatedAt: new Date().toISOString(), plain: true };
 }

@@ -12,6 +12,7 @@ import {
   slotsForMealsPerDay,
   sumPlannedMacros,
 } from "@/utils/generateDayPlan";
+import { closeMessageIn, type ClosedMessages } from "@/utils/closedMessages";
 import { isMealLocked, mealLockKey } from "@/utils/mealLocks";
 import { withPlanningDefaults } from "@/utils/planningPrefs";
 import { CHECK_IN_SCALE_MAX, normalizeCheckInHistory } from "@/utils/checkInScale";
@@ -760,6 +761,8 @@ export interface AppState {
   autoPlannedDateKey: string | null;
   /** This device: "Today's meals are ready." was dismissed. */
   autoPlanNoteSeen: boolean;
+  /** This device: messages on Today closed with ✕ (Q7), by message key → when. */
+  closedMessages: ClosedMessages;
   /** This device: dislikes made before Q3 removed recipes from plans have been swept once. */
   dislikeSweepDone: boolean;
   profileAnchoredAt: string | null;
@@ -791,7 +794,8 @@ export interface AppState {
   dismissUsageNote: (key: UsageNoteKey) => void;
   dismissMacroRedistributionNotice: (dateKey: string) => void;
   refreshPersonalization: (source?: "check_in" | "tracking" | "profile") => void;
-  dismissPersonalizationInsight: () => void;
+  /** Q7: ✕ on a Today message; it stays away for about a week. */
+  closeMessage: (key: string) => void;
   generateDay: (dateKey?: string, overrides?: GenerateOverrides) => GenerateDayResult;
   generateWeek: (anchorDate?: Date, overrides?: GenerateOverrides) => void;
   generateDays: (startDate: Date, dayCount: number, overrides?: GenerateOverrides) => void;
@@ -1054,6 +1058,7 @@ export const useAppStore = create<AppState>()(
       dislikeUndo: null,
       autoPlannedDateKey: null,
       autoPlanNoteSeen: false,
+      closedMessages: {},
       dislikeSweepDone: false,
       profileAnchoredAt: null,
       tdeeFeedbackHistory: [],
@@ -1215,7 +1220,7 @@ export const useAppStore = create<AppState>()(
         if (insight) set({ personalizationInsight: insight });
       },
 
-      dismissPersonalizationInsight: () => set({ personalizationInsight: null }),
+      closeMessage: (key) => set((s) => ({ closedMessages: closeMessageIn(s.closedMessages, key) })),
 
       generateDay: (dateKey, overrides) => {
         const state = get();
@@ -1559,8 +1564,6 @@ export const useAppStore = create<AppState>()(
         const personalizationInsight = buildRecipePreferenceInsight(
           recipe,
           isAdding ? "favorite" : "unfavorite",
-          state.userProfile,
-          nextProfile,
         );
 
         set({
@@ -1600,8 +1603,6 @@ export const useAppStore = create<AppState>()(
         const personalizationInsight = buildRecipePreferenceInsight(
           recipe,
           isAdding ? "dislike" : "undislike",
-          state.userProfile,
-          nextProfile,
         );
 
         const before: DislikeUndo["before"] = {
@@ -2862,6 +2863,7 @@ export const useAppStore = create<AppState>()(
         dislikedIds: s.dislikedIds,
         autoPlannedDateKey: s.autoPlannedDateKey,
         autoPlanNoteSeen: s.autoPlanNoteSeen,
+        closedMessages: s.closedMessages,
         dislikeSweepDone: s.dislikeSweepDone,
         profileAnchoredAt: s.profileAnchoredAt,
         tdeeFeedbackHistory: s.tdeeFeedbackHistory,

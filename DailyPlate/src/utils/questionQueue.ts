@@ -171,8 +171,8 @@ export function logPlanQuestions(
   if (skipsLongPrep) {
     out.push({
       id: "plan:minimal-prep",
-      text: "You've been skipping longer recipes. Want quicker, minimal-prep meals?",
-      why: "Several longer recipes were skipped recently.",
+      text: "Want quicker meals?",
+      why: "You've passed on longer recipes lately.",
       source: "usage",
       change: minimalPrepChange(),
       addedAt: at,
@@ -181,8 +181,8 @@ export function logPlanQuestions(
   if (eatsBatchMeals) {
     out.push({
       id: "plan:weekly-meal-prep",
-      text: "You've been eating a lot of batch-friendly meals. Want to batch-cook one meal for a few days?",
-      why: "You've eaten several batch-friendly meals recently.",
+      text: "Want to cook one meal for a few days at once?",
+      why: "You often eat meals that keep well.",
       source: "usage",
       change: weeklyMealPrepChange(profile),
       addedAt: at,
@@ -213,7 +213,7 @@ export function checkInPlanQuestions(entry: CheckInEntry, profile: UserProfile |
   if (ease <= 2 && !profile?.weeklyMealPrepEnabled) {
     out.push({
       id: "plan:weekly-meal-prep",
-      text: "Want to batch-cook one meal for a few days?",
+      text: "Want to cook one meal for a few days at once?",
       why: "Your check-in said following the plan felt hard.",
       source: "check-in",
       change: weeklyMealPrepChange(profile),
@@ -223,8 +223,8 @@ export function checkInPlanQuestions(entry: CheckInEntry, profile: UserProfile |
   if (enjoyment <= 2 && ease <= 2 && !profile?.prioritizeMinimalPrep) {
     out.push({
       id: "plan:minimal-prep",
-      text: "Want quicker, minimal-prep meals?",
-      why: "Your check-in said meals weren't hitting the mark and the plan felt hard.",
+      text: "Want quicker meals?",
+      why: "Your check-in said the plan felt hard.",
       source: "check-in",
       change: minimalPrepChange(),
       addedAt: at,
@@ -277,8 +277,8 @@ export function usageQuestions(
   if (!prefs.cardMacros && (details >= 5 || adjust >= 3)) {
     out.push({
       id: "show-macros",
-      text: "Want carbs, fat and fiber shown on your meal cards?",
-      why: "You often open nutrition details or adjust servings.",
+      text: "Show carbs, fat and fiber on meal cards?",
+      why: "You often open nutrition details.",
       source: "usage",
       change: SHOW_MACROS,
       addedAt: at,
@@ -340,8 +340,8 @@ export function checkInQuestions(
   if (checkInScale(entry, "mealVarietySatisfaction") <= 2 && hasLongBatches) {
     out.push({
       id: "shorter-batches",
-      text: "Want shorter batches? (e.g., 2 days instead of 4)",
-      why: "Your check-in said meals felt repetitive, and your plan uses batch cooking.",
+      text: "Want to cook for just 2 days at a time?",
+      why: "Your check-in said meals felt repetitive.",
       source: "check-in",
       change: { kind: "shorterBatches", days: 2 },
       addedAt: at,
@@ -555,8 +555,8 @@ export function likePatternQuestions(
     const label = CUISINE_OPTIONS.find((c) => c.id === cuisine)?.label ?? cuisine.charAt(0).toUpperCase() + cuisine.slice(1);
     out.push({
       id: `like:cuisine:${cuisine}`,
-      text: `You've liked several ${label}-style meals. Want more like these?`,
-      why: `You liked ${n} ${label}-style recipes.`,
+      text: `Want more ${label} meals?`,
+      why: `You liked ${n} ${label} recipes.`,
       source: "taste",
       change: { kind: "preferCuisine", cuisine, label },
       addedAt: at,
@@ -567,7 +567,7 @@ export function likePatternQuestions(
     if (n < 3 || favorites.includes(food)) continue;
     out.push({
       id: `like:food:${food}`,
-      text: `You've liked several meals with ${pluralize(food)}. Want more like these?`,
+      text: `Want more meals with ${pluralize(food)}?`,
       why: `You liked ${n} recipes with ${pluralize(food)}.`,
       source: "taste",
       change: { kind: "favoriteFood", food },
@@ -578,8 +578,7 @@ export function likePatternQuestions(
 }
 
 /**
- * Liking a recipe that has an avoided food → "You liked [recipe], which has mushrooms. Take
- * mushrooms off your avoid list?" Never removed automatically.
+ * Liking a recipe that has an avoided food → "Take mushrooms off your avoid list?" Never removed automatically.
  */
 export function avoidConflictQuestions(
   recipe: Pick<Recipe, "name" | "ingredients">,
@@ -606,8 +605,8 @@ export function avoidConflictQuestions(
 function conflict(recipeName: string, label: string, which: { chip?: string; token?: string }, at: string): Question {
   return {
     id: `unavoid:${which.chip ?? which.token}`,
-    text: `You liked ${recipeName}, which has ${label}. Take ${label} off your avoid list?`,
-    why: `You liked ${recipeName}.`,
+    text: `Take ${label} off your avoid list?`,
+    why: `You liked ${recipeName}, which has ${label}.`,
     source: "taste",
     change: { kind: "unavoid", ...which, label },
     addedAt: at,
@@ -622,7 +621,7 @@ export function easierMealQuestionId(slot: "breakfast" | "lunch" | "dinner"): st
 
 /** The "next best step" as a queued question: one sentence, one concrete action on Yes. */
 export function nextStepQuestion(step: NextStep, profile: UserProfile, now: Date): Question {
-  const base = { text: step.text, why: "From your last 7 logged days", source: "next-step" as const, addedAt: now.toISOString() };
+  const base = { text: step.text, why: step.why, source: "next-step" as const, addedAt: now.toISOString() };
   const eaten = profile.eatenMeals ?? ["breakfast", "lunch", "dinner"];
   const snacks = profile.snacksPerDay ?? 0;
   switch (step.kind) {

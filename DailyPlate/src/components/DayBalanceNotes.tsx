@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CloseMessageButton } from "@/components/TodayMessage";
 import { useAppStore } from "@/store/useAppStore";
 import type { MealSourceSlot } from "@/types/profile";
 
@@ -6,34 +7,13 @@ const smallButton =
   "min-h-[36px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700";
 const primaryButton = "min-h-[36px] rounded-xl bg-[#2563EB] px-3 text-sm font-semibold text-white";
 
-/** D4: one line under the meals header saying where freed calories went, with Decline / Move back. */
-export function FreedShareNote({
-  text,
-  declined,
-  onToggle,
-}: {
-  text: string;
-  declined: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <p className="px-1 text-xs leading-snug text-slate-500">
-      {text}{" "}
-      <button
-        type="button"
-        onClick={onToggle}
-        className="font-semibold text-[#2563EB] underline-offset-2 hover:underline"
-      >
-        {declined ? "Move them back" : "Decline"}
-      </button>
-    </p>
-  );
-}
-
-function OfferCard({ children, actions }: { children: ReactNode; actions: ReactNode }) {
+function OfferCard({ children, actions, onClose }: { children: ReactNode; actions: ReactNode; onClose?: () => void }) {
   return (
     <div role="status" className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-      <p className="text-sm leading-relaxed text-slate-800">{children}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-sm leading-relaxed text-slate-800">{children}</p>
+        {onClose && <CloseMessageButton onClose={onClose} />}
+      </div>
       <div className="mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </div>
   );
@@ -69,29 +49,32 @@ export function RebalanceOffer({
   );
 }
 
-/** D9 in kcal, not percent: "Dinner is about 1,300 of today's 2,000 kcal. …" */
+/** D9 in kcal, not percent. */
 export function mealCeilingText(slot: MealSourceSlot, share: number, dailyKcal: number): string {
   const meal = (Math.round((share * dailyKcal) / 10) * 10).toLocaleString();
   const day = Math.round(dailyKcal).toLocaleString();
-  return `${slot.charAt(0).toUpperCase()}${slot.slice(1)} is about ${meal} of today's ${day} kcal. Keep it that way, or spread some into a snack?`;
+  return `${slot.charAt(0).toUpperCase()}${slot.slice(1)} is about ${meal} of ${day} kcal. Move some to a snack?`;
 }
 
-/** D9: one meal above 60% of the day. Keep is remembered for this meal setup. */
+/** D9: one meal above 60% of the day. Keep is remembered for this meal setup; ✕ only closes the note. */
 export function MealCeilingNotice({
   slot,
   share,
   dailyKcal,
   onKeep,
   onSpread,
+  onClose,
 }: {
   slot: MealSourceSlot;
   share: number;
   dailyKcal: number;
   onKeep: () => void;
   onSpread: () => void;
+  onClose: () => void;
 }) {
   return (
     <OfferCard
+      onClose={onClose}
       actions={
         <>
           <button type="button" onClick={onKeep} className={smallButton}>
@@ -108,24 +91,10 @@ export function MealCeilingNotice({
   );
 }
 
+/** T8: said once, when the calorie floor applies. */
 export function calorieFloorText(calories: number, sex: string | null | undefined): string {
   const who = sex === "male" ? " for men" : sex === "female" ? " for women" : "";
-  return `Your plan uses ${calories.toLocaleString()} kcal a day, the lowest DailyPlate plans${who}, so it's a little above what your goal alone would give.`;
-}
-
-/** T8: said once, when the calorie floor applies. */
-export function CalorieFloorNote({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return (
-    <OfferCard
-      actions={
-        <button type="button" onClick={onDismiss} className={smallButton}>
-          Got it
-        </button>
-      }
-    >
-      {text}
-    </OfferCard>
-  );
+  return `Your plan is ${calories.toLocaleString()} kcal a day, the lowest we go${who}.`;
 }
 
 /**

@@ -151,7 +151,7 @@ describe("next best step (store)", () => {
     useAppStore.getState().refreshQuestions();
     const q = useAppStore.getState().questionQueue.find((x) => x.source === "next-step")!;
     expect(q.id).toBe("next:protein:breakfast");
-    expect(q.text).toMatch(/^Your breakfasts have been about 15 g short on protein most days\./);
+    expect(q.why).toBe("They're about 15 g short on protein most days.");
     expect(useAppStore.getState().lastNextStepAt).not.toBeNull();
     expect(useAppStore.getState().userProfile!.slotAddOns).toBeUndefined();
 
@@ -180,7 +180,7 @@ describe("dropping a meal (store)", () => {
     const { slotsForMealsPerDay } = await import("@/utils/generateDayPlan");
     const s0 = useAppStore.getState();
     const targetsBefore = s0.targets;
-    const q = nextStepQuestion({ kind: "dropMeal", slot: "breakfast", text: "Plans without breakfast?" }, s0.userProfile!, new Date());
+    const q = nextStepQuestion({ kind: "dropMeal", slot: "breakfast", text: "Plans without breakfast?", why: "" }, s0.userProfile!, new Date());
     useAppStore.setState({ questionQueue: [q] });
     const cp = useAppStore.getState().answerQuestion(q.id, "yes")!;
     const p = useAppStore.getState().userProfile!;

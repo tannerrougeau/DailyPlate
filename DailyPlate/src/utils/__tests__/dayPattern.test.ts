@@ -113,7 +113,7 @@ describe("D2/D9: a split the user picks counts as kept", () => {
 
   it("the ceiling note says kcal, not percent", () => {
     const text = mealCeilingText("dinner", 0.64, 2000);
-    expect(text).toBe("Dinner is about 1,280 of today's 2,000 kcal. Keep it that way, or spread some into a snack?");
+    expect(text).toBe("Dinner is about 1,280 of 2,000 kcal. Move some to a snack?");
     expect(text).not.toContain("%");
   });
 });

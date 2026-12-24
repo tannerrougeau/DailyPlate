@@ -504,7 +504,7 @@ function joinWords(words: string[]): string {
 
 /**
  * One line for Today when meal sizes or skipped meals change how the day is split, e.g.
- * "Light breakfast and no lunch: more of today goes to your snack and dinner." Meals already
+ * "Light breakfast and no lunch, so your snack and dinner get more." Meals already
  * `logged` today aren't named: nothing goes to them anymore. Null otherwise.
  */
 export function mealShareNote(slots: MealSlotId[], sizes: MealSizes, logged: MealSlotId[] = []): string | null {
@@ -517,20 +517,31 @@ export function mealShareNote(slots: MealSlotId[], sizes: MealSizes, logged: Mea
   }
   for (const m of skipped) causes.push(`no ${SLOT_WORD[m]}`);
   if (causes.length === 0 || presentMains.length === 0) return null;
-  // Only Large meals (nothing light or skipped): those meals simply get more.
-  const onlyLarge = causes.every((c) => c.startsWith("large"));
-  const gainers: string[] = [];
-  const open = (m: MealSlotId) => !logged.includes(m);
-  if (onlyLarge) {
-    gainers.push(...presentMains.filter((m) => sizes[m] === "large" && open(m)).map((m) => SLOT_WORD[m]));
-  } else {
-    const snackCount = slots.filter((s) => isSnack(s) && open(s)).length;
-    if (skipped.length > 0 && snackCount > 0) gainers.push(snackCount > 1 ? "snacks" : "snack");
-    gainers.push(...presentMains.filter((m) => sizes[m] !== "light" && open(m)).map((m) => SLOT_WORD[m]));
+  const open = presentMains.filter((m) => !logged.includes(m));
+  const cause = `${joinWords(causes).charAt(0).toUpperCase()}${joinWords(causes).slice(1)}`;
+  // Only Large meals (nothing light or skipped): the other main meals give up a bit (D3).
+  if (causes.every((c) => c.startsWith("large"))) {
+    const large = open.some((m) => sizes[m] === "large");
+    const others = open.filter((m) => sizes[m] !== "large");
+    if (!large || others.length === 0) return null;
+    return `${cause}, so ${joinWords(others)} ${others.length > 1 ? "get" : "gets"} a bit less.`;
   }
-  if (gainers.length === 0) return null;
-  const cause = joinWords(causes);
-  return `${cause.charAt(0).toUpperCase()}${cause.slice(1)}: more of today goes to your ${joinWords(gainers)}.`;
+  const gainers: MealSlotId[] = [
+    ...(skipped.length > 0 ? slots.filter((s) => isSnack(s) && !logged.includes(s)) : []),
+    ...open.filter((m) => sizes[m] !== "light"),
+  ];
+  return gainers.length > 0 ? `${cause}, so ${getMore(gainers, false)}.` : null;
+}
+
+/** "lunch and dinner get a bit more", "snacks and dinner get more". */
+function getMore(slots: MealSlotId[], aBit: boolean): string {
+  const snacks = slots.filter(isSnack).length;
+  const words = [
+    ...(snacks > 0 ? [snacks > 1 ? "snacks" : "your snack"] : []),
+    ...slots.filter((s) => !isSnack(s)),
+  ];
+  const plural = words.length > 1 || snacks > 1;
+  return `${joinWords(words)} ${plural ? "get" : "gets"} ${aBit ? "a bit more" : "more"}`;
 }
 
 const SLOT_NAME: Record<MealSlotId, string> = {
@@ -547,10 +558,13 @@ export function slotName(slot: MealSlotId): string {
   return SLOT_NAME[slot] ?? slot;
 }
 
+/** Up to this much extra for each meal reads as "a bit more". */
+const A_BIT_KCAL = 150;
+
 /**
  * D4: the Today note for freed calories, naming where they went (or, when declined, that the day
- * ends lower). Only meals still to come are named, never one already `logged` (S-019), and the total is
- * the sum of the amounts shown. Null when nothing was freed (e.g. only a Large meal; mealShareNote
+ * ends lower). Only meals still to come are named, never one already `logged` (S-019). "A bit more" is
+ * up to A_BIT_KCAL a meal. Null when nothing was freed (e.g. only a Large meal; mealShareNote
  * covers that) or no meal is left to get it.
  */
 export function freedShareNote(
@@ -574,11 +588,9 @@ export function freedShareNote(
   const cause = joinWords(causes);
   const lead = `${cause.charAt(0).toUpperCase()}${cause.slice(1)}`;
   if (declined) {
-    return `${lead}: those ${kcal(total).toLocaleString()} kcal aren't planned, so today ends about ${kcal(total).toLocaleString()} kcal lower.`;
+    return `${lead}, so today is about ${kcal(total).toLocaleString()} kcal lower.`;
   }
-  const where = joinWords(moves.map((m) => `${slotName(m.slot)} (+${kcal(m.kcal).toLocaleString()})`));
-  const movedKcal = moves.reduce((a, m) => a + kcal(m.kcal), 0);
-  return `${lead}: about ${movedKcal.toLocaleString()} kcal moved to your ${where}.`;
+  return `${lead}, so ${getMore(moves.map((m) => m.slot), moves.every((m) => m.kcal <= A_BIT_KCAL))}.`;
 }
 
 /** D2: about how many kcal each meal gets with this split (rounded to 10), and a meal above 60%. */

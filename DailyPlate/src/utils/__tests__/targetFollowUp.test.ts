@@ -61,14 +61,15 @@ describe("T6: consistent misses get a follow-up", () => {
   it("calories under most days → a check-in (T1), in P6 wording", () => {
     const q = ask(week([[1600, 150], [1550, 150], [1650, 150], [1600, 150], [2000, 150]]))!;
     expect(q.change.kind).toBe("openCheckIn");
-    expect(q.text).toBe("Your days have been about 400 kcal under your target most days this week. A check-in can update your target to match. Open a check-in?");
-    expect(q.text).not.toMatch(NO_TALLY);
+    expect(q.text).toBe("Open a check-in to update your target?");
+    expect(q.why).toBe("Most days this week were about 400 kcal under your target.");
+    expect(q.why).not.toMatch(NO_TALLY);
     expect(q.source).toBe("follow-up");
   });
 
   it("calories over most days → a check-in", () => {
     const q = ask(week([[2400, 150], [2400, 150], [2400, 150], [2400, 150]]))!;
-    expect(q.text).toMatch(/^Your days have been about 400 kcal over your target most days this week\./);
+    expect(q.why).toBe("Most days this week were about 400 kcal over your target.");
   });
 
   it("protein short with a hand-set minimum → reconfirm it first (T5), no tallies", () => {
@@ -81,15 +82,17 @@ describe("T6: consistent misses get a follow-up", () => {
       { calories: 2000, protein: typed },
     );
     expect(q!.id).toMatch(/^t6:protein-reconfirm/);
-    expect(q!.text).toBe(`Your protein has been about 30 g under your ${typed} g minimum most days this week. Switch to the recommended ${recommended} g?`);
-    expect(q!.text).not.toMatch(NO_TALLY);
+    expect(q!.text).toBe(`Switch to the recommended ${recommended} g of protein?`);
+    expect(q!.why).toBe(`Most days this week were about 30 g under your ${typed} g minimum.`);
+    expect(q!.why).not.toMatch(NO_TALLY);
     expect(q!.change).toMatchObject({ kind: "profile", set: { minimumProteinGrams: recommended, minimumProteinCustom: false } });
   });
 
   it("protein short without a hand-set minimum → recipes (protein first), before calories", () => {
     const q = ask(week([[1600, 100], [1600, 100], [1600, 100], [1600, 100]]))!;
     expect(q.id).toBe("t6:protein-first");
-    expect(q.text).toBe("Your protein has been about 50 g under your target most days this week. Want plans to put protein first?");
+    expect(q.text).toBe("Want plans to put protein first?");
+    expect(q.why).toBe("Most days this week were about 50 g under your protein target.");
     // Already protein-first: the calorie follow-up comes next.
     const next = ask(week([[1600, 100], [1600, 100], [1600, 100], [1600, 100]]), { prioritizeMinProtein: true })!;
     expect(next.change.kind).toBe("openCheckIn");

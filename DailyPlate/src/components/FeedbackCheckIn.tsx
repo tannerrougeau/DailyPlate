@@ -1,7 +1,6 @@
 import { MessageCircle } from "lucide-react";
 
-export const CHECK_IN_OPTIONAL_NOTE =
-  "Check-ins are optional. Without them, your targets stay based on your profile.";
+export const CHECK_IN_OPTIONAL_NOTE = "Check-ins are optional.";
 
 export function FeedbackCheckInButton({
   onOpen,

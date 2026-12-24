@@ -99,8 +99,8 @@ export function targetFollowUp(input: {
       return {
         ...base,
         id: `t6:protein-reconfirm:${typed}`,
-        text: `Your protein has been about ${gap} g under your ${typed} g minimum most days this week. Switch to the recommended ${recommended} g?`,
-        why: "Protein came in under the minimum you set most days this week.",
+        text: `Switch to the recommended ${recommended} g of protein?`,
+        why: `Most days this week were about ${gap} g under your ${typed} g minimum.`,
         change: {
           kind: "profile",
           set: { minimumProteinGrams: recommended, minimumProteinCustom: false },
@@ -112,8 +112,8 @@ export function targetFollowUp(input: {
       return {
         ...base,
         id: "t6:protein-first",
-        text: `Your protein has been about ${gap} g under your target most days this week. Want plans to put protein first?`,
-        why: "Protein came in under target most days this week.",
+        text: "Want plans to put protein first?",
+        why: `Most days this week were about ${gap} g under your protein target.`,
         change: { kind: "planSettings", set: { prioritizeMinProtein: true }, what: "Plans put protein first" },
       };
     }
@@ -129,8 +129,8 @@ export function targetFollowUp(input: {
       ...base,
       // T1: only a check-in recommends a new target. Asked again at most once a month.
       id: `t6:calories-${side}:${input.todayKey.slice(0, 7)}`,
-      text: `Your days have been about ${kcal} kcal ${side} your target most days this week. A check-in can update your target to match. Open a check-in?`,
-      why: `Calories came in ${side} target most days this week.`,
+      text: "Open a check-in to update your target?",
+      why: `Most days this week were about ${kcal} kcal ${side} your target.`,
       change: { kind: "openCheckIn" },
     };
   }
@@ -177,14 +177,14 @@ export function splitFollowUp(input: {
   const moved = [...bigger, ...smaller];
   if (moved.every((m) => balanced[m] === now[m])) return null;
 
-  const describe = `Your ${bigger.map((m) => PLURAL[m]).join(" and ")} have been bigger and ${smaller.map((m) => PLURAL[m]).join(" and ")} smaller than planned most days this week.`;
+  const why = `Most days this week, ${bigger.map((m) => PLURAL[m]).join(" and ")} were bigger and ${smaller.map((m) => PLURAL[m]).join(" and ")} smaller than planned.`;
   const kcalOf = (s: MealSlotId) => (Math.round(((balanced[s] ?? 0) / 100) * input.dailyKcal / 10) * 10).toLocaleString();
   const plan = moved.map((m) => `${m} at about ${kcalOf(m)} kcal`).join(" and ");
   const key = input.slots.map((s) => `${s}${balanced[s]}`).join("-");
   return {
     id: `d2:split:${key}`,
-    text: `${describe} Plan ${plan}?`,
-    why: "How you've been eating this week.",
+    text: `Plan ${plan}?`,
+    why,
     source: "feedback",
     change: {
       kind: "profile",

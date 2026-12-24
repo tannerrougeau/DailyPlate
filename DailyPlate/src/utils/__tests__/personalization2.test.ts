@@ -163,8 +163,9 @@ describe("next best step", () => {
     const step = pickNextStep({ days: days(7), todayKey: "2026-11-23", targets, profile })!;
     expect(step.kind).toBe("slotAddOn");
     expect(step.text).toBe(
-      "Your breakfasts have been about 15 g short on protein most days. Adding a Greek yogurt would close the gap. Add it to your breakfasts?",
+      "Add a Greek yogurt to your breakfasts?",
     );
+    expect(step.why).toBe("They're about 15 g short on protein most days.");
     const q = nextStepQuestion(step, profile, NOW);
     expect(q.change).toMatchObject({ kind: "profile", set: { slotAddOns: { breakfast: [{ name: "Plain Greek yogurt cup (5.3 oz)" }] } } });
   });
@@ -221,7 +222,7 @@ describe("next best step: often-skipped meal", () => {
   it("first offers an easier, no-cook version", () => {
     const step = pickNextStep({ ...base, days: week("omelette-ham-tomato-56") })!;
     expect(step.kind).toBe("easierMeal");
-    expect(step.text).toBe("You've skipped breakfast most days. Want quicker, no-cook breakfasts?");
+    expect(step.text).toBe("Want quicker, no-cook breakfasts?");
     const q = nextStepQuestion(step, profile, NOW);
     expect(q.change).toMatchObject({ kind: "profile", set: { easyMeals: ["breakfast"] } });
   });
@@ -229,7 +230,7 @@ describe("next best step: often-skipped meal", () => {
   it("offers dropping the meal only after a No to the easier version", () => {
     const step = pickNextStep({ ...base, days: week("omelette-ham-tomato-56"), declinedEasier: (s) => s === "breakfast" })!;
     expect(step.kind).toBe("dropMeal");
-    expect(step.text).toBe("You've skipped breakfast on most days lately. Want plans without breakfast?");
+    expect(step.text).toBe("Want plans without breakfast?");
   });
 
   it("offers dropping right away when the skipped meals were already no-cook", () => {
@@ -294,7 +295,7 @@ describe("dropping a meal moves its calories and protein to the rest", () => {
       expect(after.dinner![k]).toBeGreaterThan(before.dinner![k]);
     }
     // Removing breakfast isn't a target input, so the daily targets don't change.
-    const step = nextStepQuestion({ kind: "dropMeal", slot: "breakfast", text: "" }, profile, NOW);
+    const step = nextStepQuestion({ kind: "dropMeal", slot: "breakfast", text: "", why: "" }, profile, NOW);
     const set = step.change.kind === "profile" ? step.change.set : {};
     expect(set.eatenMeals).toEqual(["lunch", "dinner"]);
     expect(targetInputsChanged(profile, { ...profile, ...set })).toBe(false);

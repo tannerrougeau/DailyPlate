@@ -1,3 +1,4 @@
+import { CloseMessageButton } from "@/components/TodayMessage";
 import { PauseQuestionsLink } from "@/components/PauseQuestionsLink";
 import type { Question, QuestionAnswer } from "@/utils/questionQueue";
 import { questionAction } from "@/utils/confirmWords";
@@ -6,16 +7,22 @@ import { questionAction } from "@/utils/confirmWords";
 export function QuestionCard({
   question,
   onAnswer,
+  onClose,
   onPaused,
 }: {
   question: Question;
   onAnswer: (answer: QuestionAnswer) => void;
+  /** ✕ on Today (Q7). The end of a check-in has no ✕. */
+  onClose?: () => void;
   /** Called after the user pauses questions from this card. */
   onPaused?: () => void;
 }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm" role="group" aria-label="Quick question">
-      <p className="text-sm font-semibold text-slate-900">{question.text}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{question.text}</p>
+        {onClose && <CloseMessageButton onClose={onClose} label="Close question" />}
+      </div>
       <p className="mt-0.5 text-xs text-slate-500">{question.why}</p>
       <div className="mt-2.5 flex gap-2">
         <button

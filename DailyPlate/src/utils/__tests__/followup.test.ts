@@ -75,7 +75,7 @@ describe("repeats vs batch cooking", () => {
   it("'meals felt repetitive' with batches queues a question and never shortens batches by itself", () => {
     const qs = checkInQuestions(entry({ mealVarietySatisfaction: 2 }), startingDisplayPrefs("existing"), profile, new Date());
     expect(qs.map((q) => q.id)).toContain("shorter-batches");
-    expect(qs.find((q) => q.id === "shorter-batches")!.text).toBe("Want shorter batches? (e.g., 2 days instead of 4)");
+    expect(qs.find((q) => q.id === "shorter-batches")!.text).toBe("Want to cook for just 2 days at a time?");
     // The only change on offer is the question; nothing shortens batches by itself.
     expect(qs.find((q) => q.id === "shorter-batches")!.change.kind).toBe("shorterBatches");
   });
@@ -199,14 +199,14 @@ describe("meal-log patterns queue questions", () => {
 
   it("skipping longer recipes → minimal-prep question, with the suggested wording", () => {
     const qs = logPlanQuestions(plain, skipping, new Date());
-    expect(qs.map((x) => x.text)).toEqual(["You've been skipping longer recipes. Want quicker, minimal-prep meals?"]);
+    expect(qs.map((x) => x.text)).toEqual(["Want quicker meals?"]);
     expect(qs[0]!.change).toMatchObject({ kind: "planSettings", set: { prioritizeMinimalPrep: true } });
   });
 
   it("eating batch-friendly meals → weekly meal prep question", () => {
     const qs = logPlanQuestions(plain, batchEater, new Date());
     expect(qs.map((x) => x.text)).toEqual([
-      "You've been eating a lot of batch-friendly meals. Want to batch-cook one meal for a few days?",
+      "Want to cook one meal for a few days at once?",
     ]);
   });
 
