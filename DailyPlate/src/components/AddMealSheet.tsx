@@ -17,9 +17,8 @@ const chip = (on: boolean) =>
   }`;
 
 /**
- * L9: "Add meal" for a meal cooked on your own, and "I ate something else" on a planned meal. Both
- * open on Describe it, with Scan, label entry, recent foods and search as smaller options below.
- * Add meal first asks which meal it was, and also offers the home-cooked quick estimate.
+ * L9: "Add meal" for a meal cooked on your own. It asks which meal it was, then opens on Describe it,
+ * with Scan, label entry, recent foods, the home-cooked quick estimate and search as smaller options below.
  */
 export function AddMealSheet({
   dateKey,
@@ -29,8 +28,6 @@ export function AddMealSheet({
   onLogPlanned,
   onLogExtra,
   onClose,
-  fixedSlot,
-  plannedName,
 }: {
   dateKey: string;
   /** Today's planned meals not logged yet. */
@@ -42,14 +39,10 @@ export function AddMealSheet({
   onLogPlanned?: (slot: MealSlotId, entry: MealTrackingEntry) => void;
   onLogExtra: (entry: MealTrackingEntry) => void;
   onClose: () => void;
-  /** "I ate something else" on a meal card: this meal only, no "Which meal" question. */
-  fixedSlot?: MealSlotId;
-  /** The planned meal it replaces, for the subtitle. */
-  plannedName?: string;
 }) {
   useOverlayBack(true, onClose);
   const [slot, setSlot] = useState<MealSlotId | "extra" | null>(
-    fixedSlot ?? (openSlots.length === 0 ? "extra" : null),
+    openSlots.length === 0 ? "extra" : null,
   );
   const [estimating, setEstimating] = useState(false);
   const [scanFile, setScanFile] = useState<File | null>(null);
@@ -65,7 +58,7 @@ export function AddMealSheet({
     onClose();
   }
 
-  const scanMeal = onLogPlanned ? plannedMealForScan(logSlot, unloggedMeals, fixedSlot) : null;
+  const scanMeal = onLogPlanned ? plannedMealForScan(logSlot, unloggedMeals) : null;
 
   function logPlanned(meal: PlannedMeal, entry: MealTrackingEntry) {
     onLogPlanned?.(meal.slot, entry);
@@ -91,11 +84,9 @@ export function AddMealSheet({
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <div>
             <h2 id="add-meal-title" className="text-lg font-bold text-slate-900">
-              {fixedSlot ? `I ate something else for ${SLOT_LABELS[fixedSlot].toLowerCase()}` : "Add meal"}
+              Add meal
             </h2>
-            <p className="text-xs text-slate-500">
-              {fixedSlot && plannedName ? `Instead of ${plannedName}` : "Something you cooked yourself"}
-            </p>
+            <p className="text-xs text-slate-500">Something you cooked yourself</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 text-slate-500">
             <X className="h-5 w-5" />
@@ -103,7 +94,7 @@ export function AddMealSheet({
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4">
           {/* Hidden during a scan, which is for the meal already chosen. */}
-          {!fixedSlot && !scanFile && (
+          {!scanFile && (
           <section className="space-y-2">
             <p className="text-sm font-semibold text-slate-800">Which meal was it?</p>
             <div className="flex flex-wrap gap-2">
@@ -163,18 +154,16 @@ export function AddMealSheet({
                   onLog={finish}
                   readyToType
                   scan={<ScanButton onPhoto={setScanFile} />}
-                  otherWays={() =>
-                    // L9: Add meal only. Bought meals have their own (F6).
-                    !fixedSlot && (
-                      <button
-                        type="button"
-                        onClick={() => setEstimating(true)}
-                        className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
-                      >
-                        Quick estimate
-                      </button>
-                    )
-                  }
+                  otherWays={() => (
+                    // L9. Bought meals have their own quick estimate (F6).
+                    <button
+                      type="button"
+                      onClick={() => setEstimating(true)}
+                      className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
+                    >
+                      Quick estimate
+                    </button>
+                  )}
                 />
               </div>
             </>

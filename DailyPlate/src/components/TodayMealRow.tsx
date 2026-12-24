@@ -6,14 +6,13 @@ import { Check, ChevronDown, ChefHat, Heart, MoreHorizontal, ThumbsDown, X } fro
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
-import { AddMealSheet } from "@/components/AddMealSheet";
 import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
-import { ReplaceMealSheet } from "@/components/ReplaceMealSheet";
+import { SwapMealSheet } from "@/components/SwapMealSheet";
 import type {
   BeverageId,
   DaySize,
@@ -35,7 +34,7 @@ import {
   formatHouseholdServesLine,
   householdMultiplierFor,
 } from "@/utils/household";
-import { foodLogForServings, trackingLabel } from "@/utils/mealTracking";
+import { foodLogForServings, hasNoNutrition, loggedNutrition, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import {
@@ -73,13 +72,12 @@ export function TodayMealRow({
   onMealPrep?: (recipe: PlannedMeal["recipe"], variationId?: string) => void;
   /** After "Size today" changes: a message and how to undo it. */
   onSized?: (message: string, undo: () => void) => void;
-  /** "I ate something else": logged in this meal's place; the rest of the day re-sizes. */
+  /** Swap → "Describe what you're having": logged in this meal's place; the rest of the day re-sizes. */
   onAteSomethingElse?: (entry: MealTrackingEntry) => void;
 }) {
   const { recipe, slot } = meal;
   const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
   const [menuOpen, setMenuOpen] = useState(false);
-  const [elseOpen, setElseOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -150,7 +148,10 @@ export function TodayMealRow({
       ? countsFromOverride(todayHouseholdOverride, todayDateKey)
       : null;
   const householdMult = householdMultiplierFor(userProfile, householdCounts);
-  const macros = mealMacrosWithBeverage(meal);
+  // An eaten meal shows what was logged, not the plan (L1).
+  const loggedMacros = loggedNutrition(meal, trackingEntry);
+  const macros = loggedMacros ?? mealMacrosWithBeverage(meal);
+  const noNutrition = loggedMacros != null && hasNoNutrition(loggedMacros);
   const serving = servingSummary(meal, householdMult);
   const notice = fitNotice(meal);
   const side = notice ? sideSuggestionFor(meal) : null;
@@ -260,7 +261,7 @@ export function TodayMealRow({
             </span>
             {freezer && <span className="mt-0.5 block text-xs font-medium text-sky-800">{FREEZE_NOTE}</span>}
             <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
-              {kcal} kcal · {protein}g protein
+              {noNutrition ? "No calories found." : `${kcal} kcal · ${protein}g protein`}
               {isBudgetFriendly(recipe, effectiveVariationId(meal)) && <BudgetFriendlyTag />}
             </span>
           </span>
@@ -277,7 +278,7 @@ export function TodayMealRow({
         </button>
       </div>
 
-      {(actions.ateIt || actions.swap || actions.ateSomethingElse || actions.dislike) && (
+      {(actions.ateIt || actions.swap || actions.dislike || noNutrition) && (
         <div className="flex items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
           {actions.ateIt && (
             <button type="button" onClick={() => onLog(foodLogForServings(dateKey, meal, 1))} className={actionButton}>
@@ -289,9 +290,9 @@ export function TodayMealRow({
               Swap
             </button>
           )}
-          {actions.ateSomethingElse && (
-            <button type="button" onClick={() => setElseOpen(true)} className={`${actionButton} min-w-0 flex-[1.6] truncate`}>
-              I ate something else
+          {noNutrition && (
+            <button type="button" onClick={() => setSwapOpen(true)} className={actionButton}>
+              Fix it
             </button>
           )}
           {actions.dislike && (
@@ -501,7 +502,12 @@ export function TodayMealRow({
             onClose={() => setMenuOpen(false)}
             onSkip={() => onLog(foodLogForServings(dateKey, meal, 0))}
             onAdjust={() => setAdjustOpen(true)}
-            onSomethingElse={() => setElseOpen(true)}
+            swapLabel={
+              trackingEntry
+                ? { label: "Change what you ate", hint: "Describe it, search or scan" }
+                : { label: "Swap", hint: actions.pickRecipe ? "Describe what you're having, or pick a recipe" : "Describe what you're having" }
+            }
+            onSwap={() => setSwapOpen(true)}
             onBuyToday={isSourceSlot(slot) ? () => setSourceToday("buy") : undefined}
             daySize={meal.daySize}
             onDaySize={canSizeToday ? chooseDaySize : undefined}
@@ -520,30 +526,18 @@ export function TodayMealRow({
         />
       )}
       {addOpen && createPortal(<AddToMealSheet dateKey={dateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
-      {elseOpen &&
-        createPortal(
-          <AddMealSheet
-            dateKey={dateKey}
-            openSlots={[slot]}
-            fixedSlot={slot}
-            plannedName={mealDisplayName(meal)}
-            onLogSlot={(_slot, entry) => (onAteSomethingElse ? onAteSomethingElse(entry) : onLog(entry))}
-            onLogExtra={() => undefined}
-            onClose={() => setElseOpen(false)}
-          />,
-          document.body,
-        )}
       {swapOpen &&
         createPortal(
-          <ReplaceMealSheet
+          <SwapMealSheet
             meal={meal}
             dateKey={dateKey}
             excludeRecipeIds={
               new Set((dayMeals ?? []).filter((m) => m.slot !== slot).map((m) => m.recipe.id))
             }
-            closestFit
+            logged={Boolean(trackingEntry)}
+            onLog={onAteSomethingElse ?? onLog}
+            onPick={actions.pickRecipe ? (recipeId) => replaceMealSlot(dateKey, slot, recipeId) : undefined}
             onClose={() => setSwapOpen(false)}
-            onSelect={(recipeId) => replaceMealSlot(dateKey, slot, recipeId)}
           />,
           document.body,
         )}
@@ -556,7 +550,8 @@ function TodayLogMenu({
   onClose,
   onSkip,
   onAdjust,
-  onSomethingElse,
+  swapLabel,
+  onSwap,
   onBuyToday,
   onAddToMeal,
   daySize,
@@ -571,7 +566,8 @@ function TodayLogMenu({
   onClose: () => void;
   onSkip: () => void;
   onAdjust: () => void;
-  onSomethingElse: () => void;
+  swapLabel: { label: string; hint: string };
+  onSwap: () => void;
   /** "Buy today": this meal is bought for one day; its usual setting doesn't change. */
   onBuyToday?: () => void;
 }) {
@@ -614,11 +610,7 @@ function TodayLogMenu({
         <div className="space-y-1">
           <LogAction label="Skipped" hint="Don't count this meal" onClick={() => run(onSkip)} />
           <LogAction label="Adjust servings" hint="½, 1, 1½ or 2 servings, or grams eaten" onClick={() => run(onAdjust)} />
-          <LogAction
-            label="I ate something else"
-            hint="Describe it, search or scan, in this meal's place"
-            onClick={() => run(onSomethingElse)}
-          />
+          <LogAction label={swapLabel.label} hint={swapLabel.hint} onClick={() => run(onSwap)} />
           {onBuyToday && (
             <LogAction
               label="Buy today"

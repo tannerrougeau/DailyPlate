@@ -1,7 +1,7 @@
 import type { DailyTargets, DayMealTracking, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import type { MealSourceSlot, UserProfile } from "@/types/profile";
 import { recipeExcludedByDislikeChips } from "@/utils/chipMatching";
-import { macrosForMeal, trackingMultiplier } from "@/utils/mealTracking";
+import { loggedNutrition, macrosForMeal } from "@/utils/mealTracking";
 import { ADD_ON_OPTIONS, type AddOnOption } from "@/utils/slotAddOns";
 import { isNoCookRecipe } from "@/utils/recipeFit";
 
@@ -34,10 +34,8 @@ const PLURAL: Record<MealSourceSlot, string> = { breakfast: "breakfasts", lunch:
 const round = (n: number, step: number) => Math.round(n / step) * step;
 
 export function eatenAtSlot(meal: PlannedMeal, entry: MealTrackingEntry): { calories: number; protein: number } {
-  if (entry.calories != null) return { calories: entry.calories, protein: entry.protein ?? 0 };
-  const m = macrosForMeal(meal);
-  const mult = trackingMultiplier(entry.status);
-  return { calories: m.calories * mult, protein: m.protein * mult };
+  const n = loggedNutrition(meal, entry);
+  return { calories: n?.calories ?? 0, protein: n?.protein ?? 0 };
 }
 
 /** A day with at least one meal marked eaten or food logged. */

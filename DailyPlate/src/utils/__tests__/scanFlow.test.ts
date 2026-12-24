@@ -126,9 +126,8 @@ describe("planned meal match", () => {
     // Already logged, or another meal.
     expect(plannedMealForScan("dinner", [])).toBeNull();
     expect(plannedMealForScan("lunch", [dinner])).toBeNull();
-    // An extra meal, and "I ate something else".
+    // An extra meal.
     expect(plannedMealForScan(undefined, [dinner])).toBeNull();
-    expect(plannedMealForScan("dinner", [dinner], "dinner")).toBeNull();
   });
 });
 

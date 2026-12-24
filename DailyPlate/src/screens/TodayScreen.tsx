@@ -137,10 +137,12 @@ export function TodayScreen() {
   const prefs = userProfile ? splitPrefs(userProfile, profileSlots) : null;
   // D4: where freed calories went, with Decline; a Large-only setup keeps the plain note.
   // D2: with the user's own split, these notes about Light/Large and skipped meals don't apply.
+  // Calories only go to meals still to come, never to one already logged.
+  const loggedSlots = Object.keys(mealTracking[todayDateKey] ?? {}) as MealSlotId[];
   const freedNote = prefs && !prefs.custom
-    ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed, prefs.pattern)
+    ? freedShareNote(profileSlots, prefs.sizes, targets.calories, prefs.declineFreed, prefs.pattern, loggedSlots)
     : null;
-  const shareNote = prefs && !prefs.custom && !freedNote ? mealShareNote(profileSlots, prefs.sizes) : null;
+  const shareNote = prefs && !prefs.custom && !freedNote ? mealShareNote(profileSlots, prefs.sizes, loggedSlots) : null;
   // D9: one meal above 60% of the day.
   const overCeiling = prefs ? mealAboveCeiling(profileSlots, prefs, targets.calories) : null;
   const askCeiling =
@@ -337,7 +339,7 @@ export function TodayScreen() {
   }
 
   /**
-   * "I ate something else": it takes the planned meal's place today and the rest of the day
+   * Swap → "Describe what you're having": it takes the planned meal's place today and the rest of the day
    * re-sizes around what was eaten (D1). Undo puts the planned meal and its log back.
    */
   function handleAteSomethingElse(slot: MealSlotId, entry: MealTrackingEntry) {
@@ -443,7 +445,7 @@ export function TodayScreen() {
       {!todayNoteDismissed && (
         <div className="section-gap">
           <UsageNote
-            text="Tap the circle to mark a meal eaten. Open a row for details, or use ⋯ to adjust servings, skip, or log something else."
+            text="Tap the circle to mark a meal eaten. Open a row for details, or use ⋯ to adjust servings or skip. Swap logs what you had instead, or picks another recipe."
             onDismiss={() => dismissUsageNote("today")}
           />
         </div>

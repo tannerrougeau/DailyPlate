@@ -4,6 +4,7 @@ import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import type { DailyTargets, MealTrackingEntry, PlannedMeal } from "@/types";
 import type { MealSourceSlot } from "@/types/profile";
 import { BOUGHT_MEAL_GUIDE, boughtMealTargetText } from "@/utils/boughtMeals";
+import { hasNoNutrition } from "@/utils/mealTracking";
 import { fitLine, proteinTopUp } from "@/utils/foodSearch";
 
 /**
@@ -31,7 +32,8 @@ export function BoughtMealCard({
   const [searchOpen, setSearchOpen] = useState(false);
   const logged = trackingEntry && trackingEntry.status !== "skipped" && trackingEntry.calories != null;
   const eaten = logged ? { calories: trackingEntry.calories ?? 0, protein: trackingEntry.protein ?? 0 } : null;
-  const add = eaten ? proteinTopUp(Math.round(target.protein - eaten.protein)) : null;
+  const noNutrition = eaten != null && hasNoNutrition(eaten);
+  const add = eaten && !noNutrition ? proteinTopUp(Math.round(target.protein - eaten.protein)) : null;
 
   return (
     <article className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm" aria-label={`Buying ${slot}`}>
@@ -40,11 +42,18 @@ export function BoughtMealCard({
         <>
           <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900">
             <Check className="h-4 w-4 text-emerald-600" aria-hidden />
-            {trackingEntry?.note || "Logged"} · {Math.round(eaten.calories)} kcal · {Math.round(eaten.protein)} g protein
+            {trackingEntry?.note || "Logged"} ·{" "}
+            {noNutrition ? "No calories found." : `${Math.round(eaten.calories)} kcal · ${Math.round(eaten.protein)} g protein`}
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-slate-700">{fitLine(eaten, target, slot)}</p>
+          {noNutrition ? (
+            <button type="button" onClick={() => setSearchOpen(true)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">
+              Fix it
+            </button>
+          ) : (
+            <p className="mt-1 text-sm leading-relaxed text-slate-700">{fitLine(eaten, target, slot)}</p>
+          )}
           {add && <p className="mt-1 text-sm leading-relaxed text-slate-700">{add}</p>}
-          <button type="button" onClick={() => onLog(null)} className="mt-2 text-xs font-semibold text-slate-500">
+          <button type="button" onClick={() => onLog(null)} className="mt-2 block text-xs font-semibold text-slate-500">
             Undo log
           </button>
         </>

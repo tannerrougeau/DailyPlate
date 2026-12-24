@@ -58,6 +58,7 @@ export function MealBuilder({
   readyToType,
   scan,
   otherWays,
+  below,
   snack,
   ref,
 }: {
@@ -76,6 +77,8 @@ export function MealBuilder({
   scan?: ReactNode;
   /** The sheet's own other options, above search. They can add to the list, and know if it has foods. */
   otherWays?: (list: { hasFoods: boolean; addFood: (food: FoodItem) => void }) => ReactNode;
+  /** Shown under everything while the list is empty, so leaving for it never loses foods (Swap's recipes). */
+  below?: ReactNode;
   /** "Add snack". */
   snack?: boolean;
   ref?: Ref<FoodListHandle>;
@@ -312,6 +315,7 @@ export function MealBuilder({
 
       {otherWays?.({ hasFoods: rows.length > 0, addFood })}
       <FoodSearchPanel key={searchKey} onPick={addFood} secondary noLabel={!snack} />
+      {rows.length === 0 && below}
 
       {rows.length > 0 && (
         <>

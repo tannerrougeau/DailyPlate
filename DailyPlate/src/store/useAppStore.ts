@@ -908,7 +908,7 @@ export interface AppState {
   /** Put a day's meals and meal logs back (Undo for Regenerate today). */
   restoreDay: (dateKey: string, meals: PlannedMeal[], tracking: DayMealTracking | null) => void;
   /**
-   * "I ate something else" for a planned meal, today only (D8): the slot shows what was eaten, the
+   * Swap → "Describe what you're having" for a planned meal, today only (D8): the slot shows what was eaten, the
    * entry is logged, and the rest of the day re-sizes around it (D1). Returns the day before, for
    * Undo (restoreDay), or null when refused.
    */

@@ -46,14 +46,13 @@ export type ScanView =
 
 /**
  * L5: the planned meal a scan is compared with. Only in Add meal, when the scan is for a planned meal that
- * hasn't been logged; never for an extra meal or in "I ate something else" (fixedSlot).
+ * hasn't been logged; never for an extra meal or in Swap, which describes something other than the plan.
  */
 export function plannedMealForScan(
   slot: MealSlotId | undefined,
   unlogged: PlannedMeal[],
-  fixedSlot?: MealSlotId,
 ): PlannedMeal | null {
-  if (!slot || fixedSlot) return null;
+  if (!slot) return null;
   return unlogged.find((m) => m.slot === slot) ?? null;
 }
 

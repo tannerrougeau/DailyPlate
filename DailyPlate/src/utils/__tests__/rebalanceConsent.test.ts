@@ -81,7 +81,9 @@ describe("D4: where freed calories went, and Decline", () => {
     const { moves, total } = freedShareMoves(slots, light, mySetup.calories);
     expect(total).toBeGreaterThan(0);
     expect(moves.map((m) => m.slot)).toEqual(expect.arrayContaining(["snack", "dinner"]));
-    expect(moves.reduce((a, m) => a + m.kcal, 0)).toBeGreaterThanOrEqual(total - 2);
+    // The Light breakfast gets part of lunch's share itself; that isn't calories moved to it.
+    expect(moves.map((m) => m.slot)).not.toContain("breakfast");
+    expect(moves.reduce((a, m) => a + m.kcal, 0)).toBeLessThan(total);
     const note = freedShareNote(slots, light, mySetup.calories, false)!;
     expect(note).toMatch(/^Light breakfast and no lunch: about [\d,]+ kcal moved to your /);
     expect(note).toMatch(/snack \(\+[\d,]+\)/);

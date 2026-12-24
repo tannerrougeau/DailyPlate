@@ -23,28 +23,28 @@ const eggsAndToast = (dateKey: string, slot: MealSlotId = "breakfast"): MealTrac
 describe("Meal card actions", () => {
   const base = { isToday: true, isPast: false, logged: false, locked: false };
 
-  it("today, not logged: Ate it, Swap, I ate something else and thumbs-down", () => {
-    expect(mealCardActions(base)).toEqual({ ateIt: true, swap: true, ateSomethingElse: true, dislike: true });
+  it("today, not logged: Ate it, Swap and thumbs-down", () => {
+    expect(mealCardActions(base)).toEqual({ ateIt: true, swap: true, pickRecipe: true, dislike: true });
   });
 
   it("a future day can be swapped or disliked, not logged", () => {
-    expect(mealCardActions({ ...base, isToday: false })).toEqual({ ateIt: false, swap: true, ateSomethingElse: false, dislike: true });
+    expect(mealCardActions({ ...base, isToday: false })).toEqual({ ateIt: false, swap: true, pickRecipe: true, dislike: true });
   });
 
   it("a past day never changes (D8); dislike is about the recipe, so it stays", () => {
-    expect(mealCardActions({ ...base, isToday: false, isPast: true })).toEqual({ ateIt: false, swap: false, ateSomethingElse: false, dislike: true });
+    expect(mealCardActions({ ...base, isToday: false, isPast: true })).toEqual({ ateIt: false, swap: false, pickRecipe: false, dislike: true });
   });
 
   it("once logged, only the thumbs-down is left", () => {
-    expect(mealCardActions({ ...base, logged: true })).toEqual({ ateIt: false, swap: false, ateSomethingElse: false, dislike: true });
+    expect(mealCardActions({ ...base, logged: true })).toEqual({ ateIt: false, swap: false, pickRecipe: false, dislike: true });
   });
 
-  it("a locked meal can be logged but not swapped", () => {
-    expect(mealCardActions({ ...base, locked: true })).toMatchObject({ ateIt: true, ateSomethingElse: true, swap: false });
+  it("a locked meal can be logged or described, but keeps its recipe", () => {
+    expect(mealCardActions({ ...base, locked: true })).toMatchObject({ ateIt: true, swap: true, pickRecipe: false });
   });
 
   it("a meal eaten instead isn't a recipe to swap or dislike", () => {
-    expect(mealCardActions({ ...base, eatenInstead: true })).toMatchObject({ swap: false, dislike: false });
+    expect(mealCardActions({ ...base, eatenInstead: true })).toMatchObject({ pickRecipe: false, dislike: false });
   });
 
   it("the eaten-instead recipe carries the logged amounts and adds nothing to groceries", () => {
@@ -54,7 +54,7 @@ describe("Meal card actions", () => {
   });
 });
 
-describe("I ate something else (store)", () => {
+describe("Swap: describing what you're having (store)", () => {
   let store: Awaited<ReturnType<typeof loadStore>>;
   beforeAll(async () => {
     store = await loadStore();

@@ -4,11 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AddMealSheet } from "@/components/AddMealSheet";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
+import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { useAppStore } from "@/store/useAppStore";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { MealSlotId, PlannedMeal } from "@/types";
 import { addedMealEntry } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
+import { createPlannedMeal } from "@/utils/recipeDisplay";
 
 const egg: FoodItem = {
   id: "usda:1",
@@ -24,18 +26,21 @@ const egg: FoodItem = {
   generic: true,
 };
 
-const sheet = (props: { fixedSlot?: MealSlotId; openSlots?: MealSlotId[] }) =>
+const sheet = (props: { openSlots?: MealSlotId[] }) =>
   renderToStaticMarkup(
     createElement(AddMealSheet, {
       dateKey: "2026-12-23",
       openSlots: props.openSlots ?? [],
-      fixedSlot: props.fixedSlot,
       onLogSlot: () => {},
       onLogExtra: () => {},
       onClose: () => {},
     }),
   );
-const somethingElse = () => sheet({ fixedSlot: "lunch", openSlots: ["lunch"] });
+const lunch = createPlannedMeal("lunch", recipeLibrary.find((r) => r.mealSlots.includes("lunch"))!, { scale: 1 });
+const swap = () =>
+  renderToStaticMarkup(
+    createElement(SwapMealSheet, { meal: lunch, dateKey: "2026-12-23", excludeRecipeIds: new Set<string>(), onLog: () => {}, onPick: () => {}, onClose: () => {} }),
+  );
 /** No planned meals left, so it goes straight to an extra meal. */
 const addMeal = () => sheet({});
 
@@ -55,29 +60,33 @@ beforeEach(() => {
 });
 
 describe("Item 64: Describe it comes first", () => {
-  it("I ate something else: Describe it, then Scan, label, Recent foods and search last (Item 66)", () => {
-    expectOrder(somethingElse(), [...ORDER, SEARCH]);
+  it("Swap: Describe it, then Scan, label, Recent foods and food search, then the recipes (Items 66, 70)", () => {
+    expectOrder(swap(), ["Describe what you&#x27;re having", ...ORDER, SEARCH, "Pick a recipe", "Search all recipes and yours"]);
   });
 
   it("Add meal: the same order, with Quick estimate as a smaller option", () => {
     expectOrder(addMeal(), [...ORDER, "Quick estimate", SEARCH]);
   });
 
-  it("the box is open and ready to type, and Add these foods is the only filled button", () => {
-    for (const html of [somethingElse(), addMeal()]) {
-      expect(html).toMatch(/<textarea[^>]*autofocus/i);
+  it("the box is open, and Add these foods is the only filled button", () => {
+    for (const html of [swap(), addMeal()]) {
       expect(html).not.toContain("Describe it instead");
       const filled = [...html.matchAll(/<button[^>]*bg-\[#2563EB\][^>]*>([^<]*)/g)].map((m) => m[1]);
       expect(filled).toEqual(["Add these foods"]);
     }
   });
 
-  it("I ate something else has no Quick estimate", () => {
-    expect(somethingElse()).not.toMatch(/estimate/i);
+  it("Add meal is ready to type; Swap isn't, so a phone's keyboard doesn't cover the recipes", () => {
+    expect(addMeal()).toMatch(/<textarea[^>]*autofocus/i);
+    expect(swap()).not.toMatch(/autofocus/i);
+  });
+
+  it("Swap has no Quick estimate", () => {
+    expect(swap()).not.toMatch(/estimate/i);
   });
 
   it("Recent foods stay behind the button until it's tapped", () => {
-    for (const html of [somethingElse(), addMeal()]) {
+    for (const html of [swap(), addMeal()]) {
       expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Recent foods<\/button>/);
       expect(html).not.toContain("+ Egg");
     }
@@ -85,7 +94,7 @@ describe("Item 64: Describe it comes first", () => {
 
   it("no Recent foods button when there are none", () => {
     useAppStore.getInitialState().myFoods = [];
-    expect(somethingElse()).not.toContain("Recent foods");
+    expect(swap()).not.toContain("Recent foods");
   });
 
   it("Add meal asks which meal first, then shows Describe it", () => {
@@ -110,7 +119,7 @@ describe("Item 64: Describe it comes first", () => {
   });
 
   it("\"Enter from a label\" shows once, and nothing asks about more than one serving (Item 66)", () => {
-    for (const html of [somethingElse(), addMeal()]) expect(html.split("Enter from a label")).toHaveLength(2);
+    for (const html of [swap(), addMeal()]) expect(html.split("Enter from a label")).toHaveLength(2);
     expect(readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8")).not.toMatch(/more than one serving|"I ate"/i);
   });
 
@@ -127,7 +136,7 @@ describe("Item 64: Describe it comes first", () => {
   });
 
   it("every sheet's scan adds to its list, which is hidden, not removed, meanwhile", () => {
-    for (const f of ["AddMealSheet.tsx", "AddSnackSheet.tsx", "LogSomethingElseSheet.tsx"]) {
+    for (const f of ["AddMealSheet.tsx", "AddSnackSheet.tsx", "LogSomethingElseSheet.tsx", "SwapMealSheet.tsx"]) {
       const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
       const scan = src.slice(src.indexOf("<ScanPanel"), src.indexOf("/>", src.indexOf("onDone=")));
       expect(scan, f).toMatch(/onAdd=\{\(foods\) => \{\s*list\.current\?\.addScanned\(foods\);\s*setScanFile\(null\);/);
@@ -140,9 +149,9 @@ describe("Item 64: Describe it comes first", () => {
 
   it("only Add meal compares a scan with the plan, and Yes logs the recipe as planned (L5)", () => {
     const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-    for (const f of ["AddSnackSheet.tsx", "LogSomethingElseSheet.tsx"]) expect(read(f), f).not.toMatch(/plannedMeal=|onLogPlanned/);
+    for (const f of ["AddSnackSheet.tsx", "LogSomethingElseSheet.tsx", "SwapMealSheet.tsx"]) expect(read(f), f).not.toMatch(/plannedMeal=|onLogPlanned/);
     for (const f of ["TodayMealRow.tsx", "MealCard.tsx"]) expect(read(f), f).not.toMatch(/onLogPlanned|unloggedMeals/);
-    expect(read("AddMealSheet.tsx")).toContain("plannedMealForScan(logSlot, unloggedMeals, fixedSlot)");
+    expect(read("AddMealSheet.tsx")).toContain("plannedMealForScan(logSlot, unloggedMeals)");
     const panel = read("ScanPanel.tsx");
     expect(panel).toContain("Looks like your {mealDisplayName(meal)}. Log it as planned?");
     expect(panel).toContain("foodLogForServings(dateKey, meal, 1)");
@@ -172,7 +181,7 @@ describe("Item 64: Describe it comes first", () => {
     ]);
     expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShow\(\[key, key\]\)/);
     // One list, shared by every sheet that adds foods to a meal.
-    for (const f of ["AddMealSheet.tsx", "LogSomethingElseSheet.tsx"]) {
+    for (const f of ["AddMealSheet.tsx", "LogSomethingElseSheet.tsx", "SwapMealSheet.tsx"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).toContain("<MealBuilder");
     }
   });
