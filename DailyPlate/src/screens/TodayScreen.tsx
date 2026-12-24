@@ -106,6 +106,7 @@ export function TodayScreen() {
   const targets = useAppStore((s) => s.targets);
   const plannedMeals = useAppStore((s) => s.plannedMeals);
   const dailyPlans = useAppStore((s) => s.dailyPlans);
+  const slotSourceOverrides = useAppStore((s) => s.slotSourceOverrides);
   const mealTracking = useAppStore((s) => s.mealTracking);
   const todayDateKey = useAppStore((s) => s.todayDateKey);
   // D12: one-time note when the app planned today by itself.
@@ -697,7 +698,11 @@ export function TodayScreen() {
         <AddMealSheet
           dateKey={todayDateKey}
           openSlots={sortedMeals.filter((m) => !dayTracking?.[m.slot]).map((m) => m.slot)}
+          unloggedMeals={sortedMeals.filter(
+            (m) => !dayTracking?.[m.slot] && !isBoughtMeal(userProfile, slotSourceOverrides, todayDateKey, m.slot),
+          )}
           onLogSlot={(slot, entry) => handleAteSomethingElse(slot, entry)}
+          onLogPlanned={(slot, entry) => handleLog(slot, entry, false)}
           onLogExtra={handleSnackLogged}
           onClose={() => setAddMealOpen(false)}
         />

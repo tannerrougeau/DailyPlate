@@ -20,6 +20,7 @@ import {
   MULTIPLE_LABELS_MESSAGE,
   pickMatch,
   PLANNED_MATCH_MIN_CONFIDENCE,
+  plannedMealForScan,
   SCAN_FAILED_MESSAGE,
   SCAN_OFFLINE_MESSAGE,
   SCAN_PAUSED_MESSAGE,
@@ -107,12 +108,27 @@ describe("planned meal match", () => {
     expect(entry).toMatchObject({ recipeId: teriyaki.id, portionMultiplier: 1.5, calories: expected.calories, protein: expected.protein });
   });
 
-  it(`below ${PLANNED_MATCH_MIN_CONFIDENCE} it isn't offered; "Not it" skips to the foods`, () => {
+  it(`below ${PLANNED_MATCH_MIN_CONFIDENCE} it isn't offered; No skips to the foods`, () => {
     const unsure = { ...matched, plannedMeal: { matches: true, confidence: PLANNED_MATCH_MIN_CONFIDENCE - 0.01 } };
     expect(scanView(unsure, { hasPlannedMeal: true }).kind).toBe("foods");
     expect(scanView(matched, { hasPlannedMeal: true, skipPlanned: true }).kind).toBe("foods");
     // No planned meal sent (a bought meal or a snack): never offered.
     expect(scanView(matched, { hasPlannedMeal: false }).kind).toBe("foods");
+  });
+
+  it("exactly 0.7 is offered", () => {
+    const edge = { ...matched, plannedMeal: { matches: true, confidence: 0.7 } };
+    expect(scanView(edge, { hasPlannedMeal: true })).toEqual({ kind: "planned" });
+  });
+
+  it("is only for an unlogged planned meal in Add meal (L5)", () => {
+    expect(plannedMealForScan("dinner", [dinner])).toBe(dinner);
+    // Already logged, or another meal.
+    expect(plannedMealForScan("dinner", [])).toBeNull();
+    expect(plannedMealForScan("lunch", [dinner])).toBeNull();
+    // An extra meal, and "I ate something else".
+    expect(plannedMealForScan(undefined, [dinner])).toBeNull();
+    expect(plannedMealForScan("dinner", [dinner], "dinner")).toBeNull();
   });
 });
 

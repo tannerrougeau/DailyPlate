@@ -138,6 +138,22 @@ describe("Item 64: Describe it comes first", () => {
     expect(readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8")).toMatch(/function addScanned[\s\S]*?setRows\(\(rs\) => \[\.\.\.rs, /);
   });
 
+  it("only Add meal compares a scan with the plan, and Yes logs the recipe as planned (L5)", () => {
+    const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+    for (const f of ["AddSnackSheet.tsx", "LogSomethingElseSheet.tsx"]) expect(read(f), f).not.toMatch(/plannedMeal=|onLogPlanned/);
+    for (const f of ["TodayMealRow.tsx", "MealCard.tsx"]) expect(read(f), f).not.toMatch(/onLogPlanned|unloggedMeals/);
+    expect(read("AddMealSheet.tsx")).toContain("plannedMealForScan(logSlot, unloggedMeals, fixedSlot)");
+    const panel = read("ScanPanel.tsx");
+    expect(panel).toContain("Looks like your {mealDisplayName(meal)}. Log it as planned?");
+    expect(panel).toContain("foodLogForServings(dateKey, meal, 1)");
+    // Not handleAteSomethingElse, which would replace the planned meal and re-size the day.
+    expect(read("../screens/TodayScreen.tsx")).toContain("onLogPlanned={(slot, entry) => handleLog(slot, entry, false)}");
+  });
+
+  it("Back during a scan closes the scan, not the sheet", () => {
+    expect(readFileSync(new URL("../ScanPanel.tsx", import.meta.url), "utf8")).toContain("useOverlayBack(true, cancel);");
+  });
+
   it("added foods show right under Describe it, above the smaller options, and scroll into view", () => {
     const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
     expectOrder(src, [

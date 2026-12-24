@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { MealSlotId, MealTrackingEntry } from "@/types";
+import type { MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
@@ -8,6 +8,8 @@ import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
 import { estimateEntry } from "@/utils/quickEstimate";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
+import { mealDisplayName } from "@/utils/recipeDisplay";
+import { plannedMealForScan } from "@/utils/scan/scanFlow";
 
 const chip = (on: boolean) =>
   `min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
@@ -22,7 +24,9 @@ const chip = (on: boolean) =>
 export function AddMealSheet({
   dateKey,
   openSlots,
+  unloggedMeals = [],
   onLogSlot,
+  onLogPlanned,
   onLogExtra,
   onClose,
   fixedSlot,
@@ -31,7 +35,11 @@ export function AddMealSheet({
   dateKey: string;
   /** Today's planned meals not logged yet. */
   openSlots: MealSlotId[];
+  /** Add meal: the unlogged planned meals a scan can match (L5). Bought meals have no recipe to match. */
+  unloggedMeals?: PlannedMeal[];
   onLogSlot: (slot: MealSlotId, entry: MealTrackingEntry) => void;
+  /** The scan was the planned meal: logs the recipe itself, not something in its place. */
+  onLogPlanned?: (slot: MealSlotId, entry: MealTrackingEntry) => void;
   onLogExtra: (entry: MealTrackingEntry) => void;
   onClose: () => void;
   /** "I ate something else" on a meal card: this meal only, no "Which meal" question. */
@@ -47,12 +55,28 @@ export function AddMealSheet({
   const [scanFile, setScanFile] = useState<File | null>(null);
   /** A scan adds its foods to the list. */
   const list = useRef<FoodListHandle>(null);
+  /** The planned meal a scan logged while the list still had foods. */
+  const [plannedLogged, setPlannedLogged] = useState<string | null>(null);
   const logSlot = slot === "extra" || slot === null ? undefined : slot;
 
   function finish(entry: MealTrackingEntry) {
     if (slot === "extra") onLogExtra(entry);
     else if (slot) onLogSlot(slot, entry);
     onClose();
+  }
+
+  const scanMeal = onLogPlanned ? plannedMealForScan(logSlot, unloggedMeals, fixedSlot) : null;
+
+  function logPlanned(meal: PlannedMeal, entry: MealTrackingEntry) {
+    onLogPlanned?.(meal.slot, entry);
+    if (!list.current?.hasFoods()) {
+      onClose();
+      return;
+    }
+    // Foods already in the list aren't lost: the sheet stays open with them as an extra meal.
+    setPlannedLogged(mealDisplayName(meal));
+    setSlot("extra");
+    setScanFile(null);
   }
 
   return (
@@ -78,7 +102,8 @@ export function AddMealSheet({
           </button>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-4">
-          {!fixedSlot && (
+          {/* Hidden during a scan, which is for the meal already chosen. */}
+          {!fixedSlot && !scanFile && (
           <section className="space-y-2">
             <p className="text-sm font-semibold text-slate-800">Which meal was it?</p>
             <div className="flex flex-wrap gap-2">
@@ -96,12 +121,19 @@ export function AddMealSheet({
 
           {slot && (
             <>
+              {plannedLogged && !scanFile && (
+                <p role="status" className="rounded-xl bg-blue-50 px-3 py-2 text-sm text-slate-700">
+                  {plannedLogged} is logged. The foods below aren't logged yet.
+                </p>
+              )}
               {scanFile && (
                 <div className="pb-4">
                   <ScanPanel
                     file={scanFile}
                     dateKey={dateKey}
                     slot={logSlot}
+                    plannedMeal={scanMeal}
+                    onLogPlanned={(entry) => scanMeal && logPlanned(scanMeal, entry)}
                     onAdd={(foods) => {
                       list.current?.addScanned(foods);
                       setScanFile(null);
