@@ -127,6 +127,12 @@ Logging stays one tap by default; scanning only identifies, and databases or lab
 - **L9. Add a meal:** Today has "Add meal" for a meal the user cooks on their own. They log it by ingredients or a quick estimate, and the app offers to save it as a recipe. A quick estimate asks whether the meal was cooked with oil or butter (none, 1 tsp or 1 tbsp). Swap on a planned meal offers other recipes or Describe it (L10); describing logs what was eaten in that meal's place, with an undo, and the rest of the day re-sizes. *Live*
 - **L10. Describe it:** the user types what they ate (e.g., "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"). The AI only splits it into foods and amounts, never calories (L4). Each food is matched with the food search (L3): a named brand brings branded entries first, otherwise generic entries come first, and the user checks the list before it logs; unsure matches ask the user to pick (L5). Cooking fat is counted once: cooked foods match entries without added fat, and the fat comes from what the user lists or from the oil-or-butter question (L9). Missing or vague amounts get a typical amount the user can change (a handful of nuts ≈ 1 oz, a splash of milk ≈ 2 tbsp). Describing again adds to the same list. A unit that names a whole item counts the whole item (a sushi roll ≈ 8 pieces unless USDA lists a roll). Dry mixes and raw forms are used only when the user says so. Limits match scans: 30 a day per device and 300 in total. *Live*
 
+## Day analysis
+
+A tap-to-open view shows how the day's food compares with the user's personal nutrient targets.
+
+- **N1. Day analysis:** Today offers "Day details", opened with a tap. It shows calories, macros, fiber and key micronutrients against personal targets: DRIs (RDA, or AI where there is no RDA) for the user's age and sex, and Dietary Guidelines limits for sodium, saturated fat and added sugar. Each nutrient shows what's logged so far and what the rest of today's plan adds. Numbers come from ingredient and food data (P1); a nutrient a food doesn't report shows as partial data, not zero. Wording stays neutral (P6): below, near or above the target, never good or bad. *Live*
+
 ## Grocery list
 
 The list covers only what still needs buying for the days selected.
