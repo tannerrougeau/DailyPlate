@@ -74,6 +74,9 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   wine: [2710688, 2710689],
   // plain nonfat (Foundation), plain lowfat (SR Legacy)
   "greek yogurt": [330137, 170903],
+  // Plain ingredients, not dishes that contain them (L10): cheese, no kind named (FNDDS); table salt (SR Legacy)
+  cheese: [2705704],
+  salt: [173468],
 };
 
 const dataPath = path.join(root, "src", "data", "commonForms.json");

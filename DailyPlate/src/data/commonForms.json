@@ -167,6 +167,12 @@
     "greek yogurt": [
       330137,
       170903
+    ],
+    "cheese": [
+      2705704
+    ],
+    "salt": [
+      173468
     ]
   },
   "foods": {
@@ -286,9 +292,20 @@
       "dataType": "SR Legacy",
       "per100g": {
         "calories": 155,
-        "protein": 12.6,
+        "protein": 12.58,
         "carbs": 1.12,
-        "fat": 10.6
+        "fat": 10.61
+      }
+    },
+    "173468": {
+      "fdcId": 173468,
+      "description": "Salt, table",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 0,
+        "protein": 0,
+        "carbs": 0,
+        "fat": 0
       }
     },
     "175168": {
@@ -329,10 +346,21 @@
       "description": "Chicken, breast, boneless, skinless, raw",
       "dataType": "Foundation",
       "per100g": {
-        "calories": 106,
-        "protein": 22.5,
+        "calories": 106.03,
+        "protein": 22.53,
         "carbs": 0,
         "fat": 1.93
+      }
+    },
+    "2705704": {
+      "fdcId": 2705704,
+      "description": "Cheese, NFS",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 381,
+        "protein": 20.7,
+        "carbs": 4.33,
+        "fat": 31.3
       }
     },
     "2706284": {
@@ -429,8 +457,8 @@
       "dataType": "Survey (FNDDS)",
       "per100g": {
         "calories": 293,
-        "protein": 10.36,
-        "carbs": 54.07,
+        "protein": 10.4,
+        "carbs": 54.1,
         "fat": 3.94
       }
     },
@@ -440,8 +468,8 @@
       "dataType": "Survey (FNDDS)",
       "per100g": {
         "calories": 279,
-        "protein": 13.52,
-        "carbs": 47.36,
+        "protein": 13.5,
+        "carbs": 47.4,
         "fat": 3.9
       }
     },
@@ -507,7 +535,7 @@
       "per100g": {
         "calories": 97,
         "protein": 0.74,
-        "carbs": 22.71,
+        "carbs": 22.7,
         "fat": 0.28
       }
     },

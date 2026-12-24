@@ -2,14 +2,15 @@ import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
 import { foodWords } from "@/utils/foodWords";
+import { plainIngredient } from "@/utils/plainIngredients";
 
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
 /** Raised when the order changes, so results cached in the old order are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v7:";
+export const CACHE_PREFIX = "dailyplate-food-search-v8:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "7";
+export const RANKING_VERSION = "8";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -17,13 +18,15 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace
 /**
  * Saved foods and recent snacks whose name or brand contains every word typed. Singular and plural
  * match ("eggs" finds a saved "Egg"), and a partly typed word still matches ("hoag" → "hoagie").
+ * A plain ingredient has to start a word: "oil" isn't in "broiled", nor "salt" in "unsalted".
  */
 export function searchLocal(query: string, myFoods: FoodItem[], recent: SnackItem[] = []): FoodItem[] {
   const words = foodWords(query);
   if (words.length === 0) return [];
+  const plain = plainIngredient(query) != null;
   const matches = (text: string) => {
-    const t = foodWords(text).join(" ");
-    return words.every((w) => t.includes(w));
+    const t = foodWords(text);
+    return words.every((w) => t.some((x) => (plain ? x.startsWith(w) : x.includes(w))));
   };
   const saved = myFoods.filter((f) => matches(`${f.name} ${f.brand ?? ""}`));
   const fromRecent = recent
