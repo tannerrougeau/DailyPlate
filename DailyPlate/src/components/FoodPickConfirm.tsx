@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
-import { applyPortion, fetchPortions } from "@/utils/foodSearch";
+import { applyPortion, fetchDetails } from "@/utils/foodSearch";
+import { fillFacts, type NutrientFacts } from "@/utils/nutrientFacts";
 
 const GRAMS = "grams";
 
@@ -21,14 +22,16 @@ export function FoodPickConfirm({
 }) {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [portions, setPortions] = useState<FoodPortion[] | null>(food.generic ? null : []);
+  const [facts, setFacts] = useState<NutrientFacts | undefined>();
   const [choice, setChoice] = useState<string>("0");
   const [grams, setGrams] = useState("100");
 
   useEffect(() => {
     if (!food.generic) return;
     let live = true;
-    void fetchPortions(food).then((list) => {
+    void fetchDetails(food).then(({ portions: list, nutrients }) => {
       if (!live) return;
+      setFacts(nutrients);
       setPortions(list);
       setChoice(list.length > 0 ? "0" : GRAMS);
     });
@@ -39,12 +42,13 @@ export function FoodPickConfirm({
 
   const sized: FoodItem = (() => {
     if (!food.generic) return food;
+    const filled = fillFacts(food, facts);
     if (choice === GRAMS) {
       const g = Number(grams);
-      return g > 0 ? applyPortion(food, { label: `${Math.round(g)} g`, grams: g }) : food;
+      return g > 0 ? applyPortion(filled, { label: `${Math.round(g)} g`, grams: g }) : food;
     }
     const p = portions?.[Number(choice)];
-    return p ? applyPortion(food, p) : food;
+    return p ? applyPortion(filled, p) : food;
   })();
 
   return (

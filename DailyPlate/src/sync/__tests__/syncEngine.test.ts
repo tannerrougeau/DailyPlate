@@ -72,6 +72,23 @@ describe("first sign-in on a device", () => {
     expect(b.downloads).toHaveLength(0);
   });
 
+  it("N1: nutrients saved with logs, My foods and recipes reach the other device; old logs stay as they were", async () => {
+    const nutrients = { amounts: { iron: 2.5, fiber: 3 }, partial: { iron: 0.6 } };
+    const entry = { ...log("all"), loggedAt: "2026-12-24T12:00:00Z", nutrients };
+    const old = { ...log("all"), loggedAt: "2026-12-24T08:00:00Z" };
+    const recipe = { ...meal("lunch", "Soup").recipe, id: "user-1", isUserRecipe: true, nutrients };
+    const food = { id: "usda:1", name: "Soup", servingLabel: "1 cup", calories: 100, protein: 5, source: "usda", sourceId: "1", nutrients };
+    const data = { mealTracking: { [TODAY]: { lunch: entry, breakfast: old } }, snackLogs: { [TODAY]: [entry] }, userRecipes: [recipe], myFoods: [food] };
+    const remote = fakeRemote();
+    const a = device(onboarded("lose", data), remote);
+    await a.engine.start(USER, "a@b.c");
+    const b = device({}, remote);
+    await b.engine.start(USER, "a@b.c");
+    const { mealTracking, snackLogs, userRecipes, myFoods } = b.store.getState();
+    expect({ mealTracking, snackLogs, userRecipes, myFoods }).toEqual(data);
+    expect(mealTracking[TODAY]!.breakfast).not.toHaveProperty("nutrients");
+  });
+
   it("both have different data: asks, showing what each holds, and changes nothing yet", async () => {
     const remote = fakeRemote();
     const a = device(onboarded("lose", { userRecipes: [{ id: "r1", name: "R" }] }), remote);

@@ -2,6 +2,7 @@
  * What a scan result turns into, without the UI. The AI identifies; numbers always come from the
  * planned recipe, USDA / Open Food Facts, or the label the user confirmed.
  */
+import { scaleFacts, withFacts } from "@/utils/nutrientFacts";
 import type { ScanItem, ScanLabel, ScanResult, ScanWhole } from "@/server/scan/types";
 import type { MealSlotId, PlannedMeal } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -168,6 +169,8 @@ export function sizeFood(food: FoodItem, grams: number, label: string): FoodItem
     carbs: r1(food.carbs),
     fat: r1(food.fat),
     fiber: r1(food.fiber),
+    ...(food.sodiumMg != null ? { sodiumMg: Math.round(food.sodiumMg * f) } : {}),
+    ...withFacts(scaleFacts(food.nutrients, f)),
   };
 }
 

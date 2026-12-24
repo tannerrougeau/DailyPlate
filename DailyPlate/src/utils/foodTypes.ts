@@ -1,3 +1,5 @@
+import type { NutrientFacts } from "./nutrientFacts";
+
 /** A food found by name (USDA, Open Food Facts) or typed from a label, per one serving. */
 export type FoodItem = {
   /** Stable key: `${source}:${sourceId}`. */
@@ -14,6 +16,8 @@ export type FoodItem = {
   /** From a scanned label, when printed. */
   fiber?: number;
   sodiumMg?: number;
+  /** N1: vitamins, minerals and limits for the same amount as the calories (fiber is above). Missing = saved before nutrients were kept, or not reported. */
+  nutrients?: NutrientFacts;
   source: "usda" | "off" | "manual";
   sourceId: string;
   /** Shown with Open Food Facts results. */

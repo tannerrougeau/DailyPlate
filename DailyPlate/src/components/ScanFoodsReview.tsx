@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import type { ScanItem } from "@/server/scan/types";
 import { useAppStore } from "@/store/useAppStore";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
-import { applyPortion, fetchPortions, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
+import { fillFacts } from "@/utils/nutrientFacts";
+import { applyPortion, fetchDetails, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
 import { recentSnacks } from "@/utils/snackItems";
 import {
   itemQuery,
@@ -83,8 +84,9 @@ export function ScanFoodsReview({
 
   async function choose(key: string, food: FoodItem) {
     update(key, { match: food, changing: false, portions: [], choice: AI });
-    const portions = await fetchPortions(food);
-    update(key, { portions });
+    const { portions, nutrients } = await fetchDetails(food);
+    // Only if this food is still the match.
+    setRows((rs) => rs.map((r) => (r.key === key && r.match?.id === food.id ? { ...r, match: fillFacts(food, nutrients), portions } : r)));
   }
 
   async function search(key: string, query: string, item: ScanItem) {
