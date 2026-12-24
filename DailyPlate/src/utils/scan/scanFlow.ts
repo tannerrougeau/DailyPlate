@@ -3,6 +3,7 @@
  * planned recipe, USDA / Open Food Facts, or the label the user confirmed.
  */
 import type { ScanItem, ScanLabel, ScanResult, ScanWhole } from "@/server/scan/types";
+import type { MealSlotId, PlannedMeal } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { applyPortion, manualFood } from "@/utils/foodSearch";
 import { normalizeGtin } from "@/utils/gtin";
@@ -43,6 +44,19 @@ export type ScanView =
   | { kind: "barcode"; code: string }
   | { kind: "uncertain"; suggestions: string[] };
 
+/**
+ * L5: the planned meal a scan is compared with. Only in Add meal, when the scan is for a planned meal that
+ * hasn't been logged; never for an extra meal or in "I ate something else" (fixedSlot).
+ */
+export function plannedMealForScan(
+  slot: MealSlotId | undefined,
+  unlogged: PlannedMeal[],
+  fixedSlot?: MealSlotId,
+): PlannedMeal | null {
+  if (!slot || fixedSlot) return null;
+  return unlogged.find((m) => m.slot === slot) ?? null;
+}
+
 /** Up to 3 names to offer when unsure: the AI's suggestions, then any item names it gave. */
 export function suggestionsFor(result: ScanResult): string[] {
   const names = [...result.suggestions, ...result.items.map((i) => (i.brand ? `${i.brand} ${i.name}` : i.name))];
@@ -59,7 +73,7 @@ export function suggestionsFor(result: ScanResult): string[] {
 }
 
 /**
- * Which screen to show. With skipPlanned (the user tapped "Not it"), the planned match is ignored.
+ * Which screen to show. With skipPlanned (the user answered No), the planned match is ignored.
  * Foods: the confident items are shown with the unsure ones listed underneath; suggestions only
  * when the main (first) item is unsure or nothing is confident.
  */

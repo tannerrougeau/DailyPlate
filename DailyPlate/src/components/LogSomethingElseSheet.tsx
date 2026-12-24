@@ -109,13 +109,11 @@ export function LogSomethingElseSheet({
               file={scanFile}
               dateKey={dateKey}
               slot={meal.slot}
-              plannedMeal={bought ? null : meal}
               onAdd={(foods) => {
                 list.current?.addScanned(foods);
                 setScanFile(null);
                 setTab("foods");
               }}
-              onLogPlanned={logAndClose}
               onDone={() => setScanFile(null)}
             />
           </div>

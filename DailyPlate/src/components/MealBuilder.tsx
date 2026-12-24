@@ -38,7 +38,7 @@ type Row =
   | { kind: "unsure"; key: string; item: CheckedFood; results: FoodItem[] | null; searching: boolean };
 
 /** Lets the sheet's scan add its foods to the list. */
-export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void };
+export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
 
 /**
  * L9: one list of foods with amounts, logged together as one meal and optionally saved as a recipe.
@@ -143,7 +143,7 @@ export function MealBuilder({
       if (food.generic) void fetchPortions(food).then((portions) => updateLine(key, (l) => addPortions(l, portions)));
     }
   }
-  useImperativeHandle(ref, () => ({ addScanned }));
+  useImperativeHandle(ref, () => ({ addScanned, hasFoods: () => rows.length > 0 }));
 
   async function addDescribed(split: DescribedFood[], text: string) {
     const items = refineDescribed(text, split);

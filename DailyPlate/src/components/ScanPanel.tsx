@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { FoodPickConfirm } from "@/components/FoodPickConfirm";
 import { FoodSearchPanel } from "@/components/FoodSearchPanel";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanFoodsReview } from "@/components/ScanFoodsReview";
 import { ScanLabelReview } from "@/components/ScanLabelReview";
 import type { ScanContext, ScanResult } from "@/server/scan/types";
+import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useAppStore } from "@/store/useAppStore";
 import type { MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import type { AddedLine } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
 import { SEARCH_FAILED_MESSAGE } from "@/utils/foodSearch";
-import { formatServings, foodLogForServings } from "@/utils/mealTracking";
-import { mealIngredients, mixedServingGrams } from "@/utils/mealPortions";
+import { foodLogForServings } from "@/utils/mealTracking";
+import { mealIngredients } from "@/utils/mealPortions";
+import { mealDisplayName } from "@/utils/recipeDisplay";
 import { readBarcode } from "@/utils/scan/barcode";
 import { newCorrection, saveCorrection } from "@/utils/scan/corrections";
 import { resizeForScan, type ScanPhoto } from "@/utils/scan/image";
@@ -39,8 +40,6 @@ type Screen =
   | { kind: "searchPicked"; food: FoodItem; query?: string }
   | { kind: "manual" };
 
-const OPTIONS = [0.5, 1, 1.5, 2];
-
 /**
  * The scan flow, shown in a sheet while its food list is hidden:
  * photo → on-device barcode (lookup, no AI) → otherwise the AI scan → confirm → add to the list, which logs it.
@@ -59,7 +58,7 @@ export function ScanPanel({
   dateKey: string;
   /** undefined = an extra meal on the day. */
   slot: MealSlotId | undefined;
-  /** Sent as context so the model can say whether the photo is the planned meal. */
+  /** Add meal, for a planned meal not logged yet (L5): sent so the model can say whether the photo is that meal. */
   plannedMeal?: PlannedMeal | null;
   /** The foods as checked, for the sheet's list. */
   onAdd: (foods: AddedLine[]) => void;
@@ -74,7 +73,6 @@ export function ScanPanel({
   const [photoFile, setPhotoFile] = useState(file);
   const [screen, setScreen] = useState<Screen>({ kind: "working", step: "reading" });
   const [stillWorking, setStillWorking] = useState(false);
-  const [adjustPlanned, setAdjustPlanned] = useState(false);
   const photoRef = useRef<ScanPhoto | null>(null);
   const aiRef = useRef<{ result: ScanResult; meta: { provider: string; model: string; ms: number } } | null>(null);
   const pathRef = useRef<"barcode" | "ai">("ai");
@@ -120,6 +118,8 @@ export function ScanPanel({
     }
     onDone();
   }
+  // The phone's Back closes only the scan; the sheet and its list stay (the sheet has its own Back entry).
+  useOverlayBack(true, cancel);
 
   function retake(next: File) {
     record({ kind: "cancelled" });
@@ -319,54 +319,35 @@ export function ScanPanel({
     );
   } else if (screen.view.kind === "planned" && plannedMeal) {
     const meal = plannedMeal;
-    const logPlanned = (servings: number) => {
-      finishedRef.current = true;
-      record({ kind: "planned", recipeId: meal.recipe.id, servings });
-      onLogPlanned?.(foodLogForServings(dateKey, meal, servings));
-    };
     body = (
       <div className="rounded-2xl border border-slate-200 p-3">
-        <p className="text-sm font-semibold text-slate-900">Looks like your {meal.recipe.name}. Log it?</p>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          {OPTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => logPlanned(s)}
-              className="min-h-[48px] rounded-xl border border-slate-200 text-sm font-semibold text-slate-800"
-              aria-label={`Log ${formatServings(s)}`}
-            >
-              {s === 0.5 ? "½" : s === 1.5 ? "1½" : s}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-center text-xs text-slate-400">servings</p>
-        <div className="mt-2 flex gap-3">
-          {mixedServingGrams(meal) != null && (
-            <button type="button" onClick={() => setAdjustPlanned(true)} className="text-sm font-semibold text-[#2563EB]">
-              Grams
-            </button>
-          )}
+        <p className="text-sm font-semibold text-slate-900">Looks like your {mealDisplayName(meal)}. Log it as planned?</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (finishedRef.current) return;
+              finishedRef.current = true;
+              record({ kind: "planned", recipeId: meal.recipe.id, servings: 1 });
+              onLogPlanned?.(foodLogForServings(dateKey, meal, 1));
+            }}
+            className="min-h-[48px] rounded-xl bg-[#2563EB] text-sm font-semibold text-white"
+          >
+            Yes
+          </button>
           <button
             type="button"
             onClick={() => {
               const result = aiRef.current?.result;
               const view = result ? scanView(result, { hasPlannedMeal: true, skipPlanned: true }) : null;
-              setScreen(view ? { kind: "view", view } : { kind: "search" });
+              if (view?.kind === "barcode") void runBarcode(view.code);
+              else setScreen(view ? { kind: "view", view } : { kind: "search" });
             }}
-            className="text-sm font-semibold text-slate-500"
+            className="min-h-[48px] rounded-xl border border-slate-200 text-sm font-semibold text-slate-800"
           >
-            Not it
+            No
           </button>
         </div>
-        {adjustPlanned && (
-          <AdjustServingsSheet
-            title={meal.recipe.name}
-            servingGrams={mixedServingGrams(meal)}
-            onChoose={logPlanned}
-            onClose={() => setAdjustPlanned(false)}
-          />
-        )}
       </div>
     );
   } else if (screen.view.kind === "foods") {
