@@ -17,7 +17,8 @@ import { useAppStore } from "@/store/useAppStore";
 import { AccountSheets } from "@/components/AccountSheets";
 import { accountsAvailable } from "@/sync/supabase";
 import { useSyncUi } from "@/sync/syncEngine";
-import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate, autoPlanReady } from "@/sync/accountGate";
+import { syncNow } from "@/sync/account";
+import { ACCOUNT_CHECK_TIMEOUT_MS, accountGate, autoPlanReady, caughtUp } from "@/sync/accountGate";
 import { appTodayKey } from "@/utils/date";
 import { watchSheets } from "@/utils/scrollLock";
 
@@ -68,25 +69,34 @@ export default function App() {
     appReady && autoPlanReady(userId != null, { status: syncStatus, checkedAccount }, planWaitOver);
   useEffect(() => {
     if (!canAutoPlan) return;
-    const run = () => {
-      if (document.visibilityState === "hidden") return;
+    let stopped = false;
+    const plan = () => {
+      if (stopped || document.visibilityState === "hidden") return;
       const s = useAppStore.getState();
       s.ensureTodaySynced();
       s.planTodayIfEmpty();
       // Q3, once: recipes disliked before dislikes removed planned meals come off now.
       s.sweepDislikedFromPlan();
     };
-    run();
+    plan();
+    // A1: a tab left open looks at the account before it plans the new day, so its own plan
+    // doesn't land on a day another device already has.
+    const run = () => {
+      if (document.visibilityState === "hidden") return;
+      useAppStore.getState().ensureTodaySynced();
+      void caughtUp(userId != null, syncNow).then(plan);
+    };
     document.addEventListener("visibilitychange", run);
     // D14: an app left open rolls over to the new day, and plans it, at 2 am.
     const id = window.setInterval(() => {
       if (useAppStore.getState().todayDateKey !== appTodayKey()) run();
     }, 60_000);
     return () => {
+      stopped = true;
       document.removeEventListener("visibilitychange", run);
       window.clearInterval(id);
     };
-  }, [canAutoPlan]);
+  }, [canAutoPlan, userId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

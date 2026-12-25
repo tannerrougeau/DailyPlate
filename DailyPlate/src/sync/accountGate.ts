@@ -34,3 +34,23 @@ export function autoPlanReady(
   if (!signedIn || timedOut) return true;
   return ui.checkedAccount && ui.status !== "syncing";
 }
+
+/**
+ * D12 on a device left open into a new day: look at the account before planning today, so another
+ * device's day arrives first. Waits at most `timeoutMs`; offline still gets a plan.
+ */
+export async function caughtUp(
+  signedIn: boolean,
+  sync: () => Promise<void>,
+  timeoutMs: number = ACCOUNT_CHECK_TIMEOUT_MS,
+): Promise<void> {
+  if (!signedIn) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    sync().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer);
+}

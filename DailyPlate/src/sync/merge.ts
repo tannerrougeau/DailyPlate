@@ -7,10 +7,21 @@
  * meal by meal, lock by lock), and only a field or meal changed on both sides falls back to the
  * later edit. Without a base (first merge after an update), the later edit wins per unit.
  * On an exact tie the account's copy wins so every device lands on the same result.
+ * Two rules keep a day right on every device: a re-size the app made never beats a meal the user
+ * chose, and a day the app planned by itself never beats a day the user touched. A meal logged on
+ * one device keeps the food it was logged with.
  * A deletion is kept as a tombstone, so a device that still has the item doesn't bring it back
  * (unless it changed the item after the deletion).
  */
-import { DOC_VERSION, fingerprint, type SyncDoc, type UnitEntry } from "./syncDoc";
+import {
+  DOC_VERSION,
+  FINGERPRINT_VERSION,
+  fingerprint,
+  jsonbOrder,
+  orderedFingerprint,
+  type SyncDoc,
+  type UnitEntry,
+} from "./syncDoc";
 
 /** This device's record of when each unit last changed. h = fingerprint, or "deleted". */
 export type UnitMeta = { at: string; h: string };
@@ -21,13 +32,41 @@ export type SyncMeta = {
   revision: number | null;
   lastSyncedAt: string | null;
   units: Record<string, UnitMeta>;
+  /** The kind of fingerprint in `units` (FINGERPRINT_VERSION); 1 = saved before item 73. */
+  fp: number;
 };
 
 export const DELETED = "deleted";
 const TOMBSTONE_DAYS = 180;
 
 export function emptyMeta(): SyncMeta {
-  return { linkedUserId: null, revision: null, lastSyncedAt: null, units: {} };
+  return { linkedUserId: null, revision: null, lastSyncedAt: null, units: {}, fp: FINGERPRINT_VERSION };
+}
+
+/**
+ * Notes saved before item 73, moved to the new fingerprint. A unit that still matches its old
+ * fingerprint keeps its time, so updating the app never makes an old copy look freshly edited.
+ */
+export function upgradeFingerprints(
+  values: Record<string, unknown>,
+  meta: SyncMeta,
+  base: BaseDoc | null,
+): { meta: SyncMeta; base: BaseDoc | null } {
+  const same = (key: string, h: string) =>
+    key in values && (orderedFingerprint(values[key]) === h || orderedFingerprint(jsonbOrder(values[key])) === h);
+  const units: SyncMeta["units"] = {};
+  for (const [key, m] of Object.entries(meta.units)) {
+    units[key] = m.h !== DELETED && same(key, m.h) ? { at: m.at, h: fingerprint(values[key]) } : m;
+  }
+  if (!base) return { meta: { ...meta, units, fp: FINGERPRINT_VERSION }, base };
+  const baseUnits: BaseDoc["units"] = {};
+  for (const [key, b] of Object.entries(base.units)) {
+    if (b.h === DELETED) baseUnits[key] = b;
+    else if (b.value !== undefined) baseUnits[key] = { h: fingerprint(b.value), value: b.value };
+    else if (same(key, b.h)) baseUnits[key] = { h: fingerprint(values[key]) };
+    // Otherwise it changed here since: without a base entry the later edit wins.
+  }
+  return { meta: { ...meta, units, fp: FINGERPRINT_VERSION }, base: { units: baseUnits } };
 }
 
 /** Stamp units whose value changed (or disappeared) since the last look. */
@@ -156,18 +195,43 @@ function merge3(base: Fields, local: Fields, remote: Fields, localWins: boolean)
   return out;
 }
 
-type PlanValue = { meals: { slot: string }[]; dayLocked: boolean; lockedSlots: string[]; sources: Record<string, unknown> };
+type Meal = { slot: string; selfPlanned?: true; recipe?: { id?: string } };
+type PlanValue = { meals: Meal[]; dayLocked: boolean; lockedSlots: string[]; sources: Record<string, unknown> };
 
-const bySlot = (meals: { slot: string }[]) => Object.fromEntries(meals.map((m) => [m.slot, m]));
+const bySlot = (meals: Meal[]): Record<string, Meal> => Object.fromEntries(meals.map((m) => [m.slot, m]));
+
+/** Compared in turn: the food chosen, then its sides, then everything (portions the app re-sized). */
+const MEAL_LEVELS: ((m: Meal) => unknown)[] = [
+  (m) => ({ ...m, recipe: m.recipe?.id, sides: 0, portion: 0, scale: 0, generated: 0, selfPlanned: 0 }),
+  (m) => ({ ...m, recipe: m.recipe?.id, portion: 0, scale: 0, generated: 0, selfPlanned: 0 }),
+  (m) => m,
+];
+
+/** One meal changed on both sides: a food chosen on one side beats a re-size on the other. */
+function mergeMeal(b: Meal | undefined, l: Meal | undefined, r: Meal | undefined, localWins: boolean): Meal | undefined {
+  for (const level of MEAL_LEVELS) {
+    const [bh, lh, rh] = [b, l, r].map((m) => (m ? fingerprint(level(m)) : DELETED));
+    if (lh === rh) continue;
+    if (lh === bh) return r;
+    if (rh === bh) return l;
+    return localWins ? l : r;
+  }
+  return r;
+}
 const asSet = (slots: string[]) => Object.fromEntries(slots.map((s) => [s, true]));
 
 function mergePlan(base: PlanValue, local: PlanValue, remote: PlanValue, localWins: boolean): PlanValue {
-  const meals = merge3(bySlot(base.meals), bySlot(local.meals), bySlot(remote.meals), localWins);
+  const [b, l, r] = [bySlot(base.meals), bySlot(local.meals), bySlot(remote.meals)];
+  const meals: Record<string, Meal> = {};
+  for (const slot of new Set([...Object.keys(l), ...Object.keys(r)])) {
+    const meal = mergeMeal(b[slot], l[slot], r[slot], localWins);
+    if (meal) meals[slot] = meal;
+  }
   // Keep the meals in the order the days already had them.
   const order = [...local.meals, ...remote.meals].map((m) => m.slot);
   const slots = [...new Set(order)].filter((s) => s in meals);
   return {
-    meals: slots.map((s) => meals[s] as { slot: string }),
+    meals: slots.map((s) => meals[s]),
     dayLocked: merge3({ v: base.dayLocked }, { v: local.dayLocked }, { v: remote.dayLocked }, localWins).v === true,
     lockedSlots: Object.keys(merge3(asSet(base.lockedSlots), asSet(local.lockedSlots), asSet(remote.lockedSlots), localWins)).sort(),
     sources: merge3(base.sources, local.sources, remote.sources, localWins),
@@ -191,6 +255,50 @@ function mergeBothChanged(key: string, b: { value?: unknown } | undefined, l: Un
   return later(l, r);
 }
 
+const liveLogSlots = (doc: SyncDoc, date: string) =>
+  Object.entries(doc.units).flatMap(([k, e]) => (k.startsWith(`log|${date}|`) && !("deleted" in e) ? [k.slice(`log|${date}|`.length)] : []));
+
+/** The user did something on this day here: anything logged, locked, or not planned by the app itself. */
+function dayTouched(doc: SyncDoc, date: string, plan: PlanValue): boolean {
+  return (
+    plan.dayLocked ||
+    plan.lockedSlots.length > 0 ||
+    Object.keys(plan.sources).length > 0 ||
+    plan.meals.some((m) => !m.selfPlanned) ||
+    liveLogSlots(doc, date).length > 0
+  );
+}
+
+/** Both sides planned the same new day: a day only the app planned gives way to one the user touched. */
+function pickNewDay(date: string, l: UnitEntry, r: UnitEntry, local: SyncDoc, remote: SyncDoc): UnitEntry {
+  if ("deleted" in l || "deleted" in r) return later(l, r);
+  const here = dayTouched(local, date, l.value as PlanValue);
+  const there = dayTouched(remote, date, r.value as PlanValue);
+  if (here && there) return later(l, r);
+  return here ? l : r;
+}
+
+/** A meal logged on one side only since the base keeps that side's food, so a log never sits on another meal. */
+function keepLoggedMeals(date: string, pick: UnitEntry, local: SyncDoc, remote: SyncDoc, base: BaseDoc | null): UnitEntry {
+  if ("deleted" in pick) return pick;
+  const plan = pick.value as PlanValue;
+  let meals = plan.meals;
+  for (const slot of new Set([...liveLogSlots(local, date), ...liveLogSlots(remote, date)])) {
+    const key = `log|${date}|${slot}`;
+    const [l, r] = [local.units[key], remote.units[key]];
+    const [lh, rh, bh] = [hashOf(l), hashOf(r), base?.units[key]?.h ?? DELETED];
+    if (lh === rh) continue;
+    const fromLocal = lh === bh ? false : rh === bh ? true : later(l, r) === l;
+    if ((fromLocal ? lh : rh) === DELETED) continue; // the log was removed, not made, on that side
+    const day = (fromLocal ? local : remote).units[`plan|${date}`];
+    const meal = !day || "deleted" in day ? undefined : (day.value as PlanValue).meals.find((m) => m.slot === slot);
+    if (!meal) continue;
+    meals = meals.some((m) => m.slot === slot) ? meals.map((m) => (m.slot === slot ? meal : m)) : [...meals, meal];
+  }
+  if (meals === plan.meals || fingerprint(meals) === fingerprint(plan.meals)) return pick;
+  return { at: pick.at, value: { ...plan, meals } };
+}
+
 export function mergeDocs(
   local: SyncDoc,
   remote: SyncDoc | null,
@@ -207,8 +315,9 @@ export function mergeDocs(
     const l = local.units[key];
     const r = remoteUnits[key];
     let pick: UnitEntry | undefined;
+    const date = key.startsWith("plan|") ? key.slice(5) : null;
     if (!l || !r) pick = l ?? r;
-    else if (!base) pick = later(l, r);
+    else if (!base) pick = date ? pickNewDay(date, l, r, local, remote!) : later(l, r);
     else {
       const b = base.units[key];
       const bh = b?.h ?? DELETED;
@@ -217,8 +326,10 @@ export function mergeDocs(
       if (lh === rh) pick = r;
       else if (lh === bh) pick = r; // only the account changed it (whatever the clocks say)
       else if (rh === bh) pick = l; // only this device changed it
+      else if (date && !b) pick = pickNewDay(date, l, r, local, remote!);
       else pick = mergeBothChanged(key, b, l, r);
     }
+    if (pick && date && l && r) pick = keepLoggedMeals(date, pick, local, remote!, base);
     if (!pick) continue;
     if ("deleted" in pick && pick.at < cutoff) continue; // old tombstones are dropped
     units[key] = pick;

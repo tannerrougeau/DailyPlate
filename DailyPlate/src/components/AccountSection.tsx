@@ -6,21 +6,22 @@ import { useSyncUi, type SyncStatus } from "@/sync/syncEngine";
 import { confirmAction, notify } from "@/components/ConfirmHost";
 import { DELETE_ACCOUNT, SIGN_OUT_UNSYNCED } from "@/utils/confirmWords";
 
-export function syncStatusText(status: SyncStatus, lastSyncedAt: string | null, now: Date = new Date()): string {
+/** What sync is doing right now, or null when it's simply up to date. */
+export function syncStatusText(status: SyncStatus): string | null {
   if (status === "syncing") return "Syncing…";
   if (status === "pending") return "Saving changes…";
   if (status === "nothingToSync") return "Nothing to sync yet";
-  if (status === "notSynced" || !lastSyncedAt) return "Not synced yet";
-  return `Last synced ${timeAgo(lastSyncedAt, now)}`;
+  if (status === "notSynced") return "Not synced yet";
+  return null;
 }
 
-function timeAgo(iso: string, now: Date): string {
-  const mins = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString();
+/** "Last synced: 3:42 PM" on this device, with the date when it wasn't today. */
+export function lastSyncedText(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return "Last synced: not yet";
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (at.toDateString() === now.toDateString()) return `Last synced: ${time}`;
+  return `Last synced: ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }
 
 const secondaryButton =
@@ -77,8 +78,9 @@ export function AccountSection({ onSignedOut }: { onSignedOut?: () => void }) {
       <h3 className="text-base font-semibold text-slate-900">Account</h3>
       <div className="text-sm text-slate-600">
         <p>Signed in as {authSession.email}</p>
+        <p>{lastSyncedText(lastSyncedAt)}</p>
         <p className={status === "notSynced" ? "font-medium text-amber-700" : undefined} role="status">
-          {syncStatusText(status, lastSyncedAt)}
+          {syncStatusText(status)}
         </p>
       </div>
       <button type="button" disabled={busy || status === "syncing"} onClick={() => void syncNow()} className={secondaryButton}>

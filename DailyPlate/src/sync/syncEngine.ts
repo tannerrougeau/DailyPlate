@@ -15,11 +15,13 @@ import {
   metaFromDoc,
   stampAll,
   stampChanges,
+  upgradeFingerprints,
   type BaseDoc,
   type SyncMeta,
 } from "./merge";
 import type { RemoteRow, RemoteStore } from "./supabase";
 import {
+  FINGERPRINT_VERSION,
   fingerprint,
   fromUnits,
   hasAccountData,
@@ -67,6 +69,8 @@ export type SyncEngineDeps = {
   legacyStateFor?: (email: string) => Partial<AppState> | null;
   /** Debounce before saving after a change (ms). */
   debounceMs?: number;
+  /** Give up on one request after this long (ms), so a stuck one can't block later syncs. */
+  requestTimeoutMs?: number;
 };
 
 export const META_KEY = "dailyplate-sync-meta";
@@ -74,12 +78,27 @@ export const META_KEY = "dailyplate-sync-meta";
 export const BASE_KEY = "dailyplate-sync-base";
 const MAX_ATTEMPTS = 3;
 const RETRY_MIN_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 const RETRY_MAX_MS = 5 * 60_000;
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;
 
 export function createSyncEngine(deps: SyncEngineDeps) {
-  const { store, remote, storage } = deps;
+  const { store, storage } = deps;
+  const requestTimeoutMs = deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  /** A laptop waking from sleep can leave a request that never answers. */
+  function limited<T>(request: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Sync request timed out")), requestTimeoutMs);
+    });
+    return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
+  }
+  const remote: RemoteStore = {
+    fetch: (userId) => limited(deps.remote.fetch(userId)),
+    insert: (userId, doc) => limited(deps.remote.insert(userId, doc)),
+    update: (userId, doc, revision) => limited(deps.remote.update(userId, doc, revision)),
+  };
   const now = deps.now ?? (() => new Date());
   const debounceMs = deps.debounceMs ?? 3000;
 
@@ -97,7 +116,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       const raw = storage.getItem(META_KEY);
       if (!raw) return emptyMeta();
       const parsed = JSON.parse(raw) as SyncMeta;
-      return { ...emptyMeta(), ...parsed, units: parsed.units ?? {} };
+      return { ...emptyMeta(), ...parsed, units: parsed.units ?? {}, fp: parsed.fp ?? 1 };
     } catch {
       return emptyMeta();
     }
@@ -133,6 +152,19 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   }
 
   const values = () => toUnits(store.getState());
+
+  /** Once per device after the item 73 update (see upgradeFingerprints). */
+  function upgradeNotes() {
+    const meta = loadMeta();
+    if (meta.fp === FINGERPRINT_VERSION) return;
+    const next = upgradeFingerprints(values(), meta, loadBase());
+    try {
+      if (next.base) storage.setItem(BASE_KEY, JSON.stringify(next.base));
+    } catch {
+      clearBase();
+    }
+    saveMeta(next.meta);
+  }
 
   /** Note the time of every change (also while offline), so merges compare real edit times. */
   function stamp(): boolean {
@@ -318,7 +350,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       running = null;
       if (rerun) {
         rerun = false;
-        void syncNow();
+        return syncNow(); // whoever asked during the run also waits for the newer one
       }
     });
     return running;
@@ -354,6 +386,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
     start(userId: string, email: string) {
       const sameUser = user?.id === userId;
       user = { id: userId, email };
+      upgradeNotes();
       const meta = loadMeta();
       setUi({
         status: "pending",
@@ -421,6 +454,14 @@ export function createSyncEngine(deps: SyncEngineDeps) {
       saveMeta({ ...meta, linkedUserId: null, revision: null, lastSyncedAt: null });
       clearBase();
       setUi({ status: "off", lastSyncedAt: null, checkedAccount: false, choice: null });
+    },
+    /** The app is going to the background: save a change now instead of after the usual pause. */
+    flush() {
+      if (!user || pendingChoice || !debounceTimer) return;
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+      if (loadMeta().linkedUserId === user.id) stamp();
+      void syncNow();
     },
     /** Connection came back or the app returned to the foreground. */
     wake() {

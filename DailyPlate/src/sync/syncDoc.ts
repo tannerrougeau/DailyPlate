@@ -269,8 +269,27 @@ export function lastChangedAt(doc: SyncDoc): string | null {
   return latest;
 }
 
-/** Small, stable fingerprint of a value (FNV-1a over its JSON), used to spot changed units. */
+/** Which fingerprint the saved sync notes use. 2 = key order ignored (item 73). */
+export const FINGERPRINT_VERSION = 2;
+
+/**
+ * Object keys in the order Postgres jsonb returns them (length, then bytes). The account's column is
+ * jsonb, so the same data comes back with its keys in another order than it was saved in.
+ */
+export function jsonbOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(jsonbOrder);
+  if (value == null || typeof value !== "object") return value;
+  const keys = Object.keys(value).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(keys.map((k) => [k, jsonbOrder((value as Record<string, unknown>)[k])]));
+}
+
+/** Small, stable fingerprint of a value, whatever order its keys are in; used to spot changed units. */
 export function fingerprint(value: unknown): string {
+  return orderedFingerprint(jsonbOrder(value));
+}
+
+/** FNV-1a over the JSON as is. Before item 73 this was the fingerprint, so key order counted as a change. */
+export function orderedFingerprint(value: unknown): string {
   const text = JSON.stringify(value) ?? "";
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {

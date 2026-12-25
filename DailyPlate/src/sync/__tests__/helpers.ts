@@ -83,12 +83,20 @@ export const meal = (slot: string, name: string) => ({ slot, recipe: { id: name.
 
 export const log = (at: string, calories = 500) => ({ status: "all" as const, loggedAt: at, calories });
 
-/** The account's row, in memory, with the same revision check as the real table. */
+/** What Postgres jsonb gives back: the same data, with object keys in its own order (length, then bytes). */
+export function asJsonb<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(asJsonb) as T;
+  if (v == null || typeof v !== "object") return v;
+  const keys = Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(keys.map((k) => [k, asJsonb((v as Record<string, unknown>)[k])])) as T;
+}
+
+/** The account's row, in memory, with the same revision check and key order as the real table. */
 export function fakeRemote() {
   const rows = new Map<string, RemoteRow>();
   let offline = false;
   const calls = { fetch: 0, insert: 0, update: 0, conflicts: 0 };
-  const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+  const clone = <T>(v: T): T => asJsonb(JSON.parse(JSON.stringify(v)));
   const remote: RemoteStore = {
     async fetch(userId) {
       calls.fetch++;

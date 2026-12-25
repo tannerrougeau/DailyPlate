@@ -78,7 +78,7 @@ export function withReplacedMeal(meal: PlannedMeal, previous: PlannedMeal | unde
 
 /** A leftover day's meal: the cooked dish, without that day's own extras. */
 function leftoverOf(cook: PlannedMeal, index: number, cookDateKey: string, previous: PlannedMeal | undefined): PlannedMeal {
-  const { sides: _s, additions: _a, daySize: _d, kept: _k, generated: _g, ...rest } = cook;
+  const { sides: _s, additions: _a, daySize: _d, kept: _k, generated: _g, selfPlanned: _p, ...rest } = cook;
   const { replacedMeal: _r, ...batch } = cook.mealPrep!;
   return withReplacedMeal({ ...rest, mealPrep: { ...batch, portionIndex: index, cookDateKey } }, previous);
 }
