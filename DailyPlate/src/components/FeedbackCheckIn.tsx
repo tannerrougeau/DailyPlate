@@ -1,7 +1,5 @@
 import { MessageCircle } from "lucide-react";
 
-export const CHECK_IN_OPTIONAL_NOTE = "Check-ins are optional.";
-
 export function FeedbackCheckInButton({
   onOpen,
   variant = "subtle",

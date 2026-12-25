@@ -6,7 +6,7 @@ import { Plus, X } from "lucide-react";
 import { AddSnackSheet } from "@/components/AddSnackSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import type { MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
-import { CHECK_IN_OPTIONAL_NOTE, FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
+import { FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
 import { CheckInSheet } from "@/components/CheckInSheet";
 import { PersonalizeTopicSheet } from "@/components/PersonalizeTopicSheet";
 import type { PersonalizeTopic } from "@/utils/personalizeTopics";
@@ -508,11 +508,8 @@ export function TodayScreen() {
             </button>
           )}
         </div>
-        <div className="section-gap flex flex-col items-center gap-1">
+        <div className="section-gap flex justify-center">
           <FeedbackCheckInButton due={checkInDue} onOpen={() => setFeedbackOpen(true)} />
-          {open("checkInNote") && (
-            <TodayMessage onClose={() => closeMessage("checkInNote")}>{CHECK_IN_OPTIONAL_NOTE}</TodayMessage>
-          )}
         </div>
       </aside>
 

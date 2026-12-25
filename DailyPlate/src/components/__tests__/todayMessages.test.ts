@@ -1,9 +1,9 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { homeScreenTip } from "@/components/AddToHomeScreenBanner";
 import { calorieFloorText, MealCeilingNotice, mealCeilingText } from "@/components/DayBalanceNotes";
-import { CHECK_IN_OPTIONAL_NOTE } from "@/components/FeedbackCheckIn";
 import { QuestionCard } from "@/components/QuestionCard";
 import { TodayMessage } from "@/components/TodayMessage";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
@@ -24,13 +24,22 @@ describe("Q7: a message closed with ✕ stays away for about a week", () => {
     expect(isMessageClosed(closed, "insight", NOW)).toBe(true);
     expect(isMessageClosed(closed, "insight", later(6.9))).toBe(true);
     expect(isMessageClosed(closed, "insight", later(7))).toBe(false);
-    expect(isMessageClosed(closed, "checkInNote", NOW)).toBe(false);
+    expect(isMessageClosed(closed, "checkInUpdate", NOW)).toBe(false);
   });
 
   it("copes with old saves and bad dates, and drops entries that ran out", () => {
     expect(isMessageClosed(undefined, "insight", NOW)).toBe(false);
     expect(isMessageClosed({ insight: "nonsense" }, "insight", NOW)).toBe(false);
     expect(Object.keys(closeMessageIn(closeMessageIn({}, "a", NOW), "b", later(8)))).toEqual(["b"]);
+  });
+});
+
+describe("Item 73: Today no longer says check-ins are optional", () => {
+  it("the Check-in button stays, without the note", () => {
+    const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+    const today = read("screens/TodayScreen.tsx");
+    expect(today).toContain("<FeedbackCheckInButton");
+    expect(today + read("components/FeedbackCheckIn.tsx")).not.toMatch(/check-?ins? (are|is) optional|checkInNote/i);
   });
 });
 
@@ -56,7 +65,6 @@ describe("P8: one short, plain line each", () => {
     const mains: MealSlotId[] = ["breakfast", "lunch", "dinner"];
     const low = { responses: {}, mealVarietySatisfaction: 1, recipeEnjoyment: 5 };
     const all = [
-      CHECK_IN_OPTIONAL_NOTE,
       calorieFloorText(1200, "female"),
       calorieFloorText(1500, "male"),
       mealCeilingText("breakfast", 0.65, 2400),
