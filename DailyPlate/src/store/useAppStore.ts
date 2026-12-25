@@ -414,7 +414,7 @@ function patchMealInDay(
 ) {
   if (!mealsForDate(get(), dateKey).some((m) => m.slot === slot)) return;
   const update = (meals: PlannedMeal[]) =>
-    meals.map((m) => (m.slot === slot ? { ...m, ...patch } : m));
+    meals.map((m) => (m.slot === slot ? { ...m, selfPlanned: undefined, ...patch } : m));
   set((s) => ({
     dailyPlans: s.dailyPlans[dateKey]
       ? { ...s.dailyPlans, [dateKey]: update(s.dailyPlans[dateKey]!) }
@@ -1192,7 +1192,7 @@ export const useAppStore = create<AppState>()(
         // Likes, dislikes and Q4 variety come from the generate options; locked meals are kept.
         const built = buildDayPlanRespectingLocks(s, today);
         if (!built || built.meals.length === 0) return false;
-        const meals = applySlotBeverageDefaults(built.meals, s.lastBeverageBySlot);
+        const meals = applySlotBeverageDefaults(built.meals, s.lastBeverageBySlot).map((m) => ({ ...m, selfPlanned: true as const }));
         // Unlike generateDay, nothing logged today and no grocery checkmarks are cleared.
         set((cur) => ({
           ...setDayMeals(cur, today, meals),
@@ -2457,8 +2457,8 @@ export const useAppStore = create<AppState>()(
         const mealB = meals.find((m) => m.slot === slotB);
         if (!mealA || !mealB) return;
         const updated = meals.map((m) => {
-          if (m.slot === slotA) return { ...mealB, slot: slotA };
-          if (m.slot === slotB) return { ...mealA, slot: slotB };
+          if (m.slot === slotA) return { ...mealB, slot: slotA, selfPlanned: undefined };
+          if (m.slot === slotB) return { ...mealA, slot: slotB, selfPlanned: undefined };
           return m;
         });
         set(setDayMeals(state, dateKey, updated));
@@ -2481,7 +2481,7 @@ export const useAppStore = create<AppState>()(
           const target = fromMeals.find((m) => m.slot === toSlot);
           let updated = fromMeals.filter((m) => m.slot !== fromSlot && m.slot !== toSlot);
           if (target) updated.push({ ...target, slot: fromSlot });
-          updated.push({ ...moving, slot: toSlot });
+          updated.push({ ...moving, slot: toSlot, selfPlanned: undefined });
           set(setDayMeals(state, fromDateKey, updated));
           return;
         }
@@ -2492,7 +2492,7 @@ export const useAppStore = create<AppState>()(
         const newTo = toMeals.filter((m) => m.slot !== toSlot);
 
         if (displaced) newFrom.push({ ...displaced, slot: fromSlot });
-        newTo.push({ ...moving, slot: toSlot });
+        newTo.push({ ...moving, slot: toSlot, selfPlanned: undefined });
 
         const afterFrom = setDayMeals(state, fromDateKey, newFrom);
         const afterBoth = setDayMeals({ ...state, ...afterFrom }, toDateKey, newTo);

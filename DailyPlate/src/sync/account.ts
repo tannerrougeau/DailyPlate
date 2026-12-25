@@ -106,11 +106,18 @@ export function initAccounts(): void {
   // doesn't save over another device's newer changes with an old copy.
   let lastWake = 0;
   const catchUp = () => {
-    if (document.visibilityState !== "visible" || Date.now() - lastWake < 30_000) return;
+    // Coming back fires several of these events at once; one look is enough.
+    if (document.visibilityState !== "visible" || Date.now() - lastWake < 3_000) return;
     lastWake = Date.now();
     engine?.wake();
   };
-  document.addEventListener("visibilitychange", catchUp);
+  document.addEventListener("visibilitychange", () => {
+    // Phones pause a page soon after it's hidden, so a change made just before is saved right away.
+    if (document.visibilityState === "hidden") engine?.flush();
+    else catchUp();
+  });
+  window.addEventListener("pagehide", () => engine?.flush());
+  window.addEventListener("pageshow", catchUp);
   window.addEventListener("focus", catchUp);
   setInterval(catchUp, CATCH_UP_INTERVAL_MS);
 }
