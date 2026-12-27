@@ -3,12 +3,20 @@
  * validator, because the server checks every reply itself. Strict mode needs every key present
  * and additionalProperties false; numeric ranges aren't supported there, so they're checked here.
  */
+import type { MicroId } from "../../utils/nutrientTargets";
+import { toMicroUnit, type Micros } from "../../utils/usdaNutrients";
 import type { ScanItem, ScanLabel, ScanResult, ScanWhole } from "./types";
 
 const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
 const num = { type: "number" };
 const numOrNull = { type: ["number", "null"] };
 const strOrNull = { type: ["string", "null"] };
+
+/** Label nutrients read besides sodium, which has its own field. */
+const LABEL_NUTRIENTS = [
+  "saturatedFat", "addedSugar", "vitaminD", "calcium", "iron", "potassium", "vitaminA", "vitaminC",
+  "vitaminE", "vitaminK", "vitaminB12", "folate", "magnesium", "zinc",
+] as const satisfies readonly MicroId[];
 
 export const SCAN_RESULT_SCHEMA = {
   type: "object",
@@ -79,6 +87,7 @@ export const SCAN_RESULT_SCHEMA = {
           "fat",
           "fiber",
           "sodiumMg",
+          "otherNutrients",
         ],
         properties: {
           productName: strOrNull,
@@ -95,6 +104,21 @@ export const SCAN_RESULT_SCHEMA = {
           fat: numOrNull,
           fiber: numOrNull,
           sodiumMg: numOrNull,
+          // A list, not a nullable field each: strict tools allow at most 16 nullable fields.
+          otherNutrients: {
+            type: "array",
+            description: "Other nutrients printed with an amount, per serving. Leave out any not printed.",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["nutrient", "amount", "unit"],
+              properties: {
+                nutrient: { type: "string", enum: LABEL_NUTRIENTS },
+                amount: num,
+                unit: { type: "string", enum: ["g", "mg", "mcg", "IU"] },
+              },
+            },
+          },
         },
       }),
       description: "Nutrition Facts label only; per-serving column. null otherwise.",
@@ -150,6 +174,25 @@ function validLabel(v: unknown): v is ScanLabel {
   return ["servingsPerContainer", "carbs", "fat", "fiber", "sodiumMg"].every((k) => isNumOrNull(v[k]));
 }
 
+/** The printed nutrients in the app's units. It's extra detail, so a bad row is dropped, not fatal. */
+function labelMicros(rows: unknown): Micros | undefined {
+  const micros: Micros = {};
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r) || !isStr(r.nutrient) || !isNum(r.amount) || !isStr(r.unit)) continue;
+    // Enum values can come back in another letter case.
+    const id = LABEL_NUTRIENTS.find((n) => n.toLowerCase() === (r.nutrient as string).toLowerCase());
+    const v = id ? toMicroUnit(id, r.amount, r.unit) : null;
+    if (id && v != null) micros[id] ??= v;
+  }
+  return Object.keys(micros).length > 0 ? micros : undefined;
+}
+
+function labelOf(v: ScanLabel & { otherNutrients?: unknown }): ScanLabel {
+  const { otherNutrients, ...label } = v;
+  const micros = labelMicros(otherNutrients);
+  return micros ? { ...label, micros } : label;
+}
+
 /** The reply as a ScanResult, or null when anything is missing or out of range. Trims suggestions to 3. */
 export function validateScanResult(v: unknown): ScanResult | null {
   if (!isObj(v)) return null;
@@ -171,7 +214,7 @@ export function validateScanResult(v: unknown): ScanResult | null {
     confidence: v.confidence as number,
     plannedMeal: pm as ScanResult["plannedMeal"],
     items: v.items.map((i: Record<string, unknown>) => ({ ...i, whole: wholeOf(i.whole) }) as ScanItem),
-    label: v.label as ScanLabel | null,
+    label: v.label && labelOf(v.label as ScanLabel),
     multipleLabels,
     barcode: b as ScanResult["barcode"],
     suggestions: (v.suggestions as string[]).map((s) => s.trim()).filter(Boolean).slice(0, 3),

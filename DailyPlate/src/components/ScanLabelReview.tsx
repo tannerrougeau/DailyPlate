@@ -1,18 +1,20 @@
 import { useState } from "react";
 import type { ScanLabel } from "@/server/scan/types";
+import { LabelMicroFields } from "@/components/LabelMicroFields";
 import type { FoodItem } from "@/utils/foodTypes";
 import { formatServings, servingsFromGrams } from "@/utils/mealTracking";
 import { LABEL_MISMATCH_WARNING, labelDoesntAddUp, labelFood, labelForm, type LabelForm } from "@/utils/scan/scanFlow";
 
 const OPTIONS = [0.5, 1, 1.5, 2];
 
-const FIELDS: [keyof LabelForm, string][] = [
+type TextField = Exclude<keyof LabelForm, "micros">;
+
+const FIELDS: [TextField, string][] = [
   ["calories", "Calories"],
   ["protein", "Protein (g)"],
   ["carbs", "Carbs (g)"],
   ["fat", "Fat (g)"],
   ["fiber", "Fiber (g)"],
-  ["sodiumMg", "Sodium (mg)"],
 ];
 
 /**
@@ -37,7 +39,7 @@ export function ScanLabelReview({
   const servingGrams = food?.servingGrams ?? null;
   const fromGrams = servingGrams ? servingsFromGrams(Number(grams), servingGrams) : null;
   const amount = grams.trim() && fromGrams != null ? fromGrams : servings;
-  const set = (k: keyof LabelForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: TextField) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const field = "mt-0.5 min-h-[40px] w-full rounded-lg border border-slate-200 px-2 text-sm outline-none focus:border-[#2563EB]";
 
   return (
@@ -67,6 +69,11 @@ export function ScanLabelReview({
             <input type="number" min={0} inputMode="decimal" value={form[k]} onChange={set(k)} className={field} />
           </label>
         ))}
+        <LabelMicroFields
+          values={{ ...form.micros, sodium: form.sodiumMg }}
+          onChange={(id, v) => setForm((f) => (id === "sodium" ? { ...f, sodiumMg: v } : { ...f, micros: { ...f.micros, [id]: v } }))}
+          className={field}
+        />
       </div>
       {labelDoesntAddUp(form) && (
         <p role="status" className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-900">

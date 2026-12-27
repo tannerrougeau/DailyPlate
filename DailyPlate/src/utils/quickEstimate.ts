@@ -6,6 +6,7 @@
  */
 import data from "@/data/quickEstimates.json";
 import type { MealSlotId, MealTrackingEntry } from "@/types";
+import { combineParts, microsForFdc, partForGrams, scalePart, type FoodPart } from "@/utils/micros";
 import { gramsForIngredient, nutritionForGrams, ZERO_NUTRIENTS, type NutrientVector } from "@/utils/ingredientNutrition";
 
 export type EstimatePlace = "fast_food" | "mexican" | "pizza" | "deli" | "asian" | "sit_down" | "home" | "packaged";
@@ -90,10 +91,13 @@ export function isUncookedDish(item: EstimateItem): boolean {
   return [item.label, ...entryDescriptions(item)].some((t) => /\b(salad|wrap|sushi)\b/i.test(t));
 }
 
+export function oilGrams(amount: "tsp" | "tbsp"): number {
+  return gramsForIngredient({ name: "Olive oil", quantity: 1, unit: amount }) ?? (amount === "tsp" ? 4.5 : 13.5);
+}
+
 /** Oil from ingredients.json: 1 tbsp by default, or 1 tsp. */
 export function oilAllowance(amount: "tsp" | "tbsp" = "tbsp"): NutrientVector {
-  const grams = gramsForIngredient({ name: "Olive oil", quantity: 1, unit: amount }) ?? (amount === "tsp" ? 4.5 : 13.5);
-  return nutritionForGrams("Olive oil", grams) ?? { ...ZERO_NUTRIENTS };
+  return nutritionForGrams("Olive oil", oilGrams(amount)) ?? { ...ZERO_NUTRIENTS };
 }
 
 /** Main items for a place; home-cooked and store-bought can pick any main. */
@@ -121,6 +125,17 @@ export function itemNutrition(item: EstimateItem, times: number): NutrientVector
   };
 }
 
+/** The item's nutrients from its USDA entry, or from each entry of a combo. */
+export function itemParts(item: EstimateItem, times: number): FoodPart[] {
+  if (!item.parts) return [{ kcal: itemNutrition(item, times).calories, micros: microsForFdc(item.fdcId, item.portion.grams * times) }];
+  // A combo's calories are kept as a whole, so they're shared out by weight.
+  const total = item.parts.reduce((a, p) => a + p.portion.grams * p.times, 0);
+  return item.parts.map((p) => {
+    const grams = p.portion.grams * p.times;
+    return scalePart({ kcal: (itemNutrition(item, 1).calories * grams) / total, micros: microsForFdc(p.fdcId, grams) }, times);
+  });
+}
+
 export type EstimatePick = { id: string; times: number };
 export type EstimateInput = {
   place: EstimatePlace;
@@ -133,7 +148,7 @@ export type EstimateInput = {
 };
 
 /** `oil`: kcal of added oil; `fatIncluded`: a restaurant entry already counts its cooking fat. */
-export type Estimate = NutrientVector & { name: string; oil: number; fatIncluded: boolean };
+export type Estimate = NutrientVector & { name: string; oil: number; fatIncluded: boolean; foods: FoodPart[] };
 
 const byId = (id: string) => ESTIMATE_ITEMS.find((i) => i.id === id);
 const add = (a: NutrientVector, b: NutrientVector): NutrientVector => ({
@@ -153,11 +168,13 @@ export function estimate(input: EstimateInput): Estimate | null {
   if (!main) return null;
   const sizeFactor = SIZES.find((s) => s.id === input.size)?.factor ?? 1;
   let total = itemNutrition(main, input.main!.times * sizeFactor);
+  const foods = itemParts(main, input.main!.times * sizeFactor);
   const parts = [`${main.label}${input.size === "regular" ? "" : ` (${input.size})`}${input.main!.times === 1 ? "" : ` × ${input.main!.times}`}`];
   for (const pick of [...input.sides, ...input.sauces]) {
     const item = byId(pick.id);
     if (!item || !(pick.times > 0)) continue;
     total = add(total, itemNutrition(item, pick.times));
+    foods.push(...itemParts(item, pick.times));
     parts.push(`${timesText(pick.times)}${item.label.toLowerCase()}`);
   }
   let oil = 0;
@@ -166,9 +183,10 @@ export function estimate(input: EstimateInput): Estimate | null {
     const o = oilAllowance(amount);
     oil = o.calories;
     total = add(total, o);
+    foods.push(partForGrams("Olive oil", oilGrams(amount)) ?? { kcal: o.calories, micros: {} });
   }
   const fatIncluded = input.place !== "home" && input.place !== "packaged" && entryDescriptions(main).some(isRestaurantEntry);
-  return { ...total, name: parts.join(" + "), oil, fatIncluded };
+  return { ...total, name: parts.join(" + "), oil, fatIncluded, foods };
 }
 
 /** A log entry for the estimate: a planned meal's slot, or an extra item on the day. */
@@ -186,5 +204,6 @@ export function estimateEntry(dateKey: string, slot: MealSlotId | undefined, e: 
     carbs: Math.round(e.carbs),
     fat: Math.round(e.fat),
     fiber: Math.round(e.fiber),
+    ...combineParts(e.foods),
   };
 }

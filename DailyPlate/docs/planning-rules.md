@@ -176,6 +176,7 @@ Each scenario that shaped a rule, newest first; each becomes an automated test.
 | S-017 | Dec 23 | Described 2 kodiak waffles, then wanted to add a glass of milk and a kodiak muffin | Describe it couldn't be used again on the same page | Each description adds to the same list; describing all three at once gives the same list | L10 | Live |
 | S-018 | Dec 23 | Described "2 sushi rolls" | Choices came to about 100 kcal, about 2 pieces | 2 whole rolls (about 8 pieces each, about 500 kcal for a California roll), marked to check | L10 | Live |
 | S-019 | Dec 24 | Breakfast logged as eaten (Blueberry Oat Soft…) | The card showed 0 kcal and 0 g protein, and a light-breakfast note moved 20 kcal to the eaten breakfast | The card shows the kcal and protein logged; nothing moves to a meal already eaten | L1, D4 | Live |
+| S-020 | Dec 27 | Logged pizza slices and milk | Day details showed no sodium or saturated fat | Each logged food carries its full nutrients from its source; a nutrient the source lacks shows as partial data, never 0 | N1, P1 | Live |
 
 ## Open questions
 

@@ -1,83 +1,16 @@
 /**
- * N1: the day's nutrients, as logged so far and what the rest of today's plan adds. Worked out from
- * ingredient data (P1) when Day details opens; nothing is saved. A food that doesn't report a nutrient makes
- * it partial data, never 0.
+ * N1: the day's nutrients, as logged so far and what the rest of today's plan adds. A log carries its own
+ * nutrients from the food's source; the plan's, and older recipe logs', are worked out from ingredient data
+ * (P1). A food that doesn't report a nutrient makes it partial data, never 0.
  */
-import nutrientData from "@/data/nutrients.json";
 import type { DailyTargets, DayMealTracking, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import type { BiologicalSex } from "@/types/profile";
-import { resolveBeverage } from "@/utils/beverages";
-import type { PortionLine } from "@/utils/goalPortions";
-import { edibleFractionOf, gramsPerUnit, matchIngredient, nutritionForGrams } from "@/utils/ingredientNutrition";
-import { hasLabelNutrition } from "@/utils/labelNutrition";
-import { mealFoodNutrition, mealPortionLines } from "@/utils/mealPortions";
-import { effectiveVariationId } from "@/utils/recipeDisplay";
-import { sideLines, sidesNutrition } from "@/utils/mealSides";
+import { drinkParts, fiberKnown, mealFoodParts } from "@/utils/mealNutrients";
 import { loggedNutrition, macrosForMeal, trackingMultiplier } from "@/utils/mealTracking";
+import { loggedPart, scalePart, silentKcal, sumMicros, type FoodPart } from "@/utils/micros";
 import { fiberTarget, isLimit, MICROS, nutrientLimit, vitaminMineralTarget, type MicroId } from "@/utils/nutrientTargets";
 
-export type Micros = Partial<Record<MicroId, number>>;
-/** Per 100 g, by USDA number (scripts/fetchNutrients.ts). */
-const PER_100G = nutrientData as Record<string, Micros>;
-
-/** USDA "Soy sauce made from soy and wheat (shoyu), low sodium": ingredients.json has one soy sauce for both. */
-const LOW_SODIUM_SOY = 172473;
-
-/** Some food and the nutrients it reports. */
-export type FoodPart = { kcal: number; micros: Micros };
-
-/** Nutrients for a gram amount of a stored ingredient; null when the food isn't matched. */
-function partForGrams(name: string, grams: number | null): FoodPart | null {
-  const food = matchIngredient(name);
-  const n = food && grams != null ? nutritionForGrams(name, grams) : null;
-  if (!food || !n || grams == null) return null;
-  const fdcId = food.id === "soy-sauce" && /low.sodium/i.test(name) ? LOW_SODIUM_SOY : food.fdcId;
-  const per = fdcId != null ? PER_100G[String(fdcId)] : undefined;
-  const f = (grams * edibleFractionOf(name)) / 100;
-  const micros: Micros = {};
-  for (const { id } of MICROS) if (per?.[id] != null) micros[id] = per[id]! * f;
-  return { kcal: n.calories, micros };
-}
-
-const partsOfLines = (lines: PortionLine[]) => lines.map((l) => partForGrams(l.ingredient.name, l.nutritionGrams));
-
-/** The food in the user's own serving, without the drink. Calories no ingredient explains report nothing. */
-export function mealFoodParts(meal: PlannedMeal): FoodPart[] {
-  const extras = [...(meal.sides ?? []), ...(meal.additions ?? [])];
-  const lines = partsOfLines(mealPortionLines(meal));
-  const matched = lines.filter((p): p is FoodPart => p != null);
-  const parts = [...matched, ...partsOfLines(sideLines(extras)).filter((p): p is FoodPart => p != null)];
-  const incomplete = lines.length === 0 || matched.length < lines.length;
-  if (incomplete || hasLabelNutrition(meal.recipe, effectiveVariationId(meal))) {
-    const total = mealFoodNutrition(meal).calories - sidesNutrition(extras).calories;
-    const rest = total - matched.reduce((a, p) => a + p.kcal, 0);
-    if (rest >= 1 || incomplete) parts.push({ kcal: Math.max(1, rest), micros: {} });
-  }
-  return parts;
-}
-
-function drinkParts(meal: PlannedMeal): FoodPart[] {
-  const drink = resolveBeverage(meal.beverageId);
-  if (!drink.grocery) return [];
-  const { name, unit, quantity } = drink.grocery;
-  const per = gramsPerUnit(name, unit);
-  const part = per != null ? partForGrams(name, per * quantity) : null;
-  return [{ kcal: drink.calories, micros: part?.micros ?? {} }];
-}
-
-function scaled(parts: FoodPart[], times: number): FoodPart[] {
-  return parts.map((p) => ({
-    kcal: p.kcal * times,
-    micros: Object.fromEntries(Object.entries(p.micros).map(([k, v]) => [k, v * times])) as Micros,
-  }));
-}
-
-/** Sum of the parts; a nutrient none of them reports is absent. */
-export function sumMicros(parts: FoodPart[]): Micros {
-  const out: Micros = {};
-  for (const p of parts) for (const [k, v] of Object.entries(p.micros)) out[k as MicroId] = (out[k as MicroId] ?? 0) + v;
-  return out;
-}
+const scaled = (parts: FoodPart[], times: number) => parts.map((p) => scalePart(p, times));
 
 export type NutrientStatus = "below" | "near" | "above" | "under the limit" | "over the limit";
 
@@ -107,14 +40,14 @@ export function nutrientStatus(total: number, target: number, limit: boolean, pa
 type Bucket = { parts: FoodPart[]; macros: DailyTargets; fiberKcal: number };
 const bucket = (): Bucket => ({ parts: [], macros: { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }, fiberKcal: 0 });
 
-function add(b: Bucket, parts: FoodPart[], n: DailyTargets, fiberKnown: boolean) {
+function add(b: Bucket, parts: FoodPart[], n: DailyTargets, hasFiber: boolean) {
   b.parts.push(...parts);
   b.macros.calories += n.calories;
   b.macros.protein += n.protein;
   b.macros.carbs += n.carbs;
   b.macros.fat += n.fat;
   b.macros.fiber = (b.macros.fiber ?? 0) + (n.fiber ?? 0);
-  if (fiberKnown) b.fiberKcal += n.calories;
+  if (hasFiber) b.fiberKcal += Math.max(0, n.calories - parts.reduce((a, p) => a + (p.gaps?.fiber ?? 0), 0));
 }
 
 export function dayNutrients(input: {
@@ -132,8 +65,10 @@ export function dayNutrients(input: {
   const logged = bucket();
   const planned = bucket();
 
-  /** Something eaten that isn't the planned meal: a known recipe, or totals only. */
+  /** Something eaten that isn't the planned meal: its own nutrients, else a known recipe, else totals only. */
   const addLog = (entry: MealTrackingEntry, n: DailyTargets) => {
+    const own = loggedPart(entry, n.calories);
+    if (own) return add(logged, [own], n, true);
     const recipe = entry.source === "recipe" && entry.recipeId ? input.findRecipe?.(entry.recipeId) : undefined;
     const parts = recipe
       ? scaled(
@@ -153,8 +88,7 @@ export function dayNutrients(input: {
         add(planned, [{ kcal: t.calories, micros: {} }], { ...t, fiber: 0 }, false);
       } else {
         const n = macrosForMeal(meal);
-        const known = meal.recipe.ingredients.length > 0 || (n.fiber ?? 0) > 0;
-        add(planned, [...mealFoodParts(meal), ...drinkParts(meal)], n, known);
+        add(planned, [...mealFoodParts(meal), ...drinkParts(meal)], n, fiberKnown(meal.recipe, n.fiber));
       }
       continue;
     }
@@ -165,7 +99,7 @@ export function dayNutrients(input: {
       !typedIn &&
       (entry.source ?? "recipe") === "recipe" &&
       (entry.recipeId ?? meal.recipe.id) === meal.recipe.id;
-    if (!asPlanned) {
+    if (!asPlanned || entry.micros) {
       addLog(entry, n);
       continue;
     }
@@ -175,7 +109,7 @@ export function dayNutrients(input: {
       ...scaled(mealFoodParts(meal), servings),
       ...scaled(drinkParts(meal), typeof entry.calories === "number" ? 1 : servings),
     ];
-    add(logged, parts, n, meal.recipe.ingredients.length > 0 || (n.fiber ?? 0) > 0);
+    add(logged, parts, n, fiberKnown(meal.recipe, n.fiber));
   }
   for (const entry of input.snackLogs) {
     addLog(entry, {
@@ -217,7 +151,7 @@ export function dayNutrients(input: {
   const have = sumMicros(logged.parts);
   const more = sumMicros(planned.parts);
   for (const { id, label, unit } of MICROS) {
-    const silent = all.filter((p) => p.micros[id] == null).reduce((a, p) => a + p.kcal, 0);
+    const silent = all.reduce((a, p) => a + silentKcal(p, id), 0);
     const limit = isLimit(id);
     const target = limit ? nutrientLimit(id, input.age, targets.calories) : vitaminMineralTarget(id, input.age, input.sex);
     // Under half a calorie (black pepper, a diet drink) isn't worth calling the whole day partial.

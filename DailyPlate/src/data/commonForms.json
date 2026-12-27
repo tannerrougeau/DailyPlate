@@ -184,7 +184,25 @@
         "calories": 209,
         "protein": 25.61,
         "carbs": 0,
-        "fat": 11.06
+        "fat": 11.06,
+        "fiber": 0,
+        "micros": {
+          "calcium": 24,
+          "iron": 0.79,
+          "potassium": 344,
+          "magnesium": 25,
+          "zinc": 2.14,
+          "vitaminA": 2,
+          "vitaminC": 0,
+          "vitaminE": 0.11,
+          "vitaminK": 0,
+          "vitaminB12": 0.59,
+          "sodium": 55,
+          "saturatedFat": 3.518,
+          "vitaminD": 0.8,
+          "folate": 0,
+          "addedSugar": 0
+        }
       }
     },
     "169457": {
@@ -195,7 +213,25 @@
         "calories": 212,
         "protein": 29.33,
         "carbs": 0,
-        "fat": 9.67
+        "fat": 9.67,
+        "fiber": 0,
+        "micros": {
+          "calcium": 22,
+          "iron": 1.89,
+          "potassium": 368,
+          "magnesium": 25,
+          "zinc": 5.33,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.42,
+          "vitaminK": 1.5,
+          "vitaminB12": 1.73,
+          "sodium": 61,
+          "saturatedFat": 3.754,
+          "vitaminD": 0.2,
+          "folate": 9,
+          "addedSugar": 0
+        }
       }
     },
     "170903": {
@@ -206,7 +242,24 @@
         "calories": 73,
         "protein": 9.95,
         "carbs": 3.94,
-        "fat": 1.92
+        "fat": 1.92,
+        "fiber": 0,
+        "micros": {
+          "calcium": 115,
+          "iron": 0.04,
+          "potassium": 141,
+          "magnesium": 11,
+          "zinc": 0.6,
+          "vitaminA": 90,
+          "vitaminC": 0.8,
+          "vitaminE": 0.04,
+          "vitaminK": 0.2,
+          "vitaminB12": 0.52,
+          "sodium": 34,
+          "saturatedFat": 1.23,
+          "vitaminD": 0,
+          "folate": 12
+        }
       }
     },
     "171477": {
@@ -217,7 +270,25 @@
         "calories": 165,
         "protein": 31.02,
         "carbs": 0,
-        "fat": 3.57
+        "fat": 3.57,
+        "fiber": 0,
+        "micros": {
+          "calcium": 15,
+          "iron": 1.04,
+          "potassium": 256,
+          "magnesium": 29,
+          "zinc": 1,
+          "vitaminA": 6,
+          "vitaminC": 0,
+          "vitaminE": 0.27,
+          "vitaminK": 0.3,
+          "vitaminB12": 0.34,
+          "sodium": 74,
+          "saturatedFat": 1.01,
+          "vitaminD": 0.1,
+          "folate": 4,
+          "addedSugar": 0
+        }
       }
     },
     "171496": {
@@ -228,7 +299,25 @@
         "calories": 147,
         "protein": 30.13,
         "carbs": 0,
-        "fat": 2.08
+        "fat": 2.08,
+        "fiber": 0,
+        "micros": {
+          "calcium": 9,
+          "iron": 0.71,
+          "potassium": 249,
+          "magnesium": 32,
+          "zinc": 1.72,
+          "vitaminA": 3,
+          "vitaminC": 0,
+          "vitaminE": 0.06,
+          "vitaminK": 0,
+          "vitaminB12": 0.39,
+          "sodium": 99,
+          "saturatedFat": 0.593,
+          "vitaminD": 0.3,
+          "folate": 9,
+          "addedSugar": 0
+        }
       }
     },
     "171534": {
@@ -239,7 +328,24 @@
         "calories": 151,
         "protein": 30.54,
         "carbs": 0,
-        "fat": 3.17
+        "fat": 3.17,
+        "fiber": 0,
+        "micros": {
+          "calcium": 5,
+          "iron": 0.45,
+          "potassium": 391,
+          "magnesium": 34,
+          "zinc": 0.9,
+          "vitaminA": 10,
+          "vitaminC": 0,
+          "vitaminE": 0.54,
+          "vitaminK": 0,
+          "vitaminB12": 0.21,
+          "sodium": 52,
+          "saturatedFat": 0.992,
+          "vitaminD": 0,
+          "addedSugar": 0
+        }
       }
     },
     "171956": {
@@ -250,7 +356,25 @@
         "calories": 105,
         "protein": 22.83,
         "carbs": 0,
-        "fat": 0.86
+        "fat": 0.86,
+        "fiber": 0,
+        "micros": {
+          "calcium": 14,
+          "iron": 0.49,
+          "potassium": 244,
+          "magnesium": 42,
+          "zinc": 0.58,
+          "vitaminA": 14,
+          "vitaminC": 1,
+          "vitaminE": 0.81,
+          "vitaminK": 0.1,
+          "vitaminB12": 1.05,
+          "sodium": 78,
+          "saturatedFat": 0.168,
+          "vitaminD": 1.2,
+          "folate": 8,
+          "addedSugar": 0
+        }
       }
     },
     "171998": {
@@ -261,7 +385,21 @@
         "calories": 182,
         "protein": 25.44,
         "carbs": 0,
-        "fat": 8.13
+        "fat": 8.13,
+        "fiber": 0,
+        "micros": {
+          "calcium": 15,
+          "iron": 1.03,
+          "potassium": 628,
+          "magnesium": 37,
+          "zinc": 0.82,
+          "vitaminA": 13,
+          "vitaminC": 0,
+          "vitaminB12": 3.05,
+          "sodium": 56,
+          "saturatedFat": 1.257,
+          "folate": 29
+        }
       }
     },
     "172161": {
@@ -272,7 +410,25 @@
         "calories": 240,
         "protein": 25.07,
         "carbs": 0.62,
-        "fat": 14.53
+        "fat": 14.53,
+        "fiber": 0,
+        "micros": {
+          "calcium": 25,
+          "iron": 2.67,
+          "potassium": 353,
+          "magnesium": 22,
+          "zinc": 6.19,
+          "vitaminA": 7,
+          "vitaminC": 0,
+          "vitaminE": 0.43,
+          "vitaminK": 1.7,
+          "vitaminB12": 2.73,
+          "sodium": 85,
+          "saturatedFat": 5.6,
+          "vitaminD": 0.2,
+          "folate": 9,
+          "addedSugar": 0
+        }
       }
     },
     "172388": {
@@ -283,7 +439,25 @@
         "calories": 179,
         "protein": 24.76,
         "carbs": 0,
-        "fat": 8.15
+        "fat": 8.15,
+        "fiber": 0,
+        "micros": {
+          "calcium": 9,
+          "iron": 1.13,
+          "potassium": 269,
+          "magnesium": 24,
+          "zinc": 1.92,
+          "vitaminA": 8,
+          "vitaminC": 0,
+          "vitaminE": 0.18,
+          "vitaminK": 3.9,
+          "vitaminB12": 0.42,
+          "sodium": 106,
+          "saturatedFat": 2.311,
+          "vitaminD": 0.2,
+          "folate": 5,
+          "addedSugar": 0
+        }
       }
     },
     "173424": {
@@ -294,7 +468,24 @@
         "calories": 155,
         "protein": 12.58,
         "carbs": 1.12,
-        "fat": 10.61
+        "fat": 10.61,
+        "fiber": 0,
+        "micros": {
+          "calcium": 50,
+          "iron": 1.19,
+          "potassium": 126,
+          "magnesium": 10,
+          "zinc": 1.05,
+          "vitaminA": 149,
+          "vitaminC": 0,
+          "vitaminE": 1.03,
+          "vitaminK": 0.3,
+          "vitaminB12": 1.11,
+          "sodium": 124,
+          "saturatedFat": 3.267,
+          "vitaminD": 2.2,
+          "folate": 44
+        }
       }
     },
     "173468": {
@@ -305,7 +496,25 @@
         "calories": 0,
         "protein": 0,
         "carbs": 0,
-        "fat": 0
+        "fat": 0,
+        "fiber": 0,
+        "micros": {
+          "calcium": 24,
+          "iron": 0.33,
+          "potassium": 8,
+          "magnesium": 1,
+          "zinc": 0.1,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 38758,
+          "saturatedFat": 0,
+          "vitaminD": 0,
+          "folate": 0,
+          "addedSugar": 0
+        }
       }
     },
     "175168": {
@@ -316,7 +525,25 @@
         "calories": 206,
         "protein": 22.1,
         "carbs": 0,
-        "fat": 12.35
+        "fat": 12.35,
+        "fiber": 0,
+        "micros": {
+          "calcium": 15,
+          "iron": 0.34,
+          "potassium": 384,
+          "magnesium": 30,
+          "zinc": 0.43,
+          "vitaminA": 69,
+          "vitaminC": 3.7,
+          "vitaminE": 1.14,
+          "vitaminK": 0.1,
+          "vitaminB12": 2.8,
+          "sodium": 61,
+          "saturatedFat": 2.397,
+          "vitaminD": 13.1,
+          "folate": 34,
+          "addedSugar": 0
+        }
       }
     },
     "175180": {
@@ -327,7 +554,17 @@
         "calories": 99,
         "protein": 23.98,
         "carbs": 0.2,
-        "fat": 0.28
+        "fat": 0.28,
+        "fiber": null,
+        "micros": {
+          "calcium": 70,
+          "iron": 0.51,
+          "potassium": 259,
+          "magnesium": 39,
+          "zinc": 1.64,
+          "sodium": 111,
+          "saturatedFat": 0.056
+        }
       }
     },
     "330137": {
@@ -338,7 +575,22 @@
         "calories": 61,
         "protein": 10.3,
         "carbs": 3.64,
-        "fat": 0.37
+        "fat": 0.37,
+        "fiber": null,
+        "micros": {
+          "calcium": 111,
+          "iron": 0.07,
+          "potassium": 141,
+          "magnesium": 10.7,
+          "zinc": 0.53,
+          "vitaminA": 1,
+          "vitaminE": 0.01,
+          "vitaminK": 0,
+          "vitaminB12": 0.7,
+          "sodium": 36,
+          "saturatedFat": 0.108,
+          "vitaminD": 0
+        }
       }
     },
     "2646170": {
@@ -349,7 +601,17 @@
         "calories": 106.03,
         "protein": 22.53,
         "carbs": 0,
-        "fat": 1.93
+        "fat": 1.93,
+        "fiber": null,
+        "micros": {
+          "calcium": 3.939,
+          "iron": 0.3543,
+          "potassium": 330.1,
+          "magnesium": 26.2,
+          "zinc": 0.6545,
+          "sodium": 65.75,
+          "saturatedFat": 0.3488
+        }
       }
     },
     "2705704": {
@@ -360,7 +622,24 @@
         "calories": 381,
         "protein": 20.7,
         "carbs": 4.33,
-        "fat": 31.3
+        "fat": 31.3,
+        "fiber": 0,
+        "micros": {
+          "calcium": 849,
+          "iron": 0.39,
+          "potassium": 129,
+          "magnesium": 28,
+          "zinc": 3.15,
+          "vitaminA": 294,
+          "vitaminC": 0,
+          "vitaminE": 0.78,
+          "vitaminK": 2.7,
+          "vitaminB12": 1.23,
+          "sodium": 964,
+          "saturatedFat": 17.8,
+          "vitaminD": 3,
+          "folate": 18
+        }
       }
     },
     "2706284": {
@@ -371,7 +650,25 @@
         "calories": 188,
         "protein": 20.4,
         "carbs": 0,
-        "fat": 11.2
+        "fat": 11.2,
+        "fiber": 0,
+        "micros": {
+          "calcium": 8,
+          "iron": 0.35,
+          "potassium": 364,
+          "magnesium": 27,
+          "zinc": 0.37,
+          "vitaminA": 52,
+          "vitaminC": 2.9,
+          "vitaminE": 2.76,
+          "vitaminK": 0.5,
+          "vitaminB12": 3.46,
+          "sodium": 63,
+          "saturatedFat": 2.49,
+          "vitaminD": 11,
+          "folate": 20,
+          "addedSugar": 0
+        }
       }
     },
     "2707152": {
@@ -382,7 +679,24 @@
         "calories": 143,
         "protein": 12.4,
         "carbs": 0.96,
-        "fat": 9.96
+        "fat": 9.96,
+        "fiber": 0,
+        "micros": {
+          "calcium": 48,
+          "iron": 1.67,
+          "potassium": 132,
+          "magnesium": 11,
+          "zinc": 1.24,
+          "vitaminA": 180,
+          "vitaminC": 0,
+          "vitaminE": 1.05,
+          "vitaminK": 0.3,
+          "vitaminB12": 1.02,
+          "sodium": 129,
+          "saturatedFat": 3.2,
+          "vitaminD": 2.5,
+          "folate": 71
+        }
       }
     },
     "2707156": {
@@ -393,7 +707,24 @@
         "calories": 143,
         "protein": 12.4,
         "carbs": 0.96,
-        "fat": 9.93
+        "fat": 9.93,
+        "fiber": 0,
+        "micros": {
+          "calcium": 48,
+          "iron": 1.66,
+          "potassium": 132,
+          "magnesium": 11,
+          "zinc": 1.24,
+          "vitaminA": 179,
+          "vitaminC": 0,
+          "vitaminE": 1.05,
+          "vitaminK": 0.3,
+          "vitaminB12": 0.81,
+          "sodium": 244,
+          "saturatedFat": 3.19,
+          "vitaminD": 2.5,
+          "folate": 53
+        }
       }
     },
     "2707205": {
@@ -404,7 +735,24 @@
         "calories": 143,
         "protein": 12.4,
         "carbs": 0.96,
-        "fat": 9.93
+        "fat": 9.93,
+        "fiber": 0,
+        "micros": {
+          "calcium": 48,
+          "iron": 1.66,
+          "potassium": 132,
+          "magnesium": 11,
+          "zinc": 1.24,
+          "vitaminA": 179,
+          "vitaminC": 0,
+          "vitaminE": 1.05,
+          "vitaminK": 0.3,
+          "vitaminB12": 0.81,
+          "sodium": 244,
+          "saturatedFat": 3.19,
+          "vitaminD": 2.5,
+          "folate": 53
+        }
       }
     },
     "2707361": {
@@ -415,7 +763,24 @@
         "calories": 131,
         "protein": 8.81,
         "carbs": 23.6,
-        "fat": 0.54
+        "fat": 0.54,
+        "fiber": 8.6,
+        "micros": {
+          "calcium": 27,
+          "iron": 2.09,
+          "potassium": 353,
+          "magnesium": 70,
+          "zinc": 1.11,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.86,
+          "vitaminK": 3.3,
+          "vitaminB12": 0,
+          "sodium": 232,
+          "saturatedFat": 0.138,
+          "vitaminD": 0,
+          "folate": 141
+        }
       }
     },
     "2707363": {
@@ -426,7 +791,24 @@
         "calories": 134,
         "protein": 8.87,
         "carbs": 24.3,
-        "fat": 0.43
+        "fat": 0.43,
+        "fiber": 10.1,
+        "micros": {
+          "calcium": 51,
+          "iron": 2.79,
+          "potassium": 453,
+          "magnesium": 51,
+          "zinc": 0.79,
+          "vitaminA": 0,
+          "vitaminC": 3.8,
+          "vitaminE": 0.91,
+          "vitaminK": 3.4,
+          "vitaminB12": 0,
+          "sodium": 348,
+          "saturatedFat": 0.11,
+          "vitaminD": 0,
+          "folate": 85
+        }
       }
     },
     "2707373": {
@@ -437,7 +819,24 @@
         "calories": 142,
         "protein": 8.96,
         "carbs": 26.1,
-        "fat": 0.65
+        "fat": 0.65,
+        "fiber": 8.9,
+        "micros": {
+          "calcium": 46,
+          "iron": 2.08,
+          "potassium": 433,
+          "magnesium": 50,
+          "zinc": 0.97,
+          "vitaminA": 0,
+          "vitaminC": 0.8,
+          "vitaminE": 0.93,
+          "vitaminK": 3.5,
+          "vitaminB12": 0,
+          "sodium": 232,
+          "saturatedFat": 0.135,
+          "vitaminD": 0,
+          "folate": 162
+        }
       }
     },
     "2707375": {
@@ -448,7 +847,24 @@
         "calories": 137,
         "protein": 7.66,
         "carbs": 25.3,
-        "fat": 0.93
+        "fat": 0.93,
+        "fiber": 7.7,
+        "micros": {
+          "calcium": 78,
+          "iron": 2.45,
+          "potassium": 459,
+          "magnesium": 55,
+          "zinc": 0.93,
+          "vitaminA": 0,
+          "vitaminC": 1.1,
+          "vitaminE": 0.92,
+          "vitaminK": 3.5,
+          "vitaminB12": 0,
+          "sodium": 315,
+          "saturatedFat": 0.193,
+          "vitaminD": 0,
+          "folate": 38
+        }
       }
     },
     "2707599": {
@@ -459,7 +875,24 @@
         "calories": 293,
         "protein": 10.4,
         "carbs": 54.1,
-        "fat": 3.94
+        "fat": 3.94,
+        "fiber": 2.5,
+        "micros": {
+          "calcium": 232,
+          "iron": 3.69,
+          "potassium": 129,
+          "magnesium": 30,
+          "zinc": 0.97,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.24,
+          "vitaminK": 0.2,
+          "vitaminB12": 0,
+          "sodium": 495,
+          "saturatedFat": 0.902,
+          "vitaminD": 0,
+          "folate": 160
+        }
       }
     },
     "2707710": {
@@ -470,7 +903,24 @@
         "calories": 279,
         "protein": 13.5,
         "carbs": 47.4,
-        "fat": 3.9
+        "fat": 3.9,
+        "fiber": 6.6,
+        "micros": {
+          "calcium": 179,
+          "iron": 2.81,
+          "potassium": 275,
+          "magnesium": 85,
+          "zinc": 1.93,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.59,
+          "vitaminK": 8.6,
+          "vitaminB12": 0,
+          "sodium": 473,
+          "saturatedFat": 0.804,
+          "vitaminD": 0,
+          "folate": 39
+        }
       }
     },
     "2708357": {
@@ -481,7 +931,24 @@
         "calories": 157,
         "protein": 5.76,
         "carbs": 30.7,
-        "fat": 0.92
+        "fat": 0.92,
+        "fiber": 1.8,
+        "micros": {
+          "calcium": 7,
+          "iron": 1.27,
+          "potassium": 44,
+          "magnesium": 18,
+          "zinc": 0.51,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.06,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 232,
+          "saturatedFat": 0.175,
+          "vitaminD": 0,
+          "folate": 118
+        }
       }
     },
     "2708408": {
@@ -492,7 +959,24 @@
         "calories": 129,
         "protein": 2.67,
         "carbs": 28,
-        "fat": 0.28
+        "fat": 0.28,
+        "fiber": 0.4,
+        "micros": {
+          "calcium": 10,
+          "iron": 1.19,
+          "potassium": 35,
+          "magnesium": 12,
+          "zinc": 0.49,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.04,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 245,
+          "saturatedFat": 0.077,
+          "vitaminD": 0,
+          "folate": 96
+        }
       }
     },
     "2708414": {
@@ -503,7 +987,24 @@
         "calories": 123,
         "protein": 2.43,
         "carbs": 25.8,
-        "fat": 1.11
+        "fat": 1.11,
+        "fiber": 1,
+        "micros": {
+          "calcium": 5,
+          "iron": 0.4,
+          "potassium": 80,
+          "magnesium": 39,
+          "zinc": 0.63,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.2,
+          "vitaminK": 0.2,
+          "vitaminB12": 0,
+          "sodium": 201,
+          "saturatedFat": 0.199,
+          "vitaminD": 0,
+          "folate": 5
+        }
       }
     },
     "2708636": {
@@ -514,7 +1015,24 @@
         "calories": 275,
         "protein": 11.5,
         "carbs": 27.8,
-        "fat": 13.1
+        "fat": 13.1,
+        "fiber": 2.5,
+        "micros": {
+          "calcium": 196,
+          "iron": 2.17,
+          "potassium": 180,
+          "magnesium": 23,
+          "zinc": 1.45,
+          "vitaminA": 66,
+          "vitaminC": 0.6,
+          "vitaminE": 0.88,
+          "vitaminK": 5.4,
+          "vitaminB12": 0.72,
+          "sodium": 504,
+          "saturatedFat": 5.49,
+          "vitaminD": 0.1,
+          "folate": 90
+        }
       }
     },
     "2708640": {
@@ -525,7 +1043,24 @@
         "calories": 282,
         "protein": 11.7,
         "carbs": 32,
-        "fat": 11.9
+        "fat": 11.9,
+        "fiber": 2.3,
+        "micros": {
+          "calcium": 153,
+          "iron": 2.52,
+          "potassium": 195,
+          "magnesium": 24,
+          "zinc": 1.4,
+          "vitaminA": 70,
+          "vitaminC": 0.9,
+          "vitaminE": 0.87,
+          "vitaminK": 6.4,
+          "vitaminB12": 0.5,
+          "sodium": 620,
+          "saturatedFat": 5.09,
+          "vitaminD": 0,
+          "folate": 131
+        }
       }
     },
     "2709224": {
@@ -536,7 +1071,24 @@
         "calories": 97,
         "protein": 0.74,
         "carbs": 22.7,
-        "fat": 0.28
+        "fat": 0.28,
+        "fiber": 1.7,
+        "micros": {
+          "calcium": 5,
+          "iron": 0,
+          "potassium": 326,
+          "magnesium": 28,
+          "zinc": 0.16,
+          "vitaminA": 1,
+          "vitaminC": 12,
+          "vitaminE": 0.1,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 0,
+          "saturatedFat": 0.112,
+          "vitaminD": 0,
+          "folate": 15
+        }
       }
     },
     "2710375": {
@@ -547,7 +1099,25 @@
         "calories": 1,
         "protein": 0.12,
         "carbs": 0,
-        "fat": 0.02
+        "fat": 0.02,
+        "fiber": 0,
+        "micros": {
+          "calcium": 2,
+          "iron": 0.01,
+          "potassium": 49,
+          "magnesium": 3,
+          "zinc": 0.02,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.01,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 2,
+          "saturatedFat": 0.002,
+          "vitaminD": 0,
+          "folate": 2,
+          "addedSugar": 0
+        }
       }
     },
     "2710688": {
@@ -558,7 +1128,24 @@
         "calories": 85,
         "protein": 0.07,
         "carbs": 2.61,
-        "fat": 0
+        "fat": 0,
+        "fiber": 0,
+        "micros": {
+          "calcium": 8,
+          "iron": 0.46,
+          "potassium": 127,
+          "magnesium": 12,
+          "zinc": 0.14,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0,
+          "vitaminK": 0.4,
+          "vitaminB12": 0,
+          "sodium": 4,
+          "saturatedFat": 0,
+          "vitaminD": 0,
+          "folate": 1
+        }
       }
     },
     "2710689": {
@@ -569,7 +1156,24 @@
         "calories": 82,
         "protein": 0.07,
         "carbs": 2.6,
-        "fat": 0
+        "fat": 0,
+        "fiber": 0,
+        "micros": {
+          "calcium": 9,
+          "iron": 0.27,
+          "potassium": 71,
+          "magnesium": 10,
+          "zinc": 0.12,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0,
+          "vitaminK": 0.4,
+          "vitaminB12": 0,
+          "sodium": 5,
+          "saturatedFat": 0,
+          "vitaminD": 0,
+          "folate": 1
+        }
       }
     }
   }

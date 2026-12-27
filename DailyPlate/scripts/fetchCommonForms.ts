@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { usdaMicros } from "../src/utils/usdaNutrients";
 import { energyAmount, fetchFood, NUTRIENT, nutrientAmount, readKey, root, sleep } from "./usdaClient";
 
 /** Query key → USDA IDs, in the order shown. */
@@ -90,6 +91,7 @@ async function main() {
     const r1 = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
     const calories = energyAmount(d);
     const protein = nutrientAmount(d, NUTRIENT.protein);
+    const { fiber, micros } = usdaMicros(d.foodNutrients);
     if (calories == null || protein == null || !d.description) throw new Error(`USDA food ${id} has no calories or protein`);
     foods[String(id)] = {
       fdcId: id,
@@ -100,6 +102,8 @@ async function main() {
         protein: r1(protein),
         carbs: r1(nutrientAmount(d, NUTRIENT.carbs)),
         fat: r1(nutrientAmount(d, NUTRIENT.fat)),
+        fiber: r1(fiber ?? null),
+        micros,
       },
     };
     console.log(`${id} ${d.description}`);

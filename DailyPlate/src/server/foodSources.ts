@@ -7,7 +7,10 @@ import type { FoodItem, FoodPortion } from "../utils/foodTypes";
 import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
 import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
+import { roundMicro, toMicroUnit, usdaMicros, type Micros, type UsdaNutrientRow } from "../utils/usdaNutrients";
+import type { MicroId } from "../utils/nutrientTargets";
 import commonForms from "../data/commonForms.json";
+import nutrientData from "../data/nutrients.json";
 
 /** Open Food Facts contact when OFF_CONTACT_EMAIL isn't set on the server. */
 export const OFF_DEFAULT_CONTACT = "https://imaginative-starburst-a960e7.netlify.app";
@@ -139,7 +142,7 @@ type CommonForm = {
   fdcId: number;
   description: string;
   dataType: string;
-  per100g: { calories: number; protein: number; carbs: number | null; fat: number | null };
+  per100g: { calories: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; micros: Micros };
 };
 const COMMON_FORMS = commonForms as { queries: Record<string, number[]>; foods: Record<string, CommonForm> };
 
@@ -153,8 +156,8 @@ export function commonFormItems(query: string): FoodItem[] {
   return commonFormIds(query)
     .map((id) => COMMON_FORMS.foods[id])
     .filter((f): f is CommonForm => f != null)
-    .map((f) =>
-      normalizeUsda({
+    .map((f): FoodItem | null => {
+      const item = normalizeUsda({
         fdcId: f.fdcId,
         description: f.description,
         dataType: f.dataType,
@@ -164,8 +167,9 @@ export function commonFormItems(query: string): FoodItem[] {
           ...(f.per100g.carbs != null ? [{ nutrientId: 1005, value: f.per100g.carbs }] : []),
           ...(f.per100g.fat != null ? [{ nutrientId: 1004, value: f.per100g.fat }] : []),
         ],
-      }),
-    )
+      });
+      return item && { ...item, fiber: f.per100g.fiber ?? undefined, micros: { ...item.micros, ...f.per100g.micros } };
+    })
     .filter((x): x is FoodItem => x != null);
 }
 
@@ -232,6 +236,18 @@ function tidyHousehold(text: string | undefined): string {
   return /^[\d.]+\s*(g|grm|ml|mlt)$/i.test(t) ? "" : t;
 }
 
+/** The app's own USDA table (N1): added sugar for plain foods, and gaps in newer entries filled from older ones. */
+const STORED_MICROS = nutrientData as Record<string, Micros>;
+
+/** Fiber and nutrients per 100 g from a USDA record; a nutrient USDA doesn't report is left out. */
+function usdaFoodMicros(fdcId: number, rows: UsdaNutrientRow[] | undefined): { fiber?: number; micros: Micros } {
+  const own = usdaMicros(rows);
+  return { fiber: own.fiber, micros: { ...STORED_MICROS[String(fdcId)], ...own.micros } };
+}
+
+const scaleMicros = (m: Micros, f: number): Micros =>
+  Object.fromEntries(Object.entries(m).map(([k, v]) => [k, roundMicro(v * f)])) as Micros;
+
 /** USDA search values are per 100 g; branded foods are converted to their label serving. */
 export function normalizeUsda(food: UsdaFood): FoodItem | null {
   const kcal100 = nutrient(food, [1008, 2047, 2048]);
@@ -247,6 +263,7 @@ export function normalizeUsda(food: UsdaFood): FoodItem | null {
   const household = tidyHousehold(food.householdServingFullText);
   const servingLabel = branded ? (household ? `${household} (${amount})` : amount) : "100 g";
   const tidy = tidyUsdaName(food);
+  const { fiber, micros } = usdaFoodMicros(food.fdcId, food.foodNutrients);
   return {
     id: `usda:${food.fdcId}`,
     name: tidy.name,
@@ -260,6 +277,8 @@ export function normalizeUsda(food: UsdaFood): FoodItem | null {
     protein: Math.round(protein100 * f * 10) / 10,
     carbs: carbs100 != null ? Math.round(carbs100 * f * 10) / 10 : undefined,
     fat: fat100 != null ? Math.round(fat100 * f * 10) / 10 : undefined,
+    fiber: fiber != null ? Math.round(fiber * f * 10) / 10 : undefined,
+    micros: scaleMicros(micros, f),
     source: "usda",
     sourceId: String(food.fdcId),
     generic: !branded && food.dataType !== "Branded",
@@ -289,13 +308,24 @@ export function normalizePortions(portions: UsdaPortion[] | undefined): FoodPort
   return out;
 }
 
-export async function usdaPortions(fdcId: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodPortion[]> {
+/** What a food's own record adds to a search result: portions, and nutrients for `grams` of it (null: one serving). */
+export type SourceDetails = { portions: FoodPortion[]; nutrients: { grams: number | null; fiber?: number; micros: Micros } | null };
+
+/** A USDA detail record: household portions and nutrients per 100 g. */
+export async function usdaDetails(fdcId: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<SourceDetails> {
   const url = new URL(`https://api.nal.usda.gov/fdc/v1/food/${encodeURIComponent(fdcId)}`);
   url.searchParams.set("api_key", apiKey);
   const res = await fetchImpl(url.toString());
   if (!res.ok) throw new Error(`USDA details failed (${res.status})`);
-  const body = (await res.json()) as { foodPortions?: UsdaPortion[] };
-  return normalizePortions(body.foodPortions);
+  const body = (await res.json()) as { foodPortions?: UsdaPortion[]; foodNutrients?: UsdaNutrientRow[] };
+  return {
+    portions: normalizePortions(body.foodPortions),
+    nutrients: body.foodNutrients ? { grams: 100, ...usdaFoodMicros(Number(fdcId), body.foodNutrients) } : null,
+  };
+}
+
+export async function usdaPortions(fdcId: string, apiKey: string, fetchImpl: Fetch = fetch): Promise<FoodPortion[]> {
+  return (await usdaDetails(fdcId, apiKey, fetchImpl)).portions;
 }
 
 /** USDA data types for generic foods (whole foods, home-style dishes). */
@@ -405,21 +435,56 @@ const num = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 
+/**
+ * Open Food Facts names, all stored in grams whatever the label's unit. Vitamin A is left out: it doesn't say
+ * whether the amount is RAE.
+ */
+const OFF_MICROS: [MicroId, string[]][] = [
+  ["saturatedFat", ["saturated-fat"]],
+  ["addedSugar", ["added-sugars"]],
+  ["calcium", ["calcium"]],
+  ["iron", ["iron"]],
+  ["potassium", ["potassium"]],
+  ["magnesium", ["magnesium"]],
+  ["zinc", ["zinc"]],
+  ["vitaminC", ["vitamin-c"]],
+  ["vitaminD", ["vitamin-d"]],
+  ["vitaminE", ["vitamin-e"]],
+  ["vitaminK", ["vitamin-k"]],
+  ["vitaminB12", ["vitamin-b12"]],
+  ["folate", ["vitamin-b9", "folates"]],
+];
+/** Salt is 40% sodium by weight. */
+const SALT_PER_SODIUM = 2.5;
+
 /** Per serving when the label gives one, else per 100 g. */
 export function normalizeOff(p: OffProduct): FoodItem | null {
   const n = p.nutriments ?? {};
   const servingG = num(p.serving_quantity);
   const perServing = num(n["energy-kcal_serving"]) != null && num(n["proteins_serving"]) != null;
   const pick = (key: string) => {
-    if (perServing) return num(n[`${key}_serving`]);
+    const serving = perServing ? num(n[`${key}_serving`]) : null;
+    if (serving != null) return serving;
     const per100 = num(n[`${key}_100g`]);
-    return per100 == null ? null : servingG ? per100 * (servingG / 100) : per100;
+    if (per100 == null) return null;
+    // Per serving without the serving's weight: a per-100 g value can't be converted.
+    return servingG ? per100 * (servingG / 100) : perServing ? null : per100;
   };
   const kcal = pick("energy-kcal");
   const protein = pick("proteins");
   if (!p.code || !p.product_name || kcal == null || protein == null) return null;
   const carbs = pick("carbohydrates");
   const fat = pick("fat");
+  const fiber = pick("fiber");
+  const micros: Micros = {};
+  const salt = pick("salt");
+  const sodium = pick("sodium") ?? (salt != null ? salt / SALT_PER_SODIUM : null);
+  if (sodium != null && sodium >= 0) micros.sodium = toMicroUnit("sodium", sodium, "g")!;
+  for (const [id, keys] of OFF_MICROS) {
+    const grams = keys.map(pick).find((v) => v != null);
+    if (grams != null && grams >= 0) micros[id] = toMicroUnit(id, grams, "g")!;
+  }
+  if (micros.addedSugar == null && pick("sugars") === 0) micros.addedSugar = 0;
   const servingLabel = perServing || servingG ? p.serving_size || `${servingG} g` : "100 g";
   return {
     id: `off:${p.code}`,
@@ -432,6 +497,8 @@ export function normalizeOff(p: OffProduct): FoodItem | null {
     protein: Math.round(protein * 10) / 10,
     carbs: carbs != null ? Math.round(carbs * 10) / 10 : undefined,
     fat: fat != null ? Math.round(fat * 10) / 10 : undefined,
+    fiber: fiber != null ? Math.round(fiber * 10) / 10 : undefined,
+    micros,
     source: "off",
     sourceId: p.code,
     credit: OFF_CREDIT,
@@ -636,7 +703,7 @@ export async function searchRemote(
 
 /**
  * The function's request handling (kept here so it can be tested): search with ?q=, portions with
- * ?fdcId=. Errors are logged; when every source fails the response is 502 with error
+ * ?fdcId= (and that food's nutrients; ?off= for an Open Food Facts code). Errors are logged; when every source fails the response is 502 with error
  * "search_failed", so the app can say search isn't working instead of "no matches".
  */
 export async function handleFoodSearchRequest(
@@ -661,6 +728,18 @@ export async function handleFoodSearchRequest(
       { headers: { "Cache-Control": r.errors.length ? "no-store" : "public, max-age=86400" } },
     );
   }
+  const offCode = (params.get("off") ?? "").trim();
+  if (offCode) {
+    if (!/^\d{1,20}$/.test(offCode)) return Response.json({ error: "bad_request", portions: [] }, { status: 400 });
+    try {
+      const food = await offByBarcode(offCode, fetchImpl);
+      const nutrients = food && { grams: food.servingGrams ?? null, fiber: food.fiber, micros: food.micros ?? {} };
+      return Response.json({ off: offCode, portions: [], nutrients }, { headers: { "Cache-Control": "public, max-age=86400" } });
+    } catch (e) {
+      log(`food-search: Open Food Facts ${offCode} failed: ${e instanceof Error ? e.message : String(e)}`);
+      return Response.json({ error: "search_failed", portions: [] }, { status: 502 });
+    }
+  }
   const fdcId = (params.get("fdcId") ?? "").trim();
   if (fdcId) {
     if (!apiKey) {
@@ -669,8 +748,8 @@ export async function handleFoodSearchRequest(
     }
     if (!/^\d{1,10}$/.test(fdcId)) return Response.json({ error: "bad_request", portions: [] }, { status: 400 });
     try {
-      const portions = await usdaPortions(fdcId, apiKey, fetchImpl);
-      return Response.json({ fdcId, portions }, { headers: { "Cache-Control": "public, max-age=86400" } });
+      const details = await usdaDetails(fdcId, apiKey, fetchImpl);
+      return Response.json({ fdcId, ...details }, { headers: { "Cache-Control": "public, max-age=86400" } });
     } catch (e) {
       log(`food-search: portions for ${fdcId} failed: ${e instanceof Error ? e.message : String(e)}`);
       return Response.json({ error: "search_failed", portions: [] }, { status: 502 });

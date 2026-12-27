@@ -2,15 +2,17 @@ import type { DailyTargets } from "@/types";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
 import { foodWords } from "@/utils/foodWords";
+import { scaleAmounts, scaledFoodMicros } from "@/utils/micros";
 import { plainIngredient } from "@/utils/plainIngredients";
+import type { Micros } from "@/utils/usdaNutrients";
 
 export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
-/** Raised when the order changes, so results cached in the old order are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v8:";
+/** Raised when the order or the values sent change, so older cached results are not reused. */
+export const CACHE_PREFIX = "dailyplate-food-search-v9:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "8";
+export const RANKING_VERSION = "9";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -45,6 +47,9 @@ function snackItemToFood(item: SnackItem): FoodItem {
     protein: Math.round(item.nutrition.protein),
     carbs: Math.round(item.nutrition.carbs),
     fat: Math.round(item.nutrition.fat),
+    fiber: item.micros ? item.nutrition.fiber : item.nutrition.fiber || undefined,
+    micros: item.micros,
+    microGaps: item.microGaps,
     source: "manual",
     sourceId: norm(item.name),
   };
@@ -143,7 +148,8 @@ export function manualFood(input: {
   carbs?: number;
   fat?: number;
   fiber?: number;
-  sodiumMg?: number;
+  /** As printed; what isn't printed is left out. */
+  micros?: Micros;
   servingGrams?: number | null;
 }): FoodItem {
   const slug = `${norm(input.name).replace(/\s/g, "-")}-${norm(input.servingLabel).replace(/\s/g, "-") || "serving"}`;
@@ -156,7 +162,7 @@ export function manualFood(input: {
     carbs: input.carbs,
     fat: input.fat,
     fiber: input.fiber,
-    sodiumMg: input.sodiumMg,
+    micros: input.micros ?? {},
     servingGrams: input.servingGrams ?? undefined,
     source: "manual",
     sourceId: slug,
@@ -194,40 +200,69 @@ export function proteinTopUp(proteinGap: number): string | null {
   return `Add a ${choice.name} to close the protein gap.`;
 }
 
+/** A food's full nutrients from its source, for `grams` of it (null: for one serving). */
+type SourceNutrients = { grams: number | null; fiber?: number; micros: Micros };
+export type FoodDetails = { portions: FoodPortion[]; nutrients: SourceNutrients | null };
+
+/** Saved before nutrients were kept, so its source has to be asked again. */
+export function needsNutrients(food: FoodItem): boolean {
+  return food.micros == null && (food.source === "usda" || food.source === "off");
+}
+
+/** The food with the nutrients it was missing; what it already has stays. */
+export function withNutrients(food: FoodItem, details: FoodDetails): FoodItem {
+  const n = details.nutrients;
+  if (!n || !needsNutrients(food)) return food;
+  const f = n.grams && food.servingGrams ? food.servingGrams / n.grams : 1;
+  return {
+    ...food,
+    fiber: food.fiber ?? (n.fiber != null ? Math.round(n.fiber * f * 10) / 10 : undefined),
+    micros: scaleAmounts(n.micros, f),
+  };
+}
+
 /**
- * Household portions for a generic USDA food, through the same Netlify Function, cached a day.
- * Returns [] when there are none (then per 100 g is used) or the request fails.
+ * A food's record by its source ID, through the same Netlify Function, cached a day: household portions
+ * (generic USDA foods; [] when there are none, then per 100 g is used) and nutrients. Empty when the request fails.
  */
-export async function fetchPortions(
+export async function fetchDetails(
   food: FoodItem,
   deps: { fetchImpl?: typeof fetch; cache?: CacheStore | null; now?: number } = {},
-): Promise<FoodPortion[]> {
-  if (food.source !== "usda" || !food.generic) return [];
+): Promise<FoodDetails> {
+  const none: FoodDetails = { portions: [], nutrients: null };
+  if (food.source === "manual") return none;
   const now = deps.now ?? Date.now();
   const cache = deps.cache === undefined ? safeLocalStorage() : deps.cache;
-  const key = `details:${food.sourceId}`;
+  const key = `details:${food.source === "off" ? "off:" : ""}${food.sourceId}`;
   try {
     const raw = cache?.getItem(CACHE_PREFIX + key);
     if (raw) {
-      const hit = JSON.parse(raw) as { at: number; portions: FoodPortion[] };
-      if (now - hit.at < DAY_MS) return hit.portions;
+      const hit = JSON.parse(raw) as { at: number } & FoodDetails;
+      if (now - hit.at < DAY_MS) return { portions: hit.portions, nutrients: hit.nutrients };
     }
   } catch {
     /* ignore a bad cache entry */
   }
   try {
-    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?fdcId=${encodeURIComponent(food.sourceId)}`);
-    if (!res.ok) return [];
-    const portions = ((await res.json()) as { portions?: FoodPortion[] }).portions ?? [];
+    const param = food.source === "off" ? "off" : "fdcId";
+    const res = await (deps.fetchImpl ?? fetch)(`${FOOD_SEARCH_URL}?${param}=${encodeURIComponent(food.sourceId)}&v=${RANKING_VERSION}`);
+    if (!res.ok) return none;
+    const body = (await res.json()) as Partial<FoodDetails>;
+    const details: FoodDetails = { portions: body.portions ?? [], nutrients: body.nutrients ?? null };
     try {
-      cache?.setItem(CACHE_PREFIX + key, JSON.stringify({ at: now, portions }));
+      cache?.setItem(CACHE_PREFIX + key, JSON.stringify({ at: now, ...details }));
     } catch {
       /* storage full or blocked */
     }
-    return portions;
+    return details;
   } catch {
-    return [];
+    return none;
   }
+}
+
+/** Household portions for a generic USDA food. */
+export async function fetchPortions(food: FoodItem, deps: Parameters<typeof fetchDetails>[1] = {}): Promise<FoodPortion[]> {
+  return food.source === "usda" && food.generic ? (await fetchDetails(food, deps)).portions : [];
 }
 
 /** A generic food (values per 100 g) sized to a portion or a gram amount. */
@@ -246,6 +281,7 @@ export function applyPortion(food: FoodItem, portion: FoodPortion): FoodItem {
     carbs: r1(food.carbs),
     fat: r1(food.fat),
     fiber: r1(food.fiber),
-    per100g: { protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber },
+    ...scaledFoodMicros(food, f),
+    per100g: { protein: food.protein, carbs: food.carbs, fat: food.fat, fiber: food.fiber, micros: food.micros },
   };
 }

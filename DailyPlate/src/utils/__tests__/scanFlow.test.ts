@@ -286,7 +286,7 @@ describe("labels", () => {
   it("values read can be edited, then logged per serving and saved as a food", () => {
     const form = { ...labelForm(label, DATE), protein: "5" };
     const food = labelFood(form)!;
-    expect(food).toMatchObject({ name: "Granola Bar", servingLabel: "1 bar (40 g)", servingGrams: 40, calories: 190, protein: 5, fiber: 2, sodiumMg: 140, source: "manual" });
+    expect(food).toMatchObject({ name: "Granola Bar", servingLabel: "1 bar (40 g)", servingGrams: 40, calories: 190, protein: 5, fiber: 2, micros: { sodium: 140 }, source: "manual" });
     const entry = logScanned("snack", [{ food, servings: 2 }]);
     expect(entry).toMatchObject({ calories: 380, protein: 10, carbs: 58, fat: 14, fiber: 4, source: "scan" });
   });

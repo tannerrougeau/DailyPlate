@@ -4,11 +4,12 @@
  * or the label, never from the AI (P1).
  */
 import type { AddedLine } from "@/utils/addedMeal";
+import { partForGrams, scaledFoodMicros } from "@/utils/micros";
 import { applyPortion } from "@/utils/foodSearch";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
-import { oilAllowance, type HomeOil } from "@/utils/quickEstimate";
+import { oilAllowance, oilGrams, type HomeOil } from "@/utils/quickEstimate";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
@@ -34,6 +35,8 @@ export type BuilderLine = {
   typical: boolean;
   /** From a scan. */
   scanned?: boolean;
+  /** Waiting for the nutrients of a food saved without them. */
+  filling?: boolean;
 };
 
 export const OZ_GRAMS = 28.3495;
@@ -63,10 +66,12 @@ export function toBase(food: FoodItem): FoodItem {
   if (food.generic || food.source !== "usda" || food.dataset === "Branded" || food.kcalPer100g == null || !g) return food;
   const up = (v: number | undefined) => (v == null ? undefined : (v * 100) / g);
   const per = food.per100g ?? { protein: up(food.protein)!, carbs: up(food.carbs), fat: up(food.fat), fiber: up(food.fiber) };
+  const micros = per.micros ?? scaledFoodMicros(food, 100 / g).micros;
   const { per100g: _per100g, ...rest } = food;
   return {
     ...rest,
     ...per,
+    micros,
     id: `usda:${food.sourceId}`,
     generic: true,
     calories: food.kcalPer100g,
@@ -399,6 +404,7 @@ export function cookingFatLine(choice: HomeOil): AddedLine | null {
     carbs: n.carbs,
     fat: n.fat,
     fiber: n.fiber,
+    micros: partForGrams("Olive oil", oilGrams(choice))?.micros,
     source: "manual",
     sourceId: `cooking-fat-${choice}`,
   };

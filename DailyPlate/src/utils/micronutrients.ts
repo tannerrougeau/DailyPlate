@@ -1,5 +1,6 @@
 import type { PlannedMeal } from "@/types";
-import { mealFoodParts, sumMicros } from "@/utils/dayNutrients";
+import { mealFoodParts } from "@/utils/mealNutrients";
+import { sumMicros } from "@/utils/micros";
 import { MICROS, type MicroId } from "@/utils/nutrientTargets";
 
 export type MicronutrientHit = { id: MicroId; label: string; amountLabel: string };

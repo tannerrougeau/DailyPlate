@@ -1,3 +1,5 @@
+import type { Micros } from "../../utils/usdaNutrients";
+
 /**
  * Scan types shared by the food-scan function and the app. A provider identifies what was
  * photographed; it never supplies calories for foods (USDA does) and reads labels as printed.
@@ -43,6 +45,8 @@ export type ScanLabel = {
   fat: number | null;
   fiber: number | null;
   sodiumMg: number | null;
+  /** The other nutrients printed with an amount, in the app's units (N1). */
+  micros?: Micros;
 };
 
 export type ScanResult = {

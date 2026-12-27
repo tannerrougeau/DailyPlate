@@ -1,3 +1,4 @@
+import type { MicroGaps, Micros } from "@/utils/micros";
 export type RecipeMealSlotId = "breakfast" | "lunch" | "dinner" | "snack";
 export type MealSlotId = RecipeMealSlotId | "snack_2" | "snack_3";
 
@@ -87,6 +88,9 @@ export interface Recipe {
   fat: number;
   /** Optional authored fiber (g). When omitted, estimated from ingredients. */
   fiber?: number;
+  /** N1: nutrients per serving, for recipes built from searched foods (see micros.ts). */
+  micros?: Micros;
+  microGaps?: MicroGaps;
   prepMinutes: number;
   cookMinutes: number;
   /** How many servings the ingredient list makes (default 1). Stored macros are per serving. */
@@ -245,6 +249,13 @@ export interface MealTrackingEntry {
   carbs?: number;
   fat?: number;
   fiber?: number;
+  /**
+   * N1: vitamins, minerals, sodium, saturated fat and added sugar in the logged amount, from the food's source.
+   * A nutrient the source doesn't report is absent, never 0. Older logs have no micros.
+   */
+  micros?: Micros;
+  /** With several foods: calories of the ones that don't report a nutrient the others do (or fiber). */
+  microGaps?: MicroGaps;
   /**
    * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
    * open meals get smaller (D7), or a skipped meal's calories move to the open meals (D10).
