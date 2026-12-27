@@ -1,0 +1,2441 @@
+{
+ "search": {
+  "2190191": {
+   "fdcId": 2190191,
+   "description": "HOMESTEAD STYLE POWER WAFFLES, HOMESTEAD STYLE",
+   "dataType": "Branded",
+   "brandName": "KODIAK CAKES",
+   "brandOwner": "Baker Mills",
+   "servingSize": 76,
+   "servingSizeUnit": "g",
+   "householdServingFullText": "2 waffles",
+   "gtinUpc": "705599013782",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 15.8
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 14.5
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 31.6
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 303
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 5.26
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 3.9
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 78
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 1.32
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 288
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 408
+    },
+    {
+     "nutrientId": 1110,
+     "unitName": "IU",
+     "value": 0
+    },
+    {
+     "nutrientId": 1235,
+     "unitName": "G",
+     "value": 2.6
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 1.32
+    }
+   ]
+  },
+  "2652626": {
+   "fdcId": 2652626,
+   "description": "PLAIN NONFAT GREEK YOGURT, PLAIN",
+   "dataType": "Branded",
+   "brandName": "CHOBANI",
+   "brandOwner": "Chobani, Inc.",
+   "servingSize": 150,
+   "servingSizeUnit": "GRM",
+   "householdServingFullText": "1 container",
+   "gtinUpc": "818290013811",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 9.33
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 4
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 53
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 3.33
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 67
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 93
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 37
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1235,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 0
+    }
+   ]
+  },
+  "2653556": {
+   "fdcId": 2653556,
+   "description": "CHOCOLATE SEA SALT BAR, CHOCOLATE SEA SALT",
+   "dataType": "Branded",
+   "brandName": "RXBAR",
+   "brandOwner": "Chicago Bar Company ",
+   "servingSize": 52,
+   "servingSizeUnit": "GRM",
+   "householdServingFullText": "1 bar",
+   "gtinUpc": "857777004232",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 23.1
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 15.4
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 44.2
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 385
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 26.9
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 9.6
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 38
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 3.46
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 538
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 365
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1235,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 3.85
+    }
+   ]
+  },
+  "2705386": {
+   "fdcId": 2705386,
+   "description": "Milk, reduced fat (2%)",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 3.36
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 1.9
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 4.9
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 50
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 4.89
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 126
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1090,
+     "unitName": "MG",
+     "value": 12
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 159
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 39
+    },
+    {
+     "nutrientId": 1095,
+     "unitName": "MG",
+     "value": 0.43
+    },
+    {
+     "nutrientId": 1106,
+     "unitName": "UG",
+     "value": 83
+    },
+    {
+     "nutrientId": 1109,
+     "unitName": "MG",
+     "value": 0.03
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 1.1
+    },
+    {
+     "nutrientId": 1162,
+     "unitName": "MG",
+     "value": 0.2
+    },
+    {
+     "nutrientId": 1177,
+     "unitName": "UG",
+     "value": 2
+    },
+    {
+     "nutrientId": 1178,
+     "unitName": "UG",
+     "value": 0.55
+    },
+    {
+     "nutrientId": 1185,
+     "unitName": "UG",
+     "value": 0.2
+    },
+    {
+     "nutrientId": 1190,
+     "unitName": "UG",
+     "value": 2
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 1.11
+    }
+   ]
+  },
+  "2707205": {
+   "fdcId": 2707205,
+   "description": "Egg omelet or scrambled egg, no added fat",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 12.36
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 9.93
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 0.96
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 143
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 0.2
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 48
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 1.66
+    },
+    {
+     "nutrientId": 1090,
+     "unitName": "MG",
+     "value": 11
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 132
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 244
+    },
+    {
+     "nutrientId": 1095,
+     "unitName": "MG",
+     "value": 1.24
+    },
+    {
+     "nutrientId": 1106,
+     "unitName": "UG",
+     "value": 179
+    },
+    {
+     "nutrientId": 1109,
+     "unitName": "MG",
+     "value": 1.05
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 2.5
+    },
+    {
+     "nutrientId": 1162,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1177,
+     "unitName": "UG",
+     "value": 53
+    },
+    {
+     "nutrientId": 1178,
+     "unitName": "UG",
+     "value": 0.81
+    },
+    {
+     "nutrientId": 1185,
+     "unitName": "UG",
+     "value": 0.3
+    },
+    {
+     "nutrientId": 1190,
+     "unitName": "UG",
+     "value": 53
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 3.19
+    }
+   ]
+  },
+  "2708408": {
+   "fdcId": 2708408,
+   "description": "Rice, white, cooked, no added fat",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 2.67
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 0.28
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 27.99
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 129
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 0.05
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 0.4
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 10
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 1.19
+    },
+    {
+     "nutrientId": 1090,
+     "unitName": "MG",
+     "value": 12
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 35
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 245
+    },
+    {
+     "nutrientId": 1095,
+     "unitName": "MG",
+     "value": 0.49
+    },
+    {
+     "nutrientId": 1106,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1109,
+     "unitName": "MG",
+     "value": 0.04
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1162,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1177,
+     "unitName": "UG",
+     "value": 58
+    },
+    {
+     "nutrientId": 1178,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1185,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1190,
+     "unitName": "UG",
+     "value": 96
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 0.077
+    }
+   ]
+  },
+  "2708640": {
+   "fdcId": 2708640,
+   "description": "Pizza with pepperoni, from restaurant or fast food,  medium crust",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 11.74
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 11.91
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 31.98
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 282
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 3.26
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 2.3
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 153
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 2.52
+    },
+    {
+     "nutrientId": 1090,
+     "unitName": "MG",
+     "value": 24
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 195
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 620
+    },
+    {
+     "nutrientId": 1095,
+     "unitName": "MG",
+     "value": 1.4
+    },
+    {
+     "nutrientId": 1106,
+     "unitName": "UG",
+     "value": 70
+    },
+    {
+     "nutrientId": 1109,
+     "unitName": "MG",
+     "value": 0.87
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1162,
+     "unitName": "MG",
+     "value": 0.9
+    },
+    {
+     "nutrientId": 1177,
+     "unitName": "UG",
+     "value": 92
+    },
+    {
+     "nutrientId": 1178,
+     "unitName": "UG",
+     "value": 0.5
+    },
+    {
+     "nutrientId": 1185,
+     "unitName": "UG",
+     "value": 6.4
+    },
+    {
+     "nutrientId": 1190,
+     "unitName": "UG",
+     "value": 131
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 5.092
+    }
+   ]
+  },
+  "2710186": {
+   "fdcId": 2710186,
+   "description": "Olive oil",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrientId": 1003,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1004,
+     "unitName": "G",
+     "value": 100
+    },
+    {
+     "nutrientId": 1005,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1008,
+     "unitName": "KCAL",
+     "value": 900
+    },
+    {
+     "nutrientId": 2000,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1079,
+     "unitName": "G",
+     "value": 0
+    },
+    {
+     "nutrientId": 1087,
+     "unitName": "MG",
+     "value": 1
+    },
+    {
+     "nutrientId": 1089,
+     "unitName": "MG",
+     "value": 0.56
+    },
+    {
+     "nutrientId": 1090,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1092,
+     "unitName": "MG",
+     "value": 1
+    },
+    {
+     "nutrientId": 1093,
+     "unitName": "MG",
+     "value": 2
+    },
+    {
+     "nutrientId": 1095,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1106,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1109,
+     "unitName": "MG",
+     "value": 20.88
+    },
+    {
+     "nutrientId": 1114,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1162,
+     "unitName": "MG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1177,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1178,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1185,
+     "unitName": "UG",
+     "value": 26
+    },
+    {
+     "nutrientId": 1190,
+     "unitName": "UG",
+     "value": 0
+    },
+    {
+     "nutrientId": 1258,
+     "unitName": "G",
+     "value": 15.52
+    }
+   ]
+  }
+ },
+ "detail": {
+  "175168": {
+   "fdcId": 175168,
+   "description": "Fish, salmon, Atlantic, farmed, cooked, dry heat",
+   "dataType": "SR Legacy",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 206
+    },
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 22.1
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 12.35
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 15
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 0.34
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 30
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 384
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 61
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 0.43
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 3.7
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 34
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 34
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 2.8
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 69
+    },
+    {
+     "nutrient": {
+      "id": 1104,
+      "unitName": "IU"
+     },
+     "amount": 230
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 1.14
+    },
+    {
+     "nutrient": {
+      "id": 1110,
+      "unitName": "IU"
+     },
+     "amount": 526
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 13.1
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 0.1
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 2.397
+    }
+   ],
+   "foodPortions": [
+    {
+     "amount": 0.5,
+     "modifier": "fillet",
+     "gramWeight": 178
+    },
+    {
+     "amount": 3,
+     "modifier": "oz",
+     "gramWeight": 85
+    }
+   ]
+  },
+  "2190191": {
+   "fdcId": 2190191,
+   "description": "HOMESTEAD STYLE POWER WAFFLES, HOMESTEAD STYLE",
+   "dataType": "Branded",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 5.26
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 303
+    },
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 15.79
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 14.47
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 31.58
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 3.9
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 288
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 1.32
+    },
+    {
+     "nutrient": {
+      "id": 1110,
+      "unitName": "IU"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1235,
+      "unitName": "g"
+     },
+     "amount": 2.6
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 408
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 78
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 1.32
+    }
+   ],
+   "foodPortions": [],
+   "labelNutrients": {
+    "fat": {
+     "value": 11
+    },
+    "saturatedFat": {
+     "value": 1
+    },
+    "transFat": {
+     "value": 0
+    },
+    "cholesterol": {
+     "value": 5.32
+    },
+    "sodium": {
+     "value": 310
+    },
+    "carbohydrates": {
+     "value": 24
+    },
+    "fiber": {
+     "value": 2.96
+    },
+    "sugars": {
+     "value": 4
+    },
+    "protein": {
+     "value": 12
+    },
+    "calcium": {
+     "value": 59.3
+    },
+    "iron": {
+     "value": 1
+    },
+    "potassium": {
+     "value": 219
+    },
+    "addedSugar": {
+     "value": 1.98
+    },
+    "calories": {
+     "value": 230
+    }
+   }
+  },
+  "2652626": {
+   "fdcId": 2652626,
+   "description": "PLAIN NONFAT GREEK YOGURT, PLAIN",
+   "dataType": "Branded",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1235,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 53
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 4
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 67
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 9.33
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 93
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 3.33
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 37
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 0
+    }
+   ],
+   "foodPortions": [],
+   "labelNutrients": {
+    "fat": {
+     "value": 0
+    },
+    "saturatedFat": {
+     "value": 0
+    },
+    "transFat": {
+     "value": 0
+    },
+    "cholesterol": {
+     "value": 10.5
+    },
+    "sodium": {
+     "value": 55.5
+    },
+    "carbohydrates": {
+     "value": 6
+    },
+    "fiber": {
+     "value": 0
+    },
+    "sugars": {
+     "value": 5
+    },
+    "protein": {
+     "value": 14
+    },
+    "vitaminD": {
+     "value": 0
+    },
+    "calcium": {
+     "value": 100
+    },
+    "iron": {
+     "value": 0
+    },
+    "potassium": {
+     "value": 140
+    },
+    "addedSugar": {
+     "value": 0
+    },
+    "calories": {
+     "value": 79.5
+    }
+   }
+  },
+  "2653556": {
+   "fdcId": 2653556,
+   "description": "CHOCOLATE SEA SALT BAR, CHOCOLATE SEA SALT",
+   "dataType": "Branded",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 3.85
+    },
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 23.08
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 44.23
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 26.92
+    },
+    {
+     "nutrient": {
+      "id": 1235,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 38
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 3.46
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 538
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 385
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 365
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 9.6
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 15.38
+    }
+   ],
+   "foodPortions": [],
+   "labelNutrients": {
+    "fat": {
+     "value": 8
+    },
+    "saturatedFat": {
+     "value": 2
+    },
+    "transFat": {
+     "value": 0
+    },
+    "cholesterol": {
+     "value": 0
+    },
+    "sodium": {
+     "value": 190
+    },
+    "carbohydrates": {
+     "value": 23
+    },
+    "fiber": {
+     "value": 4.99
+    },
+    "sugars": {
+     "value": 14
+    },
+    "protein": {
+     "value": 12
+    },
+    "vitaminD": {
+     "value": 0
+    },
+    "calcium": {
+     "value": 19.8
+    },
+    "iron": {
+     "value": 1.8
+    },
+    "potassium": {
+     "value": 280
+    },
+    "addedSugar": {
+     "value": 0
+    },
+    "calories": {
+     "value": 200
+    }
+   }
+  },
+  "2705386": {
+   "fdcId": 2705386,
+   "description": "Milk, reduced fat (2%)",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 3.36
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 1.9
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 4.9
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 50
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 4.89
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 126
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 12
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 159
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 39
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 0.43
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 83
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 0.03
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 1.1
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 0.2
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 2
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 0.55
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 0.2
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 2
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 1.11
+    }
+   ],
+   "foodPortions": [
+    {
+     "modifier": "64294",
+     "portionDescription": "1 individual school container",
+     "gramWeight": 244
+    },
+    {
+     "modifier": "30000",
+     "portionDescription": "1 fl oz",
+     "gramWeight": 30.5
+    },
+    {
+     "modifier": "63480",
+     "portionDescription": "Guideline amount per fl oz of beverage",
+     "gramWeight": 2.5
+    },
+    {
+     "modifier": "63546",
+     "portionDescription": "Guideline amount per cup of hot cereal",
+     "gramWeight": 61
+    },
+    {
+     "modifier": "90000",
+     "portionDescription": "Quantity not specified",
+     "gramWeight": 244
+    },
+    {
+     "modifier": "10205",
+     "portionDescription": "1 cup",
+     "gramWeight": 244
+    }
+   ]
+  },
+  "2707205": {
+   "fdcId": 2707205,
+   "description": "Egg omelet or scrambled egg, no added fat",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 12.4
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 9.93
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 0.96
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 143
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 0.2
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 48
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 1.66
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 11
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 132
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 244
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 1.24
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 179
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 1.05
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 2.5
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 53
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 0.81
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 0.3
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 53
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 3.19
+    }
+   ],
+   "foodPortions": [
+    {
+     "modifier": "90000",
+     "portionDescription": "Quantity not specified",
+     "gramWeight": 100
+    },
+    {
+     "modifier": "60710",
+     "portionDescription": "1 egg",
+     "gramWeight": 50
+    },
+    {
+     "modifier": "10205",
+     "portionDescription": "1 cup",
+     "gramWeight": 135
+    }
+   ]
+  },
+  "2708408": {
+   "fdcId": 2708408,
+   "description": "Rice, white, cooked, no added fat",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 2.67
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 0.28
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 28
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 129
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 0.05
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0.4
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 10
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 1.19
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 12
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 35
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 245
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 0.49
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 0.04
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 58
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 96
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 0.077
+    }
+   ],
+   "foodPortions": [
+    {
+     "modifier": "90000",
+     "portionDescription": "Quantity not specified",
+     "gramWeight": 118
+    },
+    {
+     "modifier": "10043",
+     "portionDescription": "1 cup, cooked",
+     "gramWeight": 158
+    }
+   ]
+  },
+  "2708640": {
+   "fdcId": 2708640,
+   "description": "Pizza with pepperoni, from restaurant or fast food,  medium crust",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 11.7
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 11.9
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 32
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 282
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 3.26
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 2.3
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 153
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 2.52
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 24
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 195
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 620
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 1.4
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 70
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 0.87
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 0.9
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 92
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 0.5
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 6.4
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 131
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 5.09
+    }
+   ],
+   "foodPortions": [
+    {
+     "modifier": "52000",
+     "portionDescription": "1 surface inch",
+     "gramWeight": 6.5
+    },
+    {
+     "modifier": "64369",
+     "portionDescription": "1 piece, medium pizza",
+     "gramWeight": 88
+    },
+    {
+     "modifier": "64365",
+     "portionDescription": "1 medium pizza (11-12\" diameter)",
+     "gramWeight": 707
+    },
+    {
+     "modifier": "64366",
+     "portionDescription": "1 large pizza (13-15\" diameter)",
+     "gramWeight": 996
+    },
+    {
+     "modifier": "64370",
+     "portionDescription": "1 piece, large pizza",
+     "gramWeight": 124
+    },
+    {
+     "modifier": "64368",
+     "portionDescription": "1 piece, small pizza",
+     "gramWeight": 86
+    },
+    {
+     "modifier": "64364",
+     "portionDescription": "1 small pizza (8-10\" diameter)",
+     "gramWeight": 516
+    },
+    {
+     "modifier": "90000",
+     "portionDescription": "Quantity not specified",
+     "gramWeight": 248
+    },
+    {
+     "modifier": "64363",
+     "portionDescription": "1 personal size pizza (5-7\" diameter)",
+     "gramWeight": 184
+    },
+    {
+     "modifier": "63542",
+     "portionDescription": "1 piece, NFS",
+     "gramWeight": 124
+    },
+    {
+     "modifier": "64367",
+     "portionDescription": "1 extra-large pizza (16-18\" diameter)",
+     "gramWeight": 1338
+    },
+    {
+     "modifier": "64417",
+     "portionDescription": "1 piece, extra-large pizza",
+     "gramWeight": 134
+    }
+   ]
+  },
+  "2710186": {
+   "fdcId": 2710186,
+   "description": "Olive oil",
+   "dataType": "Survey (FNDDS)",
+   "foodNutrients": [
+    {
+     "nutrient": {
+      "id": 1003,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1004,
+      "unitName": "g"
+     },
+     "amount": 100
+    },
+    {
+     "nutrient": {
+      "id": 1005,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1008,
+      "unitName": "kcal"
+     },
+     "amount": 900
+    },
+    {
+     "nutrient": {
+      "id": 2000,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1079,
+      "unitName": "g"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1087,
+      "unitName": "mg"
+     },
+     "amount": 1
+    },
+    {
+     "nutrient": {
+      "id": 1089,
+      "unitName": "mg"
+     },
+     "amount": 0.56
+    },
+    {
+     "nutrient": {
+      "id": 1090,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1092,
+      "unitName": "mg"
+     },
+     "amount": 1
+    },
+    {
+     "nutrient": {
+      "id": 1093,
+      "unitName": "mg"
+     },
+     "amount": 2
+    },
+    {
+     "nutrient": {
+      "id": 1095,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1106,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1109,
+      "unitName": "mg"
+     },
+     "amount": 20.9
+    },
+    {
+     "nutrient": {
+      "id": 1114,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1162,
+      "unitName": "mg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1177,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1178,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1185,
+      "unitName": "µg"
+     },
+     "amount": 26
+    },
+    {
+     "nutrient": {
+      "id": 1190,
+      "unitName": "µg"
+     },
+     "amount": 0
+    },
+    {
+     "nutrient": {
+      "id": 1258,
+      "unitName": "g"
+     },
+     "amount": 15.5
+    }
+   ],
+   "foodPortions": [
+    {
+     "modifier": "10205",
+     "portionDescription": "1 cup",
+     "gramWeight": 224
+    },
+    {
+     "modifier": "21000",
+     "portionDescription": "1 tablespoon",
+     "gramWeight": 14
+    },
+    {
+     "modifier": "90000",
+     "portionDescription": "Quantity not specified",
+     "gramWeight": 14
+    }
+   ]
+  }
+ },
+ "off": {
+  "0857777004232": {
+   "code": "0857777004232",
+   "nutriments": {
+    "added-sugars_100g": 9.61538,
+    "added-sugars_serving": 5,
+    "calcium_100g": 0.03846,
+    "calcium_serving": 0.02,
+    "carbohydrates_100g": 44.23,
+    "carbohydrates_serving": 23,
+    "choline_100g": 0,
+    "choline_serving": 0,
+    "copper_100g": 0.00061538,
+    "copper_serving": 0.00032,
+    "energy-kcal_100g": 384.61538,
+    "energy-kcal_serving": 200,
+    "energy-kj_100g": 1790.29,
+    "energy-kj_serving": 931,
+    "energy_100g": 1790.29,
+    "energy_serving": 931,
+    "fat_100g": 15.38,
+    "fat_serving": 8,
+    "fiber_100g": 9.62,
+    "fiber_serving": 5,
+    "fruits-vegetables-legumes-estimate-from-ingredients_100g": 27.32,
+    "fruits-vegetables-nuts-estimate-from-ingredients_100g": 49.88,
+    "iron_100g": 0.00211538,
+    "iron_serving": 0.0011,
+    "magnesium_100g": 0.09615385,
+    "magnesium_serving": 0.05,
+    "manganese_100g": 0.00061538,
+    "manganese_serving": 0.00032,
+    "potassium_100g": 0.72308,
+    "potassium_serving": 0.376,
+    "proteins_100g": 23.08,
+    "proteins_serving": 12,
+    "salt_100g": 0.475,
+    "salt_serving": 0.247,
+    "saturated-fat_100g": 3.8461,
+    "saturated-fat_serving": 2,
+    "selenium_100g": 0.00000576923,
+    "selenium_serving": 0.000003,
+    "sodium_100g": 0.3654,
+    "sodium_serving": 0.19,
+    "starch_100g": 0,
+    "starch_serving": 0,
+    "sugars_100g": 26.92,
+    "sugars_serving": 14,
+    "vitamin-b12_100g": 5.769e-8,
+    "vitamin-b12_serving": 3e-8,
+    "vitamin-b1_100g": 0.00003846,
+    "vitamin-b1_serving": 0.00002,
+    "vitamin-b2_100g": 0.00036538,
+    "vitamin-b2_serving": 0.00019,
+    "vitamin-b6_100g": 0.00007692,
+    "vitamin-b6_serving": 0.00004,
+    "vitamin-c_100g": 0,
+    "vitamin-c_serving": 0,
+    "vitamin-e_100g": 0.00384615,
+    "vitamin-e_serving": 0.002,
+    "zinc_100g": 0.00134615,
+    "zinc_serving": 0.0007
+   },
+   "nutrition_data": "on",
+   "nutrition_data_prepared_per": "100g",
+   "product_name": "RXBAR\tProtein Bar, Chocolate Sea Salt",
+   "serving_quantity": 52,
+   "serving_size": "1 bar (52 g)"
+  },
+  "0705599013782": {
+   "code": "0705599013782",
+   "nutriments": {
+    "added-sugars_100g": 1.59,
+    "added-sugars_serving": 1.21,
+    "calcium_100g": 0.089,
+    "calcium_serving": 0.0676,
+    "carbohydrates_100g": 31.5789,
+    "carbohydrates_serving": 24,
+    "cholesterol_100g": 0.007,
+    "cholesterol_serving": 0.00532,
+    "energy-kcal_100g": 302.6316,
+    "energy-kcal_serving": 230,
+    "energy-kj_100g": 1371.9897,
+    "energy-kj_serving": 1040,
+    "energy_100g": 1371.9897,
+    "energy_serving": 1040,
+    "fat_100g": 14.4737,
+    "fat_serving": 11,
+    "fiber_100g": 3.9,
+    "fiber_serving": 2.96,
+    "fruits-vegetables-legumes-estimate-from-ingredients_100g": 0,
+    "fruits-vegetables-nuts-estimate-from-ingredients_100g": 3.53,
+    "iron_100g": 0.00132,
+    "iron_serving": 0.001,
+    "potassium_100g": 0.275,
+    "potassium_serving": 0.209,
+    "proteins_100g": 15.7895,
+    "proteins_serving": 12,
+    "salt_100g": 1.01973675,
+    "salt_serving": 0.775,
+    "saturated-fat_100g": 1.3158,
+    "saturated-fat_serving": 1,
+    "sodium_100g": 0.4078947,
+    "sodium_serving": 0.31,
+    "sugars_100g": 5.2632,
+    "sugars_serving": 4,
+    "trans-fat_100g": 0,
+    "trans-fat_serving": 0
+   },
+   "nutrition_data": "on",
+   "nutrition_data_prepared_per": "100g",
+   "product_name": "Kodiak cakes homestyle protein packed power waffles",
+   "serving_quantity": 76,
+   "serving_size": "2 waffle (76 g)"
+  }
+ }
+}

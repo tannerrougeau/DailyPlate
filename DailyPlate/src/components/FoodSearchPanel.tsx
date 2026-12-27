@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
+import { LabelMicroFields } from "@/components/LabelMicroFields";
+import type { MicroId } from "@/utils/nutrientTargets";
 import { useAppStore } from "@/store/useAppStore";
 import type { FoodItem } from "@/utils/foodTypes";
 import {
@@ -169,6 +171,11 @@ function FoodGroup({
   );
 }
 
+/** What was filled in; an empty field stays unknown. */
+function microsTyped(values: Partial<Record<MicroId, string>>): Partial<Record<MicroId, number>> {
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== "" && Number(v) >= 0).map(([id, v]) => [id, Number(v)]));
+}
+
 function ManualEntry({ onPick }: { onPick: (food: FoodItem) => void }) {
   const [name, setName] = useState("");
   const [serving, setServing] = useState("");
@@ -176,6 +183,8 @@ function ManualEntry({ onPick }: { onPick: (food: FoodItem) => void }) {
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fat, setFat] = useState("");
+  const [fiber, setFiber] = useState("");
+  const [micros, setMicros] = useState<Partial<Record<MicroId, string>>>({});
   const ok = name.trim() !== "" && Number(kcal) > 0 && protein.trim() !== "" && Number(protein) >= 0;
   const field = "mt-0.5 min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#2563EB]";
   return (
@@ -194,6 +203,7 @@ function ManualEntry({ onPick }: { onPick: (food: FoodItem) => void }) {
             ["Protein (g)", protein, setProtein],
             ["Carbs (g, optional)", carbs, setCarbs],
             ["Fat (g, optional)", fat, setFat],
+            ["Fiber (g, optional)", fiber, setFiber],
           ] as const
         ).map(([label, value, set]) => (
           <label key={label} className="block">
@@ -201,6 +211,7 @@ function ManualEntry({ onPick }: { onPick: (food: FoodItem) => void }) {
             <input type="number" min={0} inputMode="numeric" value={value} onChange={(e) => set(e.target.value)} className={field} />
           </label>
         ))}
+        <LabelMicroFields values={micros} onChange={(id, v) => setMicros((m) => ({ ...m, [id]: v }))} optional className={field} />
       </div>
       <button
         type="button"
@@ -214,6 +225,8 @@ function ManualEntry({ onPick }: { onPick: (food: FoodItem) => void }) {
               protein: Number(protein),
               carbs: carbs.trim() ? Number(carbs) : undefined,
               fat: fat.trim() ? Number(fat) : undefined,
+              fiber: fiber.trim() ? Number(fiber) : undefined,
+              micros: microsTyped(micros),
             }),
           )
         }

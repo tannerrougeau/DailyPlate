@@ -8,7 +8,7 @@ import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type Add
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import { describedMatch, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
-import { fetchPortions, fitLine, searchFoods } from "@/utils/foodSearch";
+import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
 import { HOME_OIL_CHOICES, type HomeOil } from "@/utils/quickEstimate";
@@ -118,14 +118,18 @@ export function MealBuilder({
     setRows((rs) => rs.map((r) => (r.key === key && r.kind === "food" ? { ...r, line: change(r.line) } : r)));
   const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
 
-  /** Put a food in the row `key` (replacing an unsure one) and fetch its USDA portions. */
+  /** Put a food in the row `key` (replacing an unsure one) and fetch its USDA portions, and its nutrients if it was saved without them. */
   async function place(key: string, food: FoodItem, described: WantedAmount | null) {
-    const line = newLine(key, food, described);
+    const added = newLine(key, food, described);
+    const line = needsNutrients(added.food) ? { ...added, filling: true } : added;
     const row: Row = { kind: "food", key, line };
     setRows((rs) => (rs.some((r) => r.key === key) ? rs.map((r) => (r.key === key ? row : r)) : [...rs, row]));
-    if (!line.loading) return;
-    const portions = await fetchPortions(line.food);
-    updateLine(key, (l) => (l.loading ? withPortions(l, portions) : l));
+    if (!line.loading && !line.filling) return;
+    const details = await fetchDetails(line.food);
+    updateLine(key, (l) => {
+      const filled = { ...l, filling: false, food: withNutrients(l.food, details) };
+      return l.loading ? withPortions(filled, details.portions) : filled;
+    });
   }
 
   function addFood(food: FoodItem) {
@@ -139,12 +143,21 @@ export function MealBuilder({
 
   /** Foods checked in a scan join the list with the amounts confirmed there. */
   function addScanned(foods: AddedLine[]) {
-    const lines = foods.map((f) => scannedLine(newKey(), f));
+    const lines = foods.map((f) => {
+      const line = scannedLine(newKey(), f);
+      return needsNutrients(line.food) ? { ...line, filling: true } : line;
+    });
     if (lines.length === 0) return;
     setRows((rs) => [...rs, ...lines.map((line): Row => ({ kind: "food", key: line.key, line }))]);
     setShow([lines[0]!.key, lines.at(-1)!.key]);
-    for (const { key, food } of lines) {
-      if (food.generic) void fetchPortions(food).then((portions) => updateLine(key, (l) => addPortions(l, portions)));
+    for (const { key, food, filling } of lines) {
+      if (!food.generic && !filling) continue;
+      void fetchDetails(food).then((details) =>
+        updateLine(key, (l) => {
+          const filled = { ...l, filling: false, food: withNutrients(l.food, details) };
+          return food.generic ? addPortions(filled, details.portions) : filled;
+        }),
+      );
     }
   }
   useImperativeHandle(ref, () => ({ addScanned, hasFoods: () => rows.length > 0 }));
@@ -177,7 +190,7 @@ export function MealBuilder({
   const asksFat = asksCookingFat(foodLines.map((l) => l.food));
   const fatLine = asksFat && cookingFat ? cookingFatLine(cookingFat) : null;
   const lines: AddedLine[] = fatLine ? [...foodLines, fatLine] : foodLines;
-  const busy = foodRows.some((l) => l.loading) || rows.some((r) => r.kind === "unsure" && r.results === null);
+  const busy = foodRows.some((l) => l.loading || l.filling) || rows.some((r) => r.kind === "unsure" && r.results === null);
   const left = rows.length - foodLines.length;
   const total = eatenFromPot(lines, made, 1);
   const canSave =

@@ -10,6 +10,7 @@ import type {
 } from "@/types";
 import { mealMacrosWithBeverage, resolveBeverage } from "@/utils/beverages";
 import { mealFoodNutrition } from "@/utils/mealPortions";
+import { mealLogMicros, recipeMicros } from "@/utils/mealNutrients";
 import { isEatenInstead } from "@/utils/mealActions";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import {
@@ -96,6 +97,7 @@ export function macrosForServings(meal: PlannedMeal, servings: number): DailyTar
 
 /** Log a planned meal eaten at `servings` (1 = the planned portion). */
 export function foodLogForServings(date: string, meal: PlannedMeal, servings: number): MealTrackingEntry {
+  const macros = macrosForServings(meal, servings);
   return {
     status: statusForServings(servings),
     note: statusForServings(servings) === "custom" ? `Ate ${formatServings(servings)}` : undefined,
@@ -106,7 +108,8 @@ export function foodLogForServings(date: string, meal: PlannedMeal, servings: nu
     recipeId: meal.recipe.id,
     variationId: effectiveVariationId(meal),
     portionMultiplier: servings,
-    ...macrosForServings(meal, servings),
+    ...macros,
+    ...(servings > 0 ? mealLogMicros(meal, servings, macros.calories, macros.fiber) : {}),
   };
 }
 
@@ -127,6 +130,7 @@ export function foodLogFromRecipe(
 ): MealTrackingEntry {
   const variationId = resolveVariationId(recipe, undefined);
   const macros = resolveRecipeMacros(recipe, variationId);
+  const fiber = recipeFiberGrams(recipe, variationId);
   return {
     status: "custom",
     note: recipe.name,
@@ -141,7 +145,8 @@ export function foodLogFromRecipe(
     protein: Math.round(macros.protein),
     carbs: Math.round(macros.carbs),
     fat: Math.round(macros.fat),
-    fiber: Math.round(recipeFiberGrams(recipe, variationId)),
+    fiber: Math.round(fiber),
+    ...recipeMicros(recipe, variationId, macros.calories, fiber),
   };
 }
 

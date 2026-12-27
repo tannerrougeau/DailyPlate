@@ -21,6 +21,8 @@ export function recipeFromEaten(entry: MealTrackingEntry, slot: MealSlotId): Rec
     carbs: Math.round(entry.carbs ?? 0),
     fat: Math.round(entry.fat ?? 0),
     fiber: Math.round(entry.fiber ?? 0),
+    ...(entry.micros ? { micros: entry.micros } : {}),
+    ...(entry.microGaps ? { microGaps: entry.microGaps } : {}),
     prepMinutes: 0,
     cookMinutes: 0,
     servings: 1,

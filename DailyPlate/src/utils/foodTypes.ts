@@ -1,3 +1,5 @@
+import type { Micros } from "./usdaNutrients";
+
 /** A food found by name (USDA, Open Food Facts) or typed from a label, per one serving. */
 export type FoodItem = {
   /** Stable key: `${source}:${sourceId}`. */
@@ -11,8 +13,13 @@ export type FoodItem = {
   protein: number;
   carbs?: number;
   fat?: number;
-  /** From a scanned label, when printed. */
+  /** Missing when the source doesn't report it. */
   fiber?: number;
+  /** N1: nutrients per serving. Not set on foods saved before Dec 2026; a missing nutrient isn't reported. */
+  micros?: Micros;
+  /** Only when this stands for several foods logged together (see micros.ts). */
+  microGaps?: Partial<Record<keyof Micros | "fiber", number>>;
+  /** Scanned labels saved before Dec 2026; now in micros. */
   sodiumMg?: number;
   source: "usda" | "off" | "manual";
   sourceId: string;
@@ -25,7 +32,7 @@ export type FoodItem = {
   /** Calories per 100 g, used to spot the same food in two datasets. */
   kcalPer100g?: number;
   /** Generic USDA food after sizing: its values per 100 g, so it can be re-sized without rounding drift. */
-  per100g?: { protein: number; carbs?: number; fat?: number; fiber?: number };
+  per100g?: { protein: number; carbs?: number; fat?: number; fiber?: number; micros?: Micros };
   /** The amount last used in an ingredient list, e.g. { amount: 2, unit: "large" }. */
   last?: { amount: number; unit: string };
   /** USDA dataset ("Branded", "SR Legacy", "Survey (FNDDS)", "Foundation"). */

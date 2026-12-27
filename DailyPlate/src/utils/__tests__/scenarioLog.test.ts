@@ -432,7 +432,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=8");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=9");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -1284,5 +1284,22 @@ describe("Describe it, again and again (L10)", () => {
       expect(withPortions(newLine("k", generic(food), { amount: 1, unit: null, name }), portions)).toMatchObject({ amount: "2", unit, typical: true });
       expect(withPortions(newLine("k", generic(food), { amount: 3, unit: "slice", name }), portions)).toMatchObject({ amount: "3", unit, typical: false });
     });
+  });
+});
+
+describe("S-020 (N1, P1): pizza slices and milk", () => {
+  it("Day details shows their sodium and saturated fat; what USDA doesn't report is partial data", async () => {
+    const { default: fx } = await import("./__fixtures__/nutrients74.json");
+    const { addedMealEntry } = await import("@/utils/addedMeal");
+    const { applyPortion } = await import("@/utils/foodSearch");
+    const { dayNutrients } = await import("@/utils/dayNutrients");
+    const food = (id: "2708640" | "2705386", grams: number, label: string) => ({ food: applyPortion(normalizeUsda(fx.search[id] as Parameters<typeof normalizeUsda>[0])!, { label, grams }), servings: 1 });
+    const entry = addedMealEntry({ dateKey: "2026-12-27", name: "", lines: [food("2708640", 176, "2 slices"), food("2705386", 244, "1 cup")], made: 1, ate: 1 });
+    const rows = dayNutrients({ meals: [], tracking: undefined, snackLogs: [entry], targets: { calories: 2000, protein: 125, carbs: 200, fat: 67 }, age: 35, sex: "male" });
+    const row = (id: string) => rows.find((r) => r.id === id)!;
+    expect(row("sodium").logged).toBeCloseTo(620 * 1.76 + 39 * 2.44, 0);
+    expect(row("saturatedFat").logged).toBeCloseTo(5.092 * 1.76 + 1.11 * 2.44, 1);
+    expect([row("sodium").partial, row("saturatedFat").partial, row("fiber").partial]).toEqual([false, false, false]);
+    expect(row("addedSugar")).toMatchObject({ partial: true, status: null });
   });
 });

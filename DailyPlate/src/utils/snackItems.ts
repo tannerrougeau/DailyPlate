@@ -1,5 +1,7 @@
 import type { FoodItem } from "@/utils/foodTypes";
 import type { DailyTargets, MealTrackingEntry, Recipe } from "@/types";
+import { recipeMicros } from "@/utils/mealNutrients";
+import { partForGrams, scaleAmounts, type MicroGaps, type Micros } from "@/utils/micros";
 import { gramsPerUnit, nutritionForGrams, type NutrientVector } from "@/utils/ingredientNutrition";
 import { formatServings, statusForServings } from "@/utils/mealTracking";
 import { recipeFiberGrams, resolveRecipeMacros, resolveVariationId } from "@/utils/recipeDisplay";
@@ -11,6 +13,9 @@ export type SnackItem = {
   /** e.g. "1 bar (52 g)" */
   servingLabel: string;
   nutrition: NutrientVector;
+  /** N1: nutrients per serving; not set when they aren't known (typed in, or logged before Dec 2026). */
+  micros?: Micros;
+  microGaps?: MicroGaps;
   /** One serving's weight, so grams eaten can be converted to servings. */
   servingGrams: number | null;
   source: "recipe" | "manual";
@@ -55,6 +60,7 @@ export function commonSnackItems(): SnackItem[] {
       name: d.name,
       servingLabel: grams != null ? `${d.label} (${Math.round(grams)} g)` : d.label,
       nutrition: n ?? ZERO,
+      micros: partForGrams(d.food, grams)?.micros,
       servingGrams: grams,
       source: "manual" as const,
       reason: n ? undefined : "Not in ingredients.json; typed values.",
@@ -65,11 +71,13 @@ export function commonSnackItems(): SnackItem[] {
 export function snackItemFromRecipe(recipe: Recipe): SnackItem {
   const variationId = resolveVariationId(recipe, undefined);
   const m = resolveRecipeMacros(recipe, variationId);
+  const fiber = recipeFiberGrams(recipe, variationId);
   return {
     key: `recipe:${recipe.id}`,
     name: recipe.name,
     servingLabel: "1 serving",
-    nutrition: { ...m, fiber: recipeFiberGrams(recipe, variationId) },
+    nutrition: { ...m, fiber },
+    ...recipeMicros(recipe, variationId, m.calories, fiber),
     servingGrams: null,
     source: "recipe",
     recipeId: recipe.id,
@@ -104,7 +112,10 @@ export function snackItemFood(item: SnackItem): FoodItem {
     protein: n.protein,
     carbs: n.carbs,
     fat: n.fat,
-    fiber: n.fiber,
+    // Without nutrients, 0 means it wasn't known.
+    fiber: item.micros ? n.fiber : n.fiber || undefined,
+    micros: item.micros,
+    microGaps: item.microGaps,
   };
 }
 
@@ -129,6 +140,8 @@ export function snackLogEntry(
     carbs: Math.round(n.carbs * servings),
     fat: Math.round(n.fat * servings),
     fiber: Math.round(n.fiber * servings),
+    ...(item.micros ? { micros: scaleAmounts(item.micros, servings) } : {}),
+    ...(item.microGaps ? { microGaps: scaleAmounts(item.microGaps, servings) } : {}),
   };
 }
 
@@ -161,6 +174,8 @@ export function recentSnacks(snackLogs: Record<string, MealTrackingEntry[]>, lim
         fat: (e.fat ?? 0) / s,
         fiber: (e.fiber ?? 0) / s,
       },
+      micros: e.micros && scaleAmounts(e.micros, 1 / s),
+      microGaps: e.microGaps && scaleAmounts(e.microGaps, 1 / s),
       servingGrams: null,
       source: e.source === "recipe" ? "recipe" : "manual",
       recipeId: e.recipeId,

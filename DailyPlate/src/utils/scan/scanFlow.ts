@@ -6,6 +6,9 @@ import type { ScanItem, ScanLabel, ScanResult, ScanWhole } from "@/server/scan/t
 import type { MealSlotId, PlannedMeal } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { applyPortion, manualFood } from "@/utils/foodSearch";
+import { scaledFoodMicros } from "@/utils/micros";
+import { MICROS, type MicroId } from "@/utils/nutrientTargets";
+import type { Micros } from "@/utils/usdaNutrients";
 import { normalizeGtin } from "@/utils/gtin";
 
 // ---- Confidence thresholds (calibrate from the exported corrections) ----
@@ -168,6 +171,7 @@ export function sizeFood(food: FoodItem, grams: number, label: string): FoodItem
     carbs: r1(food.carbs),
     fat: r1(food.fat),
     fiber: r1(food.fiber),
+    ...scaledFoodMicros(food, f),
   };
 }
 
@@ -181,6 +185,8 @@ export type LabelForm = {
   fat: string;
   fiber: string;
   sodiumMg: string;
+  /** The label's other nutrients, in the app's units; "" when not printed. */
+  micros: Partial<Record<Exclude<MicroId, "sodium">, string>>;
 };
 
 const str = (v: number | null | undefined) => (v == null ? "" : String(v));
@@ -209,6 +215,7 @@ export function labelForm(label: ScanLabel, dateKey: string): LabelForm {
     fat: str(label.fat),
     fiber: str(label.fiber),
     sodiumMg: str(label.sodiumMg),
+    micros: Object.fromEntries(Object.entries(label.micros ?? {}).map(([id, v]) => [id, str(v)])),
   };
 }
 
@@ -240,6 +247,11 @@ export function labelFood(form: LabelForm): FoodItem | null {
   const protein = n(form.protein);
   if (!form.name.trim() || calories == null || !(calories >= 0) || protein == null || !(protein >= 0)) return null;
   const grams = n(form.servingGrams);
+  const micros: Micros = {};
+  for (const { id } of MICROS) {
+    const v = n((id === "sodium" ? form.sodiumMg : form.micros[id]) ?? "");
+    if (v != null && v >= 0) micros[id] = v;
+  }
   return manualFood({
     name: form.name,
     servingLabel: form.serving,
@@ -248,7 +260,7 @@ export function labelFood(form: LabelForm): FoodItem | null {
     carbs: n(form.carbs),
     fat: n(form.fat),
     fiber: n(form.fiber),
-    sodiumMg: n(form.sodiumMg),
+    micros,
     // Without printed grams the label is logged by servings only.
     servingGrams: grams != null && grams > 0 ? grams : null,
   });
