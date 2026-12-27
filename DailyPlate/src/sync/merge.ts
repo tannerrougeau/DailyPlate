@@ -196,6 +196,8 @@ export function mergeDocs(
   remote: SyncDoc | null,
   now: Date = new Date(),
   base: BaseDoc | null = null,
+  /** Shrinks a merged value (foods older than 90 days). It isn't an edit, so the unit keeps its time. */
+  tidy: (key: string, value: unknown) => unknown = (_key, value) => value,
 ): MergeResult {
   const remoteUnits = remote?.units ?? {};
   const keys = new Set([...Object.keys(local.units), ...Object.keys(remoteUnits)]);
@@ -221,6 +223,10 @@ export function mergeDocs(
     }
     if (!pick) continue;
     if ("deleted" in pick && pick.at < cutoff) continue; // old tombstones are dropped
+    if (!("deleted" in pick)) {
+      const value = tidy(key, pick.value);
+      if (value !== pick.value) pick = { at: pick.at, value };
+    }
     units[key] = pick;
     if (!sameEntry(pick, l)) localChanged = true;
     if (!sameEntry(pick, r)) remoteChanged = true;

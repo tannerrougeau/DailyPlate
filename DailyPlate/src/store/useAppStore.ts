@@ -30,6 +30,7 @@ import {
 } from "@/utils/adaptiveTdee";
 import { computeDailyTargets, targetsAfterProfileChange } from "@/utils/tdee";
 import { appDay, appTodayKey, dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
+import { trimOldFoods } from "@/utils/foodRetention";
 import { migrateMealTracking } from "@/utils/mealTracking";
 import {
   applyWeeklyMealPrepToPlans,
@@ -1157,6 +1158,9 @@ export const useAppStore = create<AppState>()(
         })),
       ensureTodaySynced: () => {
         const actual = appTodayKey();
+        // Signed in, the sync trims old foods after it has merged (syncEngine.ts).
+        const trimmed = get().authSession?.userId ? null : trimOldFoods(get(), actual);
+        if (trimmed) set(trimmed);
         const s = get();
         const nextPlans = { ...s.dailyPlans };
         // Older saves kept the day's plan only in plannedMeals: file it under the day it was for.

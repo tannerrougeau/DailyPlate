@@ -279,7 +279,7 @@ export interface MealTrackingEntry {
   micros?: Micros;
   /** With several foods: calories of the ones that don't report a nutrient the others do (or fiber). */
   microGaps?: MicroGaps;
-  /** The separate foods, at the amounts eaten (loggedFoods.ts). Logs from before Dec 27, 2026 have none. */
+  /** The separate foods, at the amounts eaten (loggedFoods.ts). Kept for 90 days (foodRetention.ts); logs from before Dec 27, 2026 have none. */
   foods?: LoggedFood[];
   /**
    * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
