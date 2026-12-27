@@ -10,7 +10,7 @@ import type {
 } from "@/types";
 import { mealMacrosWithBeverage, resolveBeverage } from "@/utils/beverages";
 import { mealFoodNutrition } from "@/utils/mealPortions";
-import { mealLogMicros, recipeMicros } from "@/utils/mealNutrients";
+import { mealLogFoods, mealLogMicros, recipeLogFoods, recipeMicros } from "@/utils/mealNutrients";
 import { isEatenInstead } from "@/utils/mealActions";
 import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import {
@@ -109,7 +109,7 @@ export function foodLogForServings(date: string, meal: PlannedMeal, servings: nu
     variationId: effectiveVariationId(meal),
     portionMultiplier: servings,
     ...macros,
-    ...(servings > 0 ? mealLogMicros(meal, servings, macros.calories, macros.fiber) : {}),
+    ...(servings > 0 ? { ...mealLogMicros(meal, servings, macros.calories, macros.fiber), foods: mealLogFoods(meal, servings) } : {}),
   };
 }
 
@@ -147,6 +147,7 @@ export function foodLogFromRecipe(
     fat: Math.round(macros.fat),
     fiber: Math.round(fiber),
     ...recipeMicros(recipe, variationId, macros.calories, fiber),
+    foods: recipeLogFoods(recipe, variationId),
   };
 }
 

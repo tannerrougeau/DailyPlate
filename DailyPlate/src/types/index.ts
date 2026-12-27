@@ -91,6 +91,8 @@ export interface Recipe {
   /** N1: nutrients per serving, for recipes built from searched foods (see micros.ts). */
   micros?: Micros;
   microGaps?: MicroGaps;
+  /** One serving's foods, for recipes built from searched foods and meals eaten instead of the plan. */
+  foods?: LoggedFood[];
   prepMinutes: number;
   cookMinutes: number;
   /** How many servings the ingredient list makes (default 1). Stored macros are per serving. */
@@ -231,6 +233,27 @@ export type MealTrackingStatus = "all" | "half" | "extra" | "skipped" | "custom"
 /** "estimate": F6/L9 quick estimate. */
 export type FoodLogSource = "recipe" | "manual" | "scan" | "estimate";
 
+/** One food in a log, at the amount eaten. A value its source doesn't report is absent. */
+export interface LoggedFood {
+  name: string;
+  brand?: string;
+  amount: number;
+  /** "cup", "slice", "g", … */
+  unit: string;
+  grams?: number;
+  /** "manual" is typed or scanned from a label; "recipe" is a recipe's own numbers. */
+  source: "usda" | "off" | "manual" | "recipe";
+  /** USDA number (two joined by "+" for a combo), barcode, or the label's or recipe's ID. */
+  sourceId: string;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  micros?: Micros;
+  microGaps?: MicroGaps;
+}
+
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
   status: MealTrackingStatus;
@@ -256,6 +279,8 @@ export interface MealTrackingEntry {
   micros?: Micros;
   /** With several foods: calories of the ones that don't report a nutrient the others do (or fiber). */
   microGaps?: MicroGaps;
+  /** The separate foods, at the amounts eaten (loggedFoods.ts). Logs from before Dec 27, 2026 have none. */
+  foods?: LoggedFood[];
   /**
    * The user said Yes to re-balancing the day around this entry: a logged snack counts first and the
    * open meals get smaller (D7), or a skipped meal's calories move to the open meals (D10).

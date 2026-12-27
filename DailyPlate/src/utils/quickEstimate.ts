@@ -5,8 +5,9 @@
  * fast-food food already include their cooking fat. Home-cooked asks how much oil or butter was used.
  */
 import data from "@/data/quickEstimates.json";
-import type { MealSlotId, MealTrackingEntry } from "@/types";
-import { combineParts, microsForFdc, partForGrams, scalePart, type FoodPart } from "@/utils/micros";
+import type { LoggedFood, MealSlotId, MealTrackingEntry } from "@/types";
+import { partFields, tidyLoggedFood } from "@/utils/loggedFoods";
+import { combineParts, fdcIdOf, microsForFdc, partForGrams, scalePart, type FoodPart } from "@/utils/micros";
 import { gramsForIngredient, nutritionForGrams, ZERO_NUTRIENTS, type NutrientVector } from "@/utils/ingredientNutrition";
 
 export type EstimatePlace = "fast_food" | "mexican" | "pizza" | "deli" | "asian" | "sit_down" | "home" | "packaged";
@@ -136,6 +137,21 @@ export function itemParts(item: EstimateItem, times: number): FoodPart[] {
   });
 }
 
+/** The item as one saved food. A combo's calories are kept as a whole, so it's one food with both USDA numbers. */
+function itemFood(item: EstimateItem, times: number): LoggedFood {
+  const { micros, microGaps } = combineParts(itemParts(item, times));
+  return {
+    name: item.label,
+    amount: times,
+    unit: portionLabel(item).replace(/^1\s+/, ""),
+    grams: item.portion.grams * times,
+    source: "usda",
+    sourceId: item.parts ? item.parts.map((p) => p.fdcId).join("+") : String(item.fdcId),
+    ...itemNutrition(item, times),
+    ...partFields({ micros, gaps: microGaps }),
+  };
+}
+
 export type EstimatePick = { id: string; times: number };
 export type EstimateInput = {
   place: EstimatePlace;
@@ -148,7 +164,7 @@ export type EstimateInput = {
 };
 
 /** `oil`: kcal of added oil; `fatIncluded`: a restaurant entry already counts its cooking fat. */
-export type Estimate = NutrientVector & { name: string; oil: number; fatIncluded: boolean; foods: FoodPart[] };
+export type Estimate = NutrientVector & { name: string; oil: number; fatIncluded: boolean; foods: FoodPart[]; logged: LoggedFood[] };
 
 const byId = (id: string) => ESTIMATE_ITEMS.find((i) => i.id === id);
 const add = (a: NutrientVector, b: NutrientVector): NutrientVector => ({
@@ -169,12 +185,14 @@ export function estimate(input: EstimateInput): Estimate | null {
   const sizeFactor = SIZES.find((s) => s.id === input.size)?.factor ?? 1;
   let total = itemNutrition(main, input.main!.times * sizeFactor);
   const foods = itemParts(main, input.main!.times * sizeFactor);
+  const logged = [itemFood(main, input.main!.times * sizeFactor)];
   const parts = [`${main.label}${input.size === "regular" ? "" : ` (${input.size})`}${input.main!.times === 1 ? "" : ` × ${input.main!.times}`}`];
   for (const pick of [...input.sides, ...input.sauces]) {
     const item = byId(pick.id);
     if (!item || !(pick.times > 0)) continue;
     total = add(total, itemNutrition(item, pick.times));
     foods.push(...itemParts(item, pick.times));
+    logged.push(itemFood(item, pick.times));
     parts.push(`${timesText(pick.times)}${item.label.toLowerCase()}`);
   }
   let oil = 0;
@@ -183,10 +201,12 @@ export function estimate(input: EstimateInput): Estimate | null {
     const o = oilAllowance(amount);
     oil = o.calories;
     total = add(total, o);
-    foods.push(partForGrams("Olive oil", oilGrams(amount)) ?? { kcal: o.calories, micros: {} });
+    const part = partForGrams("Olive oil", oilGrams(amount)) ?? { kcal: o.calories, micros: {} };
+    foods.push(part);
+    logged.push({ name: "Cooking oil", amount: 1, unit: amount, grams: oilGrams(amount), source: "usda", sourceId: String(fdcIdOf("Olive oil")), ...o, micros: part.micros });
   }
   const fatIncluded = input.place !== "home" && input.place !== "packaged" && entryDescriptions(main).some(isRestaurantEntry);
-  return { ...total, name: parts.join(" + "), oil, fatIncluded, foods };
+  return { ...total, name: parts.join(" + "), oil, fatIncluded, foods, logged };
 }
 
 /** A log entry for the estimate: a planned meal's slot, or an extra item on the day. */
@@ -205,5 +225,6 @@ export function estimateEntry(dateKey: string, slot: MealSlotId | undefined, e: 
     fat: Math.round(e.fat),
     fiber: Math.round(e.fiber),
     ...combineParts(e.foods),
+    foods: e.logged.map(tidyLoggedFood),
   };
 }

@@ -4,7 +4,7 @@
  * or the label, never from the AI (P1).
  */
 import type { AddedLine } from "@/utils/addedMeal";
-import { partForGrams, scaledFoodMicros } from "@/utils/micros";
+import { fdcIdOf, partForGrams, scaledFoodMicros } from "@/utils/micros";
 import { applyPortion } from "@/utils/foodSearch";
 import { shortName } from "@/utils/foodName";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
@@ -372,7 +372,7 @@ export function sizedLine(line: BuilderLine): AddedLine | null {
   if (line.loading || !option || line.amount.trim() === "" || !(n > 0) || !Number.isFinite(n)) return null;
   if (option.unit === SERVING) return { food: line.food, servings: n };
   const food = sizeFood(line.food, n * option.grams!, `${n} ${option.unit}`);
-  return food ? { food, servings: 1 } : null;
+  return food ? { food, servings: 1, amount: n, unit: option.unit } : null;
 }
 
 /** Cooked in a way that can take oil or butter: the entry itself has none (L10). */
@@ -408,6 +408,18 @@ export function cookingFatLine(choice: HomeOil): AddedLine | null {
     micros: partForGrams("Olive oil", oilGrams(choice))?.micros,
     source: "manual",
     sourceId: `cooking-fat-${choice}`,
+    foods: [
+      {
+        name: "Oil or butter",
+        amount: 1,
+        unit: choice,
+        grams: oilGrams(choice),
+        source: "usda",
+        sourceId: String(fdcIdOf("Olive oil")),
+        ...n,
+        micros: partForGrams("Olive oil", oilGrams(choice))?.micros,
+      },
+    ],
   };
   return { food, servings: 1 };
 }
