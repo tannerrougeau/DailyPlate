@@ -155,7 +155,7 @@ function FoodGroup({
               onClick={() => onPick(f)}
               className="flex min-h-[52px] w-full flex-col justify-center px-1 py-1.5 text-left hover:bg-slate-50"
             >
-              <span className="truncate text-sm font-semibold text-slate-900">
+              <span className="break-words text-sm font-semibold text-slate-900">
                 {f.name}
                 {f.brand ? <span className="font-normal text-slate-500"> · {f.brand}</span> : null}
               </span>

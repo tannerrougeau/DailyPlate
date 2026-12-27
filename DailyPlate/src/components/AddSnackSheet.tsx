@@ -116,7 +116,7 @@ export function AddSnackSheet({
                 }}
                 className="flex min-h-[52px] min-w-0 flex-1 flex-col justify-center px-1 py-1.5 text-left hover:bg-slate-50"
               >
-                <span className="truncate text-sm font-semibold text-slate-900">{item.name}</span>
+                <span className="break-words text-sm font-semibold text-slate-900">{item.name}</span>
                 <span className="text-xs tabular-nums text-slate-500">
                   {item.servingLabel} · {Math.round(item.nutrition.calories)} kcal · {Math.round(item.nutrition.protein)}g protein
                 </span>

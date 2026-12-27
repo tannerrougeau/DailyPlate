@@ -211,7 +211,7 @@ describe("foods: USDA supplies the numbers, the scan supplies the portion", () =
 
   it("several foods log as one entry with the sums", () => {
     const entry = logScanned("lunch", [{ food: sizeFood(usdaRice, 200, "rice")!, servings: 1 }, { food: snickers, servings: 1 }]);
-    expect(entry).toMatchObject({ note: "Rice, white + Snickers Bar", calories: 260 + 250, protein: 9 });
+    expect(entry).toMatchObject({ note: "White rice, cooked + Snickers Bar", calories: 260 + 250, protein: 9 });
   });
 
   it("a scanned snack logs with source scan and shows in Recent", () => {
@@ -254,7 +254,7 @@ describe("scans join the list with the amounts confirmed in the scan", () => {
     const described = newLine("a", snickers, { amount: 1, unit: null });
     const lines = [described, scannedLine("b", { food: sizeFood(fromUsda, 200, "1 cup")!, servings: 1 })].map((l) => sizedLine(l)!);
     expect(addedMealEntry({ dateKey: DATE, slot: "lunch", name: mealName("", lines), lines, made: 1, ate: 1, source: "scan" })).toMatchObject({
-      note: "Snickers Bar + Rice, white",
+      note: "Snickers Bar + White rice, cooked",
       calories: 510,
       slot: "lunch",
       source: "scan",

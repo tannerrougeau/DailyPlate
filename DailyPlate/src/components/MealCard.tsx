@@ -653,7 +653,7 @@ function MealCardMainContent({
         )}
       </p>
       <h3
-        className={`mt-1 line-clamp-2 break-words text-[15px] font-bold leading-snug [overflow-wrap:anywhere] transition-colors duration-300 ${
+        className={`mt-1 break-words text-[15px] font-bold leading-snug [overflow-wrap:anywhere] transition-colors duration-300 ${
           trackingEntry?.status === "skipped" ? "text-slate-400 line-through" : "text-slate-900"
         }`}
       >

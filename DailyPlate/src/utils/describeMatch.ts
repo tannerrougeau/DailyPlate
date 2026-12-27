@@ -3,15 +3,13 @@
  * from the normal food search (L3: a named brand's products first, otherwise generic foods first), and
  * anything doubtful is left for the user (L5).
  */
-import commonForms from "@/data/commonForms.json";
 import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
+import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
 import type { FoodItem } from "@/utils/foodTypes";
-import { foodWords, queryKey } from "@/utils/foodWords";
+import { foodWords } from "@/utils/foodWords";
 import { isIngredientItself } from "@/utils/plainIngredients";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
-
-const FORMS = commonForms.queries as Record<string, number[]>;
 
 /** Words for a plain food's state, not for another food. "fried", "salad" and "cake" are left out on purpose. */
 const PLAIN_WORDS = new Set(
@@ -171,7 +169,7 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
  */
 export function describedQueries(item: Pick<DescribedFood, "name" | "brand">): string[] {
   const q = describedQuery(item);
-  if (item.brand?.trim() || FORMS[queryKey(q)]) return [q];
+  if (item.brand?.trim() || commonFormIds(q).length > 0) return [q];
   const words = foodWords(q);
   if (!words.some((w) => COOKED.has(w))) return [q];
   const rest = q.replace(COOKED_WORDS, " ").replace(/\s+/g, " ").trim();
@@ -210,9 +208,9 @@ export function describedMatch(
     const own = brandProducts(item.name, item.brand, results.local);
     return own[0] ?? brandProducts(item.name, item.brand, results.remote)[0] ?? null;
   }
-  const saved = results.local.find((f) => isPlainMatch(item.name, f.name));
+  const saved = results.local.find((f) => isPlainMatch(item.name, f.name) && !isUnaskedSalt(item.name, f));
   if (saved) return saved;
-  const forms = (FORMS[queryKey(item.name)] ?? []).map(String);
+  const forms = commonFormIds(item.name);
   const form = results.remote.find((f) => f.source === "usda" && forms.includes(f.sourceId));
   if (form) return form;
   const plain = results.remote.filter((f) => f.generic && isPlainMatch(item.name, f.name) && !FAT_ADDED.test(f.name));

@@ -51,7 +51,7 @@ async function resizeLikeApp(input: Buffer): Promise<{ jpeg: Buffer; width: numb
 const args = process.argv.slice(2);
 const urlIdx = args.indexOf("--url");
 const url = urlIdx >= 0 ? args[urlIdx + 1] : undefined;
-const folder = path.resolve(args.find((a, i) => !a.startsWith("--") && i !== urlIdx + 1) ?? "scripts/scan-samples");
+const folder = path.resolve(args.find((a, i) => !a.startsWith("--") && (urlIdx < 0 || i !== urlIdx + 1)) ?? "scripts/scan-samples");
 
 const loaded = loadDotEnv(path.resolve(".env"));
 const maxBytes = intFromEnv(process.env.SCAN_MAX_BYTES, DEFAULT_SCAN_MAX_BYTES);
@@ -71,7 +71,7 @@ function summarize(r: ScanResult): string {
   if (r.label) {
     const l = r.label;
     parts.push(
-      `  label: ${l.productName ?? "?"} · ${l.servingSize.text}${l.servingSize.grams != null ? ` (${l.servingSize.grams} g)` : ""} · ${l.calories} kcal · ${l.protein} g protein · carbs ${l.carbs ?? "–"} · fat ${l.fat ?? "–"} · fiber ${l.fiber ?? "–"} · sodium ${l.sodiumMg ?? "–"} mg`,
+      `  label: ${l.productName ?? "?"} · ${l.servingSize.text}${l.servingSize.grams != null ? ` (${l.servingSize.grams} g)` : ""} · ${l.calories} kcal · ${l.protein} g protein · carbs ${l.carbs ?? "–"} · fat ${l.fat ?? "–"} · fiber ${l.fiber ?? "–"} · sodium ${l.sodiumMg ?? "–"} mg${Object.entries(l.micros ?? {}).map(([id, v]) => ` · ${id} ${v}`).join("")}`,
     );
   }
   if (r.barcode) parts.push(`  barcode digits: ${r.barcode.digits ?? "unreadable"}`);

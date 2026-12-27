@@ -385,7 +385,7 @@ describe("L10: obvious defaults and cooked foods without added fat", () => {
     expect(pick("chicken")).toBe("Chicken, broilers or fryers, breast, meat only, cooked, roasted");
     expect(pick("steak")).toMatch(/^Beef, top sirloin, steak.*cooked, broiled$/);
     expect(pick("shrimp")).toBe("Crustaceans, shrimp, cooked");
-    expect(pick("spaghetti")).toBe("Pasta, cooked");
+    expect(pick("spaghetti")).toBe("Pasta, cooked, enriched, without added salt");
   });
   it("other cooked foods: 'no added fat', then a cooked SR Legacy entry, over a survey entry with fat", () => {
     const fndds = usda(2706242, "Fish, cod, grilled", 108, 23, 0, 2.8);
@@ -456,8 +456,8 @@ describe("Item 57: plain salmon, rice and Greek yogurt first (L3)", () => {
   const first = (q: string, others: FoodItem[]) => rankAndDedupe(q, [...commonFormItems(q), ...others])[0]!.name;
   it("before salads, puffed rice and flavored yogurt", () => {
     expect(first("salmon", [usda(2706826, "Salmon salad", 213, 16, 3, 15)])).toBe("Fish, salmon, Atlantic, farmed, cooked, dry heat");
-    expect(first("white rice", [usda(2779250, "Rice, white, puffed", 371, 7, 80, 1)])).toBe("Rice, white, cooked, no added fat");
-    expect(first("brown rice", [])).toBe("Rice, brown, cooked, no added fat");
+    expect(first("white rice", [usda(2779250, "Rice, white, puffed", 371, 7, 80, 1)])).toBe("Rice, white, long-grain, regular, enriched, cooked");
+    expect(first("brown rice", [])).toBe("Rice, brown, long-grain, cooked");
     expect(first("Greek yogurt", [usda(170914, "Yogurt, Greek, Blueberry, CHOBANI", 82, 7, 12, 0, "SR Legacy")])).toBe("Yogurt, Greek, plain, nonfat");
   });
   it("a brief USDA 503 is retried once, so the plain food isn't lost", async () => {

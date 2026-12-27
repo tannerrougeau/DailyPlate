@@ -48,10 +48,6 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   bean: [2707363, 2707375],
   "black bean": [2707363, 2707361],
   "pinto bean": [2707375, 2707373],
-  // FNDDS, no fat added
-  pasta: [2708357],
-  spaghetti: [2708357],
-  "cooked pasta": [2708357],
   // Obvious defaults: plain brewed coffee; regular (medium) crust pepperoni pizza, restaurant then frozen (FNDDS)
   coffee: [2710375],
   "black coffee": [2710375],
@@ -66,11 +62,6 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   "grilled salmon": [175168, 171998],
   "broiled salmon": [175168, 171998],
   "roasted salmon": [175168, 171998],
-  // white, then brown, cooked without added fat (FNDDS)
-  rice: [2708408, 2708414],
-  "cooked rice": [2708408, 2708414],
-  "white rice": [2708408],
-  "brown rice": [2708414],
   // red, then white: within 5 kcal a glass (FNDDS)
   wine: [2710688, 2710689],
   // plain nonfat (Foundation), plain lowfat (SR Legacy)
@@ -79,6 +70,48 @@ export const COMMON_FORM_IDS: Record<string, number[]> = {
   cheese: [2705704],
   salt: [173468],
 };
+
+/**
+ * Plain cooked grains: names, the entries cooked without salt, and the ones for "salted" (SR Legacy; FNDDS where it
+ * has no salted entry). Names are query keys, matched without "cooked", "plain" or "steamed".
+ */
+const GRAINS: { names: string[]; plain: number[]; salted: number[] }[] = [
+  { names: ["rice"], plain: [168878, 169704], salted: [169753, 2708414] },
+  // USDA has no jasmine or basmati entry; both are long-grain white rice.
+  { names: ["white rice", "long grain rice", "long grain white rice", "jasmine rice", "basmati rice", "white jasmine rice", "white basmati rice"], plain: [168878], salted: [169753] },
+  { names: ["brown rice", "long grain brown rice", "brown basmati rice", "brown jasmine rice"], plain: [169704], salted: [2708414] },
+  { names: ["sushi rice", "short grain rice", "short grain white rice"], plain: [168882], salted: [169753] },
+  { names: ["sticky rice", "glutinous rice"], plain: [169711], salted: [2708422] },
+  { names: ["wild rice"], plain: [168897], salted: [2708424] },
+  {
+    names: ["pasta", "spaghetti", "macaroni", "elbow macaroni", "penne", "penne pasta", "rotini", "fusilli", "rigatoni", "linguine", "fettuccine", "angel hair", "angel hair pasta", "farfalle", "bow tie pasta", "white pasta", "spaghetti noodle", "pasta noodle"],
+    plain: [169737],
+    salted: [169751],
+  },
+  { names: ["whole wheat pasta", "whole wheat spaghetti", "whole wheat penne"], plain: [168910], salted: [2708358] },
+  { names: ["whole grain pasta", "whole grain spaghetti"], plain: [168916], salted: [2708358] },
+  { names: ["noodle", "egg noodle"], plain: [169732], salted: [168919] },
+  { names: ["rice noodle"], plain: [168914], salted: [2708356] },
+  { names: ["oatmeal", "cooked oat", "cooked rolled oat", "porridge"], plain: [173905], salted: [171675] },
+  { names: ["quinoa"], plain: [168917], salted: [2708400] },
+  { names: ["couscous"], plain: [169700], salted: [2708441] },
+  { names: ["bulgur", "bulgur wheat"], plain: [170287], salted: [2708438] },
+  { names: ["barley", "pearl barley", "pearled barley"], plain: [170285], salted: [2708361] },
+  { names: ["millet"], plain: [168871], salted: [2708377] },
+  { names: ["buckwheat", "buckwheat groat", "kasha"], plain: [170686], salted: [2708362] },
+  // Polenta is corn grits; USDA's own cornmeal mush has no entry without salt.
+  { names: ["grit", "corn grit"], plain: [171655], salted: [171671] },
+  { names: ["polenta", "yellow grit"], plain: [171672], salted: [171673] },
+  { names: ["cream of wheat"], plain: [171657], salted: [173915] },
+];
+for (const g of GRAINS) {
+  for (const name of g.names) {
+    COMMON_FORM_IDS[name] = g.plain;
+    COMMON_FORM_IDS[`salted ${name}`] = g.salted;
+  }
+}
+/** Other plain entries cooked with salt: FNDDS without added fat or not specified, and unenriched SR Legacy ones. */
+const OTHER_SALTED = [2708402, 2708403, 2708408, 2708409, 2708423, 2708357, 2708352, 2708353, 2708380, 2708399, 2708440, 2708363, 2708364, 2708365, 2708373, 2708374, 2708433, 2708434, 168935, 172014, 169762];
 
 const dataPath = path.join(root, "src", "data", "commonForms.json");
 
@@ -109,7 +142,9 @@ async function main() {
     console.log(`${id} ${d.description}`);
     await sleep(250);
   }
-  fs.writeFileSync(dataPath, `${JSON.stringify({ queries: COMMON_FORM_IDS, foods }, null, 2)}\n`);
+  const grains = GRAINS.flatMap((g) => g.names);
+  const saltedGrainIds = [...new Set([...GRAINS.flatMap((g) => g.salted), ...OTHER_SALTED])];
+  fs.writeFileSync(dataPath, `${JSON.stringify({ queries: COMMON_FORM_IDS, grains, saltedGrainIds, foods }, null, 2)}\n`);
   console.log(`Saved ${ids.length} foods to ${path.relative(root, dataPath)}`);
 }
 
