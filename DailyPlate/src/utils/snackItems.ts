@@ -1,7 +1,8 @@
 import type { FoodItem } from "@/utils/foodTypes";
-import type { DailyTargets, MealTrackingEntry, Recipe } from "@/types";
-import { recipeMicros } from "@/utils/mealNutrients";
-import { partForGrams, scaleAmounts, type MicroGaps, type Micros } from "@/utils/micros";
+import type { DailyTargets, LoggedFood, MealTrackingEntry, Recipe } from "@/types";
+import { loggedFoodsOf, scaleLoggedFood, tidyLoggedFood } from "@/utils/loggedFoods";
+import { recipeLogFoods, recipeMicros } from "@/utils/mealNutrients";
+import { fdcIdOf, partForGrams, scaleAmounts, type MicroGaps, type Micros } from "@/utils/micros";
 import { gramsPerUnit, nutritionForGrams, type NutrientVector } from "@/utils/ingredientNutrition";
 import { formatServings, statusForServings } from "@/utils/mealTracking";
 import { recipeFiberGrams, resolveRecipeMacros, resolveVariationId } from "@/utils/recipeDisplay";
@@ -16,6 +17,8 @@ export type SnackItem = {
   /** N1: nutrients per serving; not set when they aren't known (typed in, or logged before Dec 2026). */
   micros?: Micros;
   microGaps?: MicroGaps;
+  /** One serving's separate foods, when they're known. */
+  foods?: LoggedFood[];
   /** One serving's weight, so grams eaten can be converted to servings. */
   servingGrams: number | null;
   source: "recipe" | "manual";
@@ -55,12 +58,15 @@ export function commonSnackItems(): SnackItem[] {
     const per = gramsPerUnit(d.food, d.unit);
     const grams = per != null ? per * d.qty : null;
     const n = grams != null ? nutritionForGrams(d.food, grams) : null;
+    const micros = partForGrams(d.food, grams)?.micros;
+    const fdcId = fdcIdOf(d.food);
     return {
       key: `common:${d.key}`,
       name: d.name,
       servingLabel: grams != null ? `${d.label} (${Math.round(grams)} g)` : d.label,
       nutrition: n ?? ZERO,
-      micros: partForGrams(d.food, grams)?.micros,
+      micros,
+      foods: n && grams != null && fdcId ? [{ name: d.name, amount: d.qty, unit: d.unit, grams, source: "usda" as const, sourceId: String(fdcId), ...n, micros }] : undefined,
       servingGrams: grams,
       source: "manual" as const,
       reason: n ? undefined : "Not in ingredients.json; typed values.",
@@ -78,6 +84,7 @@ export function snackItemFromRecipe(recipe: Recipe): SnackItem {
     servingLabel: "1 serving",
     nutrition: { ...m, fiber },
     ...recipeMicros(recipe, variationId, m.calories, fiber),
+    foods: recipeLogFoods(recipe, variationId),
     servingGrams: null,
     source: "recipe",
     recipeId: recipe.id,
@@ -116,6 +123,7 @@ export function snackItemFood(item: SnackItem): FoodItem {
     fiber: item.micros ? n.fiber : n.fiber || undefined,
     micros: item.micros,
     microGaps: item.microGaps,
+    foods: item.foods,
   };
 }
 
@@ -142,6 +150,7 @@ export function snackLogEntry(
     fiber: Math.round(n.fiber * servings),
     ...(item.micros ? { micros: scaleAmounts(item.micros, servings) } : {}),
     ...(item.microGaps ? { microGaps: scaleAmounts(item.microGaps, servings) } : {}),
+    ...(servings > 0 ? { foods: loggedFoodsOf({ food: snackItemFood(item), servings }).map(tidyLoggedFood) } : {}),
   };
 }
 
@@ -176,6 +185,7 @@ export function recentSnacks(snackLogs: Record<string, MealTrackingEntry[]>, lim
       },
       micros: e.micros && scaleAmounts(e.micros, 1 / s),
       microGaps: e.microGaps && scaleAmounts(e.microGaps, 1 / s),
+      foods: e.foods?.map((f) => scaleLoggedFood(f, 1 / s)),
       servingGrams: null,
       source: e.source === "recipe" ? "recipe" : "manual",
       recipeId: e.recipeId,

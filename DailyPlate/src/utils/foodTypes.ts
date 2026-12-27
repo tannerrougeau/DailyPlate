@@ -1,3 +1,4 @@
+import type { LoggedFood } from "../types";
 import type { Micros } from "./usdaNutrients";
 
 /** A food found by name (USDA, Open Food Facts) or typed from a label, per one serving. */
@@ -19,6 +20,8 @@ export type FoodItem = {
   micros?: Micros;
   /** Only when this stands for several foods logged together (see micros.ts). */
   microGaps?: Partial<Record<keyof Micros | "fiber", number>>;
+  /** The foods one serving stands for: a snack's or recipe's parts, saved separately in the log. */
+  foods?: LoggedFood[];
   /** Scanned labels saved before Dec 2026; now in micros. */
   sodiumMg?: number;
   source: "usda" | "off" | "manual";

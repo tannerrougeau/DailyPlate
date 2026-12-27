@@ -3,13 +3,14 @@
  * search) or a quick estimate (F6, home-cooked). By ingredients it can be saved as a recipe, with
  * nutrition from those ingredients.
  */
-import type { IngredientCategory, IngredientRole, MealSlotId, MealTrackingEntry, Recipe, RecipeIngredient } from "@/types";
+import type { IngredientCategory, IngredientRole, LoggedFood, MealSlotId, MealTrackingEntry, Recipe, RecipeIngredient } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
+import { loggedFoodsOf, scaleLoggedFood, tidyLoggedFood, type FoodAmount } from "@/utils/loggedFoods";
 import { combineParts, foodPart, scalePart } from "@/utils/micros";
 import { matchIngredient, ZERO_NUTRIENTS, type NutrientVector } from "@/utils/ingredientNutrition";
 
 /** One food from search, with how many of its servings went into the pot. */
-export type AddedLine = { food: FoodItem; servings: number };
+export type AddedLine = FoodAmount;
 
 export function linesTotal(lines: AddedLine[]): NutrientVector {
   return lines.reduce<NutrientVector>(
@@ -43,6 +44,12 @@ export function eatenMicros(lines: AddedLine[], made: number, ate: number): Retu
   return combineParts(lines.map(({ food, servings }) => scalePart(foodPart(food, servings), f)));
 }
 
+/** Each food in what was eaten, for the log. */
+export function eatenFoods(lines: AddedLine[], made: number, ate: number): LoggedFood[] {
+  const f = made > 0 ? ate / made : 0;
+  return lines.flatMap(loggedFoodsOf).map((food) => tidyLoggedFood(scaleLoggedFood(food, f)));
+}
+
 /** The log entry: on a planned meal's slot (like "ate something else"), or an extra meal on the day. */
 export function addedMealEntry(input: {
   dateKey: string;
@@ -70,6 +77,7 @@ export function addedMealEntry(input: {
     fat: Math.round(n.fat),
     fiber: Math.round(n.fiber),
     ...eatenMicros(input.lines, input.made, input.ate),
+    foods: eatenFoods(input.lines, input.made, input.ate),
   };
 }
 
@@ -142,6 +150,7 @@ export function recipeFromAddedMeal(input: {
     fat: Math.round(per.fat),
     fiber: Math.round(per.fiber),
     ...eatenMicros(input.lines, made, 1),
+    foods: eatenFoods(input.lines, made, 1),
     prepMinutes: 15,
     cookMinutes: 20,
     servings: made,

@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import type { AppState, useAppStore } from "@/store/useAppStore";
+import { trimUnitFoods } from "@/utils/foodRetention";
 import { buildExport, exportFileName } from "./exportData";
 import { decideFirstSignIn } from "./firstSignIn";
 import {
@@ -133,6 +134,12 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   }
 
   const values = () => toUnits(store.getState());
+  /**
+   * Foods older than 90 days go after a merge, never before: trimmed first, a device that was away for months would
+   * look like it edited its old copy, which could win over another device's real edit.
+   */
+  const tidy = (key: string, value: unknown) => trimUnitFoods(key, value, store.getState().todayDateKey);
+  const tidied = (vals: Record<string, unknown>) => Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, tidy(k, v)]));
 
   /** Note the time of every change (also while offline), so merges compare real edit times. */
   function stamp(): boolean {
@@ -200,7 +207,9 @@ export function createSyncEngine(deps: SyncEngineDeps) {
   async function firstLink(userId: string, email: string, row: RemoteRow | null): Promise<boolean> {
     let local = values();
     const remoteValues = row ? liveValues(row.doc) : null;
-    let action = decideFirstSignIn(local, remoteValues);
+    // Old foods trimmed on one side only aren't different data.
+    const decide = () => decideFirstSignIn(tidied(local), remoteValues && tidied(remoteValues));
+    let action = decide();
     if (action === "download" || action === "merge") {
       // An account saved on this device before accounts synced: use it as this device's data once.
       const legacy = deps.legacyStateFor?.(email);
@@ -213,7 +222,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
           applying = false;
         }
         local = values();
-        action = decideFirstSignIn(local, remoteValues);
+        action = decide();
       }
     }
     if (action === "ask") {
@@ -256,6 +265,7 @@ export function createSyncEngine(deps: SyncEngineDeps) {
         row?.doc ?? null,
         now(),
         loadBase(),
+        tidy,
       );
       if (localChanged) {
         // Something changed on this device while we were waiting: start over with it.

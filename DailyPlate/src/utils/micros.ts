@@ -31,13 +31,18 @@ export function microsForFdc(fdcId: number | null | undefined, grams: number): M
   return per ? scaleAmounts(per, grams / 100) : {};
 }
 
+/** The USDA number whose values a stored ingredient uses. */
+export function fdcIdOf(name: string): number | null {
+  const food = matchIngredient(name);
+  return food?.id === "soy-sauce" && /low.sodium/i.test(name) ? LOW_SODIUM_SOY : (food?.fdcId ?? null);
+}
+
 /** Nutrients for a gram amount of a stored ingredient; null when the food isn't matched. */
 export function partForGrams(name: string, grams: number | null): FoodPart | null {
   const food = matchIngredient(name);
   const n = food && grams != null ? nutritionForGrams(name, grams) : null;
   if (!food || !n || grams == null) return null;
-  const fdcId = food.id === "soy-sauce" && /low.sodium/i.test(name) ? LOW_SODIUM_SOY : food.fdcId;
-  return { kcal: n.calories, micros: microsForFdc(fdcId, grams * edibleFractionOf(name)) };
+  return { kcal: n.calories, micros: microsForFdc(fdcIdOf(name), grams * edibleFractionOf(name)) };
 }
 
 /** A food's nutrients per serving. Labels scanned before Dec 2026 kept sodium on its own. */
