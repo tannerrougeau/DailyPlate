@@ -7,6 +7,7 @@ import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/type
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
+import { shortName } from "@/utils/foodName";
 import { describedMatch, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -22,7 +23,6 @@ import {
   recentFoods,
   savedFood,
   scannedLine,
-  shortName,
   sizedLine,
   withPortions,
   type BuilderLine,
@@ -317,7 +317,7 @@ export function MealBuilder({
                   key={f.id}
                   type="button"
                   onClick={() => addFood(f)}
-                  className="min-h-[40px] max-w-full truncate rounded-full border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="min-h-[40px] max-w-full rounded-2xl border border-slate-200 px-3 py-1.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   + {shortName(f.name)}
                 </button>

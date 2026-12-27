@@ -95,15 +95,6 @@
       2707375,
       2707373
     ],
-    "pasta": [
-      2708357
-    ],
-    "spaghetti": [
-      2708357
-    ],
-    "cooked pasta": [
-      2708357
-    ],
     "coffee": [
       2710375
     ],
@@ -146,20 +137,6 @@
       175168,
       171998
     ],
-    "rice": [
-      2708408,
-      2708414
-    ],
-    "cooked rice": [
-      2708408,
-      2708414
-    ],
-    "white rice": [
-      2708408
-    ],
-    "brown rice": [
-      2708414
-    ],
     "wine": [
       2710688,
       2710689
@@ -173,8 +150,501 @@
     ],
     "salt": [
       173468
+    ],
+    "rice": [
+      168878,
+      169704
+    ],
+    "salted rice": [
+      169753,
+      2708414
+    ],
+    "white rice": [
+      168878
+    ],
+    "salted white rice": [
+      169753
+    ],
+    "long grain rice": [
+      168878
+    ],
+    "salted long grain rice": [
+      169753
+    ],
+    "long grain white rice": [
+      168878
+    ],
+    "salted long grain white rice": [
+      169753
+    ],
+    "jasmine rice": [
+      168878
+    ],
+    "salted jasmine rice": [
+      169753
+    ],
+    "basmati rice": [
+      168878
+    ],
+    "salted basmati rice": [
+      169753
+    ],
+    "white jasmine rice": [
+      168878
+    ],
+    "salted white jasmine rice": [
+      169753
+    ],
+    "white basmati rice": [
+      168878
+    ],
+    "salted white basmati rice": [
+      169753
+    ],
+    "brown rice": [
+      169704
+    ],
+    "salted brown rice": [
+      2708414
+    ],
+    "long grain brown rice": [
+      169704
+    ],
+    "salted long grain brown rice": [
+      2708414
+    ],
+    "brown basmati rice": [
+      169704
+    ],
+    "salted brown basmati rice": [
+      2708414
+    ],
+    "brown jasmine rice": [
+      169704
+    ],
+    "salted brown jasmine rice": [
+      2708414
+    ],
+    "sushi rice": [
+      168882
+    ],
+    "salted sushi rice": [
+      169753
+    ],
+    "short grain rice": [
+      168882
+    ],
+    "salted short grain rice": [
+      169753
+    ],
+    "short grain white rice": [
+      168882
+    ],
+    "salted short grain white rice": [
+      169753
+    ],
+    "sticky rice": [
+      169711
+    ],
+    "salted sticky rice": [
+      2708422
+    ],
+    "glutinous rice": [
+      169711
+    ],
+    "salted glutinous rice": [
+      2708422
+    ],
+    "wild rice": [
+      168897
+    ],
+    "salted wild rice": [
+      2708424
+    ],
+    "pasta": [
+      169737
+    ],
+    "salted pasta": [
+      169751
+    ],
+    "spaghetti": [
+      169737
+    ],
+    "salted spaghetti": [
+      169751
+    ],
+    "macaroni": [
+      169737
+    ],
+    "salted macaroni": [
+      169751
+    ],
+    "elbow macaroni": [
+      169737
+    ],
+    "salted elbow macaroni": [
+      169751
+    ],
+    "penne": [
+      169737
+    ],
+    "salted penne": [
+      169751
+    ],
+    "penne pasta": [
+      169737
+    ],
+    "salted penne pasta": [
+      169751
+    ],
+    "rotini": [
+      169737
+    ],
+    "salted rotini": [
+      169751
+    ],
+    "fusilli": [
+      169737
+    ],
+    "salted fusilli": [
+      169751
+    ],
+    "rigatoni": [
+      169737
+    ],
+    "salted rigatoni": [
+      169751
+    ],
+    "linguine": [
+      169737
+    ],
+    "salted linguine": [
+      169751
+    ],
+    "fettuccine": [
+      169737
+    ],
+    "salted fettuccine": [
+      169751
+    ],
+    "angel hair": [
+      169737
+    ],
+    "salted angel hair": [
+      169751
+    ],
+    "angel hair pasta": [
+      169737
+    ],
+    "salted angel hair pasta": [
+      169751
+    ],
+    "farfalle": [
+      169737
+    ],
+    "salted farfalle": [
+      169751
+    ],
+    "bow tie pasta": [
+      169737
+    ],
+    "salted bow tie pasta": [
+      169751
+    ],
+    "white pasta": [
+      169737
+    ],
+    "salted white pasta": [
+      169751
+    ],
+    "spaghetti noodle": [
+      169737
+    ],
+    "salted spaghetti noodle": [
+      169751
+    ],
+    "pasta noodle": [
+      169737
+    ],
+    "salted pasta noodle": [
+      169751
+    ],
+    "whole wheat pasta": [
+      168910
+    ],
+    "salted whole wheat pasta": [
+      2708358
+    ],
+    "whole wheat spaghetti": [
+      168910
+    ],
+    "salted whole wheat spaghetti": [
+      2708358
+    ],
+    "whole wheat penne": [
+      168910
+    ],
+    "salted whole wheat penne": [
+      2708358
+    ],
+    "whole grain pasta": [
+      168916
+    ],
+    "salted whole grain pasta": [
+      2708358
+    ],
+    "whole grain spaghetti": [
+      168916
+    ],
+    "salted whole grain spaghetti": [
+      2708358
+    ],
+    "noodle": [
+      169732
+    ],
+    "salted noodle": [
+      168919
+    ],
+    "egg noodle": [
+      169732
+    ],
+    "salted egg noodle": [
+      168919
+    ],
+    "rice noodle": [
+      168914
+    ],
+    "salted rice noodle": [
+      2708356
+    ],
+    "oatmeal": [
+      173905
+    ],
+    "salted oatmeal": [
+      171675
+    ],
+    "cooked oat": [
+      173905
+    ],
+    "salted cooked oat": [
+      171675
+    ],
+    "cooked rolled oat": [
+      173905
+    ],
+    "salted cooked rolled oat": [
+      171675
+    ],
+    "porridge": [
+      173905
+    ],
+    "salted porridge": [
+      171675
+    ],
+    "quinoa": [
+      168917
+    ],
+    "salted quinoa": [
+      2708400
+    ],
+    "couscous": [
+      169700
+    ],
+    "salted couscous": [
+      2708441
+    ],
+    "bulgur": [
+      170287
+    ],
+    "salted bulgur": [
+      2708438
+    ],
+    "bulgur wheat": [
+      170287
+    ],
+    "salted bulgur wheat": [
+      2708438
+    ],
+    "barley": [
+      170285
+    ],
+    "salted barley": [
+      2708361
+    ],
+    "pearl barley": [
+      170285
+    ],
+    "salted pearl barley": [
+      2708361
+    ],
+    "pearled barley": [
+      170285
+    ],
+    "salted pearled barley": [
+      2708361
+    ],
+    "millet": [
+      168871
+    ],
+    "salted millet": [
+      2708377
+    ],
+    "buckwheat": [
+      170686
+    ],
+    "salted buckwheat": [
+      2708362
+    ],
+    "buckwheat groat": [
+      170686
+    ],
+    "salted buckwheat groat": [
+      2708362
+    ],
+    "kasha": [
+      170686
+    ],
+    "salted kasha": [
+      2708362
+    ],
+    "grit": [
+      171655
+    ],
+    "salted grit": [
+      171671
+    ],
+    "corn grit": [
+      171655
+    ],
+    "salted corn grit": [
+      171671
+    ],
+    "polenta": [
+      171672
+    ],
+    "salted polenta": [
+      171673
+    ],
+    "yellow grit": [
+      171672
+    ],
+    "salted yellow grit": [
+      171673
+    ],
+    "cream of wheat": [
+      171657
+    ],
+    "salted cream of wheat": [
+      173915
     ]
   },
+  "grains": [
+    "rice",
+    "white rice",
+    "long grain rice",
+    "long grain white rice",
+    "jasmine rice",
+    "basmati rice",
+    "white jasmine rice",
+    "white basmati rice",
+    "brown rice",
+    "long grain brown rice",
+    "brown basmati rice",
+    "brown jasmine rice",
+    "sushi rice",
+    "short grain rice",
+    "short grain white rice",
+    "sticky rice",
+    "glutinous rice",
+    "wild rice",
+    "pasta",
+    "spaghetti",
+    "macaroni",
+    "elbow macaroni",
+    "penne",
+    "penne pasta",
+    "rotini",
+    "fusilli",
+    "rigatoni",
+    "linguine",
+    "fettuccine",
+    "angel hair",
+    "angel hair pasta",
+    "farfalle",
+    "bow tie pasta",
+    "white pasta",
+    "spaghetti noodle",
+    "pasta noodle",
+    "whole wheat pasta",
+    "whole wheat spaghetti",
+    "whole wheat penne",
+    "whole grain pasta",
+    "whole grain spaghetti",
+    "noodle",
+    "egg noodle",
+    "rice noodle",
+    "oatmeal",
+    "cooked oat",
+    "cooked rolled oat",
+    "porridge",
+    "quinoa",
+    "couscous",
+    "bulgur",
+    "bulgur wheat",
+    "barley",
+    "pearl barley",
+    "pearled barley",
+    "millet",
+    "buckwheat",
+    "buckwheat groat",
+    "kasha",
+    "grit",
+    "corn grit",
+    "polenta",
+    "yellow grit",
+    "cream of wheat"
+  ],
+  "saltedGrainIds": [
+    169753,
+    2708414,
+    2708422,
+    2708424,
+    169751,
+    2708358,
+    168919,
+    2708356,
+    171675,
+    2708400,
+    2708441,
+    2708438,
+    2708361,
+    2708377,
+    2708362,
+    171671,
+    171673,
+    173915,
+    2708402,
+    2708403,
+    2708408,
+    2708409,
+    2708423,
+    2708357,
+    2708352,
+    2708353,
+    2708380,
+    2708399,
+    2708440,
+    2708363,
+    2708364,
+    2708365,
+    2708373,
+    2708374,
+    2708433,
+    2708434,
+    168935,
+    172014,
+    169762
+  ],
   "foods": {
     "167827": {
       "fdcId": 167827,
@@ -205,6 +675,250 @@
         }
       }
     },
+    "168871": {
+      "fdcId": 168871,
+      "description": "Millet, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 119,
+        "protein": 3.51,
+        "carbs": 23.67,
+        "fat": 1,
+        "fiber": 1.3,
+        "micros": {
+          "calcium": 3,
+          "iron": 0.63,
+          "potassium": 62,
+          "magnesium": 44,
+          "zinc": 0.91,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0.3,
+          "vitaminB12": 0,
+          "sodium": 2,
+          "saturatedFat": 0.172,
+          "vitaminD": 0,
+          "folate": 19
+        }
+      }
+    },
+    "168878": {
+      "fdcId": 168878,
+      "description": "Rice, white, long-grain, regular, enriched, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 130,
+        "protein": 2.69,
+        "carbs": 28.17,
+        "fat": 0.28,
+        "fiber": 0.4,
+        "micros": {
+          "calcium": 10,
+          "iron": 1.2,
+          "potassium": 35,
+          "magnesium": 12,
+          "zinc": 0.49,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.04,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 1,
+          "saturatedFat": 0.077,
+          "vitaminD": 0,
+          "folate": 97
+        }
+      }
+    },
+    "168882": {
+      "fdcId": 168882,
+      "description": "Rice, white, short-grain, enriched, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 130,
+        "protein": 2.36,
+        "carbs": 28.73,
+        "fat": 0.19,
+        "fiber": null,
+        "micros": {
+          "calcium": 1,
+          "iron": 1.46,
+          "potassium": 26,
+          "magnesium": 8,
+          "zinc": 0.4,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminB12": 0,
+          "sodium": 0,
+          "saturatedFat": 0.051,
+          "vitaminD": 0,
+          "folate": 99
+        }
+      }
+    },
+    "168897": {
+      "fdcId": 168897,
+      "description": "Wild rice, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 101,
+        "protein": 3.99,
+        "carbs": 21.34,
+        "fat": 0.34,
+        "fiber": 1.8,
+        "micros": {
+          "calcium": 3,
+          "iron": 0.6,
+          "potassium": 101,
+          "magnesium": 32,
+          "zinc": 1.34,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.24,
+          "vitaminK": 0.5,
+          "vitaminB12": 0,
+          "sodium": 3,
+          "saturatedFat": 0.049,
+          "vitaminD": 0,
+          "folate": 26
+        }
+      }
+    },
+    "168910": {
+      "fdcId": 168910,
+      "description": "Pasta, whole-wheat, cooked (Includes foods for USDA's Food Distribution Program)",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 149,
+        "protein": 5.99,
+        "carbs": 30.07,
+        "fat": 1.71,
+        "fiber": 3.9,
+        "micros": {
+          "calcium": 13,
+          "iron": 1.72,
+          "potassium": 96,
+          "magnesium": 54,
+          "zinc": 1.34,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.23,
+          "vitaminK": 0.6,
+          "vitaminB12": 0,
+          "sodium": 4,
+          "saturatedFat": 0.243,
+          "vitaminD": 0,
+          "folate": 21
+        }
+      }
+    },
+    "168914": {
+      "fdcId": 168914,
+      "description": "Rice noodles, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 108,
+        "protein": 1.79,
+        "carbs": 24.01,
+        "fat": 0.2,
+        "fiber": 1,
+        "micros": {
+          "calcium": 4,
+          "iron": 0.14,
+          "potassium": 4,
+          "magnesium": 3,
+          "zinc": 0.25,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.03,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 19,
+          "saturatedFat": 0.023,
+          "vitaminD": 0,
+          "folate": 1
+        }
+      }
+    },
+    "168916": {
+      "fdcId": 168916,
+      "description": "Pasta, whole grain, 51% whole wheat, remaining unenriched semolina, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 159,
+        "protein": 5.82,
+        "carbs": 31.51,
+        "fat": 1.5,
+        "fiber": 4.6,
+        "micros": {
+          "calcium": 12,
+          "iron": 1.65,
+          "potassium": 77,
+          "magnesium": 45,
+          "zinc": 1.12,
+          "vitaminE": 0.1,
+          "sodium": 6,
+          "saturatedFat": 0.239,
+          "folate": 20
+        }
+      }
+    },
+    "168917": {
+      "fdcId": 168917,
+      "description": "Quinoa, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 120,
+        "protein": 4.4,
+        "carbs": 21.3,
+        "fat": 1.92,
+        "fiber": 2.8,
+        "micros": {
+          "calcium": 17,
+          "iron": 1.49,
+          "potassium": 172,
+          "magnesium": 64,
+          "zinc": 1.09,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.63,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 7,
+          "saturatedFat": 0.231,
+          "vitaminD": 0,
+          "folate": 42
+        }
+      }
+    },
+    "168919": {
+      "fdcId": 168919,
+      "description": "Noodles, egg, cooked, enriched, with added salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 138,
+        "protein": 4.54,
+        "carbs": 25.16,
+        "fat": 2.07,
+        "fiber": 1.2,
+        "micros": {
+          "calcium": 12,
+          "iron": 1.47,
+          "potassium": 38,
+          "magnesium": 21,
+          "zinc": 0.65,
+          "vitaminA": 6,
+          "vitaminC": 0,
+          "vitaminE": 0.17,
+          "vitaminK": 0,
+          "vitaminB12": 0.09,
+          "sodium": 165,
+          "saturatedFat": 0.419,
+          "folate": 138
+        }
+      }
+    },
     "169457": {
       "fdcId": 169457,
       "description": "Beef, top sirloin, steak, separable lean and fat, trimmed to 0\" fat, all grades, cooked, broiled",
@@ -231,6 +945,286 @@
           "vitaminD": 0.2,
           "folate": 9,
           "addedSugar": 0
+        }
+      }
+    },
+    "169700": {
+      "fdcId": 169700,
+      "description": "Couscous, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 112,
+        "protein": 3.79,
+        "carbs": 23.22,
+        "fat": 0.16,
+        "fiber": 1.4,
+        "micros": {
+          "calcium": 8,
+          "iron": 0.38,
+          "potassium": 58,
+          "magnesium": 8,
+          "zinc": 0.26,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.13,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 5,
+          "saturatedFat": 0.029,
+          "vitaminD": 0,
+          "folate": 15
+        }
+      }
+    },
+    "169704": {
+      "fdcId": 169704,
+      "description": "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 123,
+        "protein": 2.74,
+        "carbs": 25.58,
+        "fat": 0.97,
+        "fiber": 1.6,
+        "micros": {
+          "calcium": 3,
+          "iron": 0.56,
+          "potassium": 86,
+          "magnesium": 39,
+          "zinc": 0.71,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.17,
+          "vitaminK": 0.2,
+          "vitaminB12": 0,
+          "sodium": 4,
+          "saturatedFat": 0.26,
+          "vitaminD": 0,
+          "folate": 9
+        }
+      }
+    },
+    "169711": {
+      "fdcId": 169711,
+      "description": "Rice, white, glutinous, unenriched, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 97,
+        "protein": 2.02,
+        "carbs": 21.09,
+        "fat": 0.19,
+        "fiber": 1,
+        "micros": {
+          "calcium": 2,
+          "iron": 0.14,
+          "potassium": 10,
+          "magnesium": 5,
+          "zinc": 0.41,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.04,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 5,
+          "saturatedFat": 0.039,
+          "vitaminD": 0,
+          "folate": 1
+        }
+      }
+    },
+    "169732": {
+      "fdcId": 169732,
+      "description": "Noodles, egg, enriched, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 138,
+        "protein": 4.54,
+        "carbs": 25.16,
+        "fat": 2.07,
+        "fiber": 1.2,
+        "micros": {
+          "calcium": 12,
+          "iron": 1.47,
+          "potassium": 38,
+          "magnesium": 21,
+          "zinc": 0.65,
+          "vitaminA": 6,
+          "vitaminC": 0,
+          "vitaminE": 0.17,
+          "vitaminK": 0,
+          "vitaminB12": 0.09,
+          "sodium": 5,
+          "saturatedFat": 0.419,
+          "vitaminD": 0.1,
+          "folate": 138
+        }
+      }
+    },
+    "169737": {
+      "fdcId": 169737,
+      "description": "Pasta, cooked, enriched, without added salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 158,
+        "protein": 5.8,
+        "carbs": 30.86,
+        "fat": 0.93,
+        "fiber": 1.8,
+        "micros": {
+          "calcium": 7,
+          "iron": 1.28,
+          "potassium": 44,
+          "magnesium": 18,
+          "zinc": 0.51,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.06,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 1,
+          "saturatedFat": 0.176,
+          "vitaminD": 0,
+          "folate": 119
+        }
+      }
+    },
+    "169751": {
+      "fdcId": 169751,
+      "description": "Pasta, cooked, enriched, with added salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 157,
+        "protein": 5.8,
+        "carbs": 30.59,
+        "fat": 0.93,
+        "fiber": 1.8,
+        "micros": {
+          "calcium": 7,
+          "iron": 1.28,
+          "potassium": 44,
+          "magnesium": 18,
+          "zinc": 0.51,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.06,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 131,
+          "saturatedFat": 0.176,
+          "vitaminD": 0,
+          "folate": 119
+        }
+      }
+    },
+    "169753": {
+      "fdcId": 169753,
+      "description": "Rice, white, long-grain, regular, cooked, enriched, with salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 130,
+        "protein": 2.69,
+        "carbs": 28.17,
+        "fat": 0.28,
+        "fiber": 0.4,
+        "micros": {
+          "calcium": 10,
+          "iron": 1.2,
+          "potassium": 35,
+          "magnesium": 12,
+          "zinc": 0.49,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.04,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 382,
+          "saturatedFat": 0.077,
+          "vitaminD": 0,
+          "folate": 97
+        }
+      }
+    },
+    "170285": {
+      "fdcId": 170285,
+      "description": "Barley, pearled, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 123,
+        "protein": 2.26,
+        "carbs": 28.22,
+        "fat": 0.44,
+        "fiber": 3.8,
+        "micros": {
+          "calcium": 11,
+          "iron": 1.33,
+          "potassium": 93,
+          "magnesium": 22,
+          "zinc": 0.82,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.01,
+          "vitaminK": 0.8,
+          "vitaminB12": 0,
+          "sodium": 3,
+          "saturatedFat": 0.093,
+          "vitaminD": 0,
+          "folate": 16
+        }
+      }
+    },
+    "170287": {
+      "fdcId": 170287,
+      "description": "Bulgur, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 83,
+        "protein": 3.08,
+        "carbs": 18.58,
+        "fat": 0.24,
+        "fiber": 4.5,
+        "micros": {
+          "calcium": 10,
+          "iron": 0.96,
+          "potassium": 68,
+          "magnesium": 32,
+          "zinc": 0.57,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.01,
+          "vitaminK": 0.5,
+          "vitaminB12": 0,
+          "sodium": 5,
+          "saturatedFat": 0.042,
+          "vitaminD": 0,
+          "folate": 18
+        }
+      }
+    },
+    "170686": {
+      "fdcId": 170686,
+      "description": "Buckwheat groats, roasted, cooked",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 92,
+        "protein": 3.38,
+        "carbs": 19.94,
+        "fat": 0.62,
+        "fiber": 2.7,
+        "micros": {
+          "calcium": 7,
+          "iron": 0.8,
+          "potassium": 88,
+          "magnesium": 51,
+          "zinc": 0.61,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.09,
+          "vitaminK": 1.9,
+          "vitaminB12": 0,
+          "sodium": 4,
+          "saturatedFat": 0.134,
+          "vitaminD": 0,
+          "folate": 14
         }
       }
     },
@@ -345,6 +1339,172 @@
           "saturatedFat": 0.992,
           "vitaminD": 0,
           "addedSugar": 0
+        }
+      }
+    },
+    "171655": {
+      "fdcId": 171655,
+      "description": "Cereals, corn grits, white, regular and quick, enriched, cooked with water, without salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 71,
+        "protein": 1.71,
+        "carbs": 14.76,
+        "fat": 0.46,
+        "fiber": 0.8,
+        "micros": {
+          "calcium": 1,
+          "iron": 0.57,
+          "potassium": 27,
+          "magnesium": 7,
+          "zinc": 0.18,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.03,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 2,
+          "saturatedFat": 0.066,
+          "vitaminD": 0,
+          "folate": 38
+        }
+      }
+    },
+    "171657": {
+      "fdcId": 171657,
+      "description": "Cereals, CREAM OF WHEAT, regular (10 minute), cooked with water, without salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 50,
+        "protein": 1.44,
+        "carbs": 10.52,
+        "fat": 0.21,
+        "fiber": 0.5,
+        "micros": {
+          "calcium": 87,
+          "iron": 3.74,
+          "potassium": 16,
+          "magnesium": 5,
+          "zinc": 0.13,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 6,
+          "saturatedFat": 0.033,
+          "vitaminD": 0,
+          "folate": 18
+        }
+      }
+    },
+    "171671": {
+      "fdcId": 171671,
+      "description": "Cereals, corn grits, white, regular and quick, enriched, cooked with water, with salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 71,
+        "protein": 1.71,
+        "carbs": 14.76,
+        "fat": 0.46,
+        "fiber": 0.8,
+        "micros": {
+          "calcium": 1,
+          "iron": 0.57,
+          "potassium": 27,
+          "magnesium": 7,
+          "zinc": 0.18,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.03,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 223,
+          "saturatedFat": 0.066,
+          "vitaminD": 0,
+          "folate": 38
+        }
+      }
+    },
+    "171672": {
+      "fdcId": 171672,
+      "description": "Cereals, corn grits, yellow, regular and quick, enriched, cooked with water, without salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 65,
+        "protein": 1.23,
+        "carbs": 13.86,
+        "fat": 0.39,
+        "fiber": 0.7,
+        "micros": {
+          "calcium": 1,
+          "iron": 0.57,
+          "potassium": 22,
+          "magnesium": 5,
+          "zinc": 0.14,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 2,
+          "saturatedFat": 0.06,
+          "folate": 37
+        }
+      }
+    },
+    "171673": {
+      "fdcId": 171673,
+      "description": "Cereals, corn grits, yellow, regular, quick, enriched, cooked with water, with salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 65,
+        "protein": 1.23,
+        "carbs": 13.86,
+        "fat": 0.39,
+        "fiber": 0.7,
+        "micros": {
+          "calcium": 1,
+          "iron": 0.57,
+          "potassium": 22,
+          "magnesium": 5,
+          "zinc": 0.14,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 223,
+          "saturatedFat": 0.06,
+          "vitaminD": 0,
+          "folate": 37
+        }
+      }
+    },
+    "171675": {
+      "fdcId": 171675,
+      "description": "Cereals, oats, regular and quick and instant, unenriched, cooked with water (includes boiling and microwaving), with salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 71,
+        "protein": 2.54,
+        "carbs": 12,
+        "fat": 1.52,
+        "fiber": 1.7,
+        "micros": {
+          "calcium": 9,
+          "iron": 0.9,
+          "potassium": 70,
+          "magnesium": 27,
+          "zinc": 1,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.08,
+          "vitaminK": 0.3,
+          "vitaminB12": 0,
+          "sodium": 71,
+          "saturatedFat": 0.31,
+          "folate": 6
         }
       }
     },
@@ -514,6 +1674,62 @@
           "vitaminD": 0,
           "folate": 0,
           "addedSugar": 0
+        }
+      }
+    },
+    "173905": {
+      "fdcId": 173905,
+      "description": "Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 71,
+        "protein": 2.54,
+        "carbs": 12,
+        "fat": 1.52,
+        "fiber": 1.7,
+        "micros": {
+          "calcium": 9,
+          "iron": 0.9,
+          "potassium": 70,
+          "magnesium": 27,
+          "zinc": 1,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.08,
+          "vitaminK": 0.3,
+          "vitaminB12": 0,
+          "sodium": 4,
+          "saturatedFat": 0.31,
+          "vitaminD": 0,
+          "folate": 6
+        }
+      }
+    },
+    "173915": {
+      "fdcId": 173915,
+      "description": "Cereals, CREAM OF WHEAT, regular (10 minute), cooked with water, with salt",
+      "dataType": "SR Legacy",
+      "per100g": {
+        "calories": 50,
+        "protein": 1.46,
+        "carbs": 10.66,
+        "fat": 0.21,
+        "fiber": 0.5,
+        "micros": {
+          "calcium": 89,
+          "iron": 3.99,
+          "potassium": 17,
+          "magnesium": 5,
+          "zinc": 0.13,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 129,
+          "saturatedFat": 0.033,
+          "vitaminD": 0,
+          "folate": 25
         }
       }
     },
@@ -923,59 +2139,171 @@
         }
       }
     },
-    "2708357": {
-      "fdcId": 2708357,
-      "description": "Pasta, cooked",
+    "2708356": {
+      "fdcId": 2708356,
+      "description": "Rice noodles, cooked",
       "dataType": "Survey (FNDDS)",
       "per100g": {
-        "calories": 157,
-        "protein": 5.76,
-        "carbs": 30.7,
-        "fat": 0.92,
-        "fiber": 1.8,
+        "calories": 107,
+        "protein": 1.78,
+        "carbs": 23.9,
+        "fat": 0.2,
+        "fiber": 1,
         "micros": {
-          "calcium": 7,
-          "iron": 1.27,
-          "potassium": 44,
-          "magnesium": 18,
-          "zinc": 0.51,
+          "calcium": 4,
+          "iron": 0.14,
+          "potassium": 4,
+          "magnesium": 3,
+          "zinc": 0.25,
           "vitaminA": 0,
           "vitaminC": 0,
-          "vitaminE": 0.06,
+          "vitaminE": 0.03,
           "vitaminK": 0,
           "vitaminB12": 0,
-          "sodium": 232,
-          "saturatedFat": 0.175,
+          "sodium": 250,
+          "saturatedFat": 0.023,
           "vitaminD": 0,
-          "folate": 118
+          "folate": 1
         }
       }
     },
-    "2708408": {
-      "fdcId": 2708408,
-      "description": "Rice, white, cooked, no added fat",
+    "2708358": {
+      "fdcId": 2708358,
+      "description": "Pasta, whole grain, cooked",
       "dataType": "Survey (FNDDS)",
       "per100g": {
-        "calories": 129,
-        "protein": 2.67,
-        "carbs": 28,
-        "fat": 0.28,
-        "fiber": 0.4,
+        "calories": 148,
+        "protein": 5.95,
+        "carbs": 29.9,
+        "fat": 1.7,
+        "fiber": 3.9,
         "micros": {
-          "calcium": 10,
-          "iron": 1.19,
-          "potassium": 35,
-          "magnesium": 12,
-          "zinc": 0.49,
+          "calcium": 13,
+          "iron": 1.71,
+          "potassium": 95,
+          "magnesium": 54,
+          "zinc": 1.33,
           "vitaminA": 0,
           "vitaminC": 0,
-          "vitaminE": 0.04,
+          "vitaminE": 0.23,
+          "vitaminK": 0.6,
+          "vitaminB12": 0,
+          "sodium": 235,
+          "saturatedFat": 0.242,
+          "vitaminD": 0,
+          "folate": 21
+        }
+      }
+    },
+    "2708361": {
+      "fdcId": 2708361,
+      "description": "Barley",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 139,
+        "protein": 2.2,
+        "carbs": 27.2,
+        "fat": 2.74,
+        "fiber": 3.7,
+        "micros": {
+          "calcium": 11,
+          "iron": 1.28,
+          "potassium": 90,
+          "magnesium": 21,
+          "zinc": 0.79,
+          "vitaminA": 24,
+          "vitaminC": 0,
+          "vitaminE": 0.23,
+          "vitaminK": 2.1,
+          "vitaminB12": 0,
+          "sodium": 199,
+          "saturatedFat": 1.09,
+          "vitaminD": 0.1,
+          "folate": 16
+        }
+      }
+    },
+    "2708362": {
+      "fdcId": 2708362,
+      "description": "Buckwheat groats",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 118,
+        "protein": 3.24,
+        "carbs": 19,
+        "fat": 3.97,
+        "fiber": 2.6,
+        "micros": {
+          "calcium": 8,
+          "iron": 0.76,
+          "potassium": 85,
+          "magnesium": 49,
+          "zinc": 0.58,
+          "vitaminA": 35,
+          "vitaminC": 0,
+          "vitaminE": 0.41,
+          "vitaminK": 3.8,
+          "vitaminB12": 0,
+          "sodium": 170,
+          "saturatedFat": 1.58,
+          "vitaminD": 0.1,
+          "folate": 13
+        }
+      }
+    },
+    "2708377": {
+      "fdcId": 2708377,
+      "description": "Millet",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 118,
+        "protein": 3.5,
+        "carbs": 23.6,
+        "fat": 1,
+        "fiber": 1.3,
+        "micros": {
+          "calcium": 3,
+          "iron": 0.63,
+          "potassium": 62,
+          "magnesium": 44,
+          "zinc": 0.91,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.02,
+          "vitaminK": 0.3,
+          "vitaminB12": 0,
+          "sodium": 168,
+          "saturatedFat": 0.171,
+          "vitaminD": 0,
+          "folate": 19
+        }
+      }
+    },
+    "2708400": {
+      "fdcId": 2708400,
+      "description": "Quinoa, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 120,
+        "protein": 4.38,
+        "carbs": 21.2,
+        "fat": 1.91,
+        "fiber": 2.8,
+        "micros": {
+          "calcium": 17,
+          "iron": 1.48,
+          "potassium": 171,
+          "magnesium": 64,
+          "zinc": 1.09,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.63,
           "vitaminK": 0,
           "vitaminB12": 0,
-          "sodium": 245,
-          "saturatedFat": 0.077,
+          "sodium": 163,
+          "saturatedFat": 0.23,
           "vitaminD": 0,
-          "folate": 96
+          "folate": 42
         }
       }
     },
@@ -1004,6 +2332,118 @@
           "saturatedFat": 0.199,
           "vitaminD": 0,
           "folate": 5
+        }
+      }
+    },
+    "2708422": {
+      "fdcId": 2708422,
+      "description": "Rice, white, cooked, glutinous",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 96,
+        "protein": 2.01,
+        "carbs": 21,
+        "fat": 0.19,
+        "fiber": 1,
+        "micros": {
+          "calcium": 2,
+          "iron": 0.14,
+          "potassium": 10,
+          "magnesium": 5,
+          "zinc": 0.41,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.04,
+          "vitaminK": 0,
+          "vitaminB12": 0,
+          "sodium": 227,
+          "saturatedFat": 0.039,
+          "vitaminD": 0,
+          "folate": 1
+        }
+      }
+    },
+    "2708424": {
+      "fdcId": 2708424,
+      "description": "Rice, wild, 100%, cooked, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 100,
+        "protein": 3.97,
+        "carbs": 21.2,
+        "fat": 0.34,
+        "fiber": 1.8,
+        "micros": {
+          "calcium": 3,
+          "iron": 0.6,
+          "potassium": 100,
+          "magnesium": 32,
+          "zinc": 1.33,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.24,
+          "vitaminK": 0.5,
+          "vitaminB12": 0,
+          "sodium": 238,
+          "saturatedFat": 0.049,
+          "vitaminD": 0,
+          "folate": 26
+        }
+      }
+    },
+    "2708438": {
+      "fdcId": 2708438,
+      "description": "Bulgur, no added fat",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 83,
+        "protein": 3.06,
+        "carbs": 18.5,
+        "fat": 0.24,
+        "fiber": 4.5,
+        "micros": {
+          "calcium": 10,
+          "iron": 0.96,
+          "potassium": 68,
+          "magnesium": 32,
+          "zinc": 0.57,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.01,
+          "vitaminK": 0.5,
+          "vitaminB12": 0,
+          "sodium": 219,
+          "saturatedFat": 0.042,
+          "vitaminD": 0,
+          "folate": 18
+        }
+      }
+    },
+    "2708441": {
+      "fdcId": 2708441,
+      "description": "Couscous, plain, cooked",
+      "dataType": "Survey (FNDDS)",
+      "per100g": {
+        "calories": 111,
+        "protein": 3.77,
+        "carbs": 23.1,
+        "fat": 0.16,
+        "fiber": 1.4,
+        "micros": {
+          "calcium": 8,
+          "iron": 0.38,
+          "potassium": 58,
+          "magnesium": 8,
+          "zinc": 0.26,
+          "vitaminA": 0,
+          "vitaminC": 0,
+          "vitaminE": 0.13,
+          "vitaminK": 0.1,
+          "vitaminB12": 0,
+          "sodium": 189,
+          "saturatedFat": 0.029,
+          "vitaminD": 0,
+          "folate": 15
         }
       }
     },

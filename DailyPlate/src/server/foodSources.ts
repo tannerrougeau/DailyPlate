@@ -5,6 +5,7 @@
  */
 import type { FoodItem, FoodPortion } from "../utils/foodTypes";
 import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
+import { commonFormIds, isUnaskedSalt, plainGrain } from "../utils/commonForms";
 import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
 import { roundMicro, toMicroUnit, usdaMicros, type Micros, type UsdaNutrientRow } from "../utils/usdaNutrients";
@@ -88,7 +89,10 @@ export function tidyUsdaName(food: Pick<UsdaFood, "description" | "dataType" | "
   brand?: string;
 } {
   // "NFS" (not further specified) is a USDA note, not a brand: "Butter, NFS" → "Butter".
-  const desc = food.description.trim().replace(/,\s*NFS$/, "");
+  const desc = food.description
+    .trim()
+    .replace(/,\s*NFS$/, "")
+    .replace(/\s*\(Includes foods for USDA's Food Distribution Program\)/i, "");
   const brandRaw = food.brandName || food.brandOwner || "";
   if (food.dataType === "Branded") {
     const brandKey = brandRaw.trim().toLowerCase();
@@ -111,6 +115,11 @@ export function tidyUsdaName(food: Pick<UsdaFood, "description" | "dataType" | "
     return { name: paren[1]!.trim() };
   }
   const parts = desc.split(/,\s*/);
+  // A hot cereal's name in capitals isn't a maker: "Cereals, CREAM OF WHEAT, 1 minute cook time, dry".
+  if (/^cereals$/i.test(parts[0]!) && parts.length >= 3 && isAllCaps(parts[1]!) && /^[a-z\d]/.test(parts[2]!)) {
+    const product = tidyCase(parts[1]!).replace(/\bOf\b/g, "of");
+    return { name: [product, ...parts.slice(2)].join(", ") };
+  }
   // SR Legacy branded: "Category, BRAND OWNER, PRODUCT…"
   if (parts.length >= 3 && isAllCaps(parts[1]!) && parts[1]!.split(/\s+/).length >= 2) {
     const owner = parts[1]!.replace(/\s+(US|USA|INC\.?|LLC)$/i, "");
@@ -144,12 +153,9 @@ type CommonForm = {
   dataType: string;
   per100g: { calories: number; protein: number; carbs: number | null; fat: number | null; fiber: number | null; micros: Micros };
 };
-const COMMON_FORMS = commonForms as { queries: Record<string, number[]>; foods: Record<string, CommonForm> };
+const COMMON_FORMS = commonForms as unknown as { foods: Record<string, CommonForm> };
 
-/** USDA IDs of the common prepared forms for a plain food name, in the order shown ("eggs" → scrambled, fried, …). */
-export function commonFormIds(query: string): string[] {
-  return (COMMON_FORMS.queries[queryKey(query)] ?? []).map(String);
-}
+export { commonFormIds };
 
 /** The common prepared forms for a query as generic USDA foods (per 100 g, portions from USDA details). */
 export function commonFormItems(query: string): FoodItem[] {
@@ -210,6 +216,7 @@ export function rankAndDedupe(query: string, foods: FoodItem[], opts: { brandSea
     return matches || brandMatch ? 2 : 3;
   };
   const ranked = foods
+    .filter((f) => !isUnaskedSalt(query, f))
     .map((f, i) => {
       const g = group(f);
       const within = g === 0 ? forms.indexOf(f.sourceId) : matchScore(query, f);
@@ -308,6 +315,13 @@ export function normalizePortions(portions: UsdaPortion[] | undefined): FoodPort
   return out;
 }
 
+/**
+ * USDA lists cooked pasta without salt only by shape ("1 cup lasagne", 116 g). Plain "1 cup" is its cup of cooked
+ * pasta (FNDDS 2708357, 2708358): 140 g.
+ */
+const PASTA_IDS = new Set(["169737", "169751", "168910", "168916"]);
+const PASTA_CUP: FoodPortion = { label: "1 cup, cooked", grams: 140 };
+
 /** What a food's own record adds to a search result: portions, and nutrients for `grams` of it (null: one serving). */
 export type SourceDetails = { portions: FoodPortion[]; nutrients: { grams: number | null; fiber?: number; micros: Micros } | null };
 
@@ -319,7 +333,7 @@ export async function usdaDetails(fdcId: string, apiKey: string, fetchImpl: Fetc
   if (!res.ok) throw new Error(`USDA details failed (${res.status})`);
   const body = (await res.json()) as { foodPortions?: UsdaPortion[]; foodNutrients?: UsdaNutrientRow[] };
   return {
-    portions: normalizePortions(body.foodPortions),
+    portions: [...(PASTA_IDS.has(fdcId) ? [PASTA_CUP] : []), ...normalizePortions(body.foodPortions)],
     nutrients: body.foodNutrients ? { grams: 100, ...usdaFoodMicros(Number(fdcId), body.foodNutrients) } : null,
   };
 }
@@ -689,7 +703,8 @@ export async function searchRemote(
     }
   }
   // Common prepared forms are saved USDA data, so they show even when USDA is down.
-  const forms = brandSearch ? [] : commonFormItems(query);
+  // "Cream of wheat" is a grain as well as a brand.
+  const forms = brandSearch && !plainGrain(query) ? [] : commonFormItems(query);
   const ranked = rankAndDedupe(query, [...forms, ...usda, ...off], { brandSearch });
   const results = brand ? brandFirst(asked, brand, [...ofBrand, ...off], ranked) : ranked;
   return {

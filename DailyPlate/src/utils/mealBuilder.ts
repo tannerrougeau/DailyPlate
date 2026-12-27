@@ -6,6 +6,7 @@
 import type { AddedLine } from "@/utils/addedMeal";
 import { partForGrams, scaledFoodMicros } from "@/utils/micros";
 import { applyPortion } from "@/utils/foodSearch";
+import { shortName } from "@/utils/foodName";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
@@ -434,20 +435,6 @@ export function recentFoods(myFoods: FoodItem[], limit = 8): FoodItem[] {
     if (out.length === limit) break;
   }
   return out;
-}
-
-const PLAIN_PART =
-  /^(whole|cooked|raw|nfs|dry heat|no added fat|skin not eaten|from raw|baked|broiled|or roasted|baked or broiled|as ingredient|salad or cooking|boneless|skinless|atlantic|pacific|farmed|wild|fat not added)$/i;
-
-/** "Egg, whole, cooked, scrambled" → "Egg, scrambled"; "Fish, salmon, baked or broiled" → "Salmon". */
-export function shortName(name: string): string {
-  const parts = name.split(/,\s*/).filter(Boolean);
-  let kept = parts.filter((p, i) => i === 0 || !PLAIN_PART.test(p.trim()));
-  if (kept.length > 1 && /^fish$/i.test(kept[0]!)) kept = kept.slice(1);
-  // "Egg omelet or scrambled egg" (USDA, no added fat) reads as "Scrambled egg".
-  if (/^egg omelet or scrambled egg$/i.test(kept[0]!)) kept[0] = "Scrambled egg";
-  const s = kept.slice(0, 2).join(", ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** The log's name when none is typed: "Egg, scrambled + Salmon + Olive oil". */

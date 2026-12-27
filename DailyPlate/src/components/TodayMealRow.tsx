@@ -247,13 +247,13 @@ export function TodayMealRow({
                 </span>
               )}
               {trackingEntry && trackingEntry.status !== "all" && (
-                <span className="truncate text-[10px] font-semibold normal-case tracking-normal text-slate-500">
+                <span className="min-w-0 break-words text-[10px] font-semibold normal-case tracking-normal text-slate-500">
                   {trackingLabel(trackingEntry)}
                 </span>
               )}
             </span>
             <span
-              className={`mt-0.5 block truncate text-sm font-bold leading-snug ${
+              className={`mt-0.5 block break-words text-sm font-bold leading-snug ${
                 skipped ? "text-slate-400 line-through" : "text-slate-900"
               }`}
             >
@@ -594,7 +594,7 @@ function TodayLogMenu({
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Log meal
             </p>
-            <h2 id="today-log-title" className="mt-0.5 truncate text-base font-bold text-slate-900">
+            <h2 id="today-log-title" className="mt-0.5 break-words text-base font-bold text-slate-900">
               {mealName}
             </h2>
           </div>
