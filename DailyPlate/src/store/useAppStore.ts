@@ -2929,6 +2929,80 @@ export function useTodayTotals() {
   return sumPlannedMacros(mealsForDate({ dailyPlans, plannedMeals, todayDateKey }, todayDateKey));
 }
 
+type SizingState = Pick<AppState, "userProfile" | "targets" | "lockedMeals" | "mealTracking" | "snackLogs">;
+
+/** One day's meals at their share of the targets, given what was logged, skipped and locked. */
+function resizeDay(s: SizingState, dateKey: string, meals: PlannedMeal[]): PlannedMeal[] {
+  if (!s.userProfile) return meals;
+  const prefs = splitPrefs(s.userProfile, slotsForMealsPerDay(s.userProfile));
+  const lockedSlots = new Set(
+    meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
+  );
+  // Meals already logged as eaten keep the amounts they were eaten at.
+  const day = s.mealTracking[dateKey] ?? {};
+  const fixedSlots = new Set([
+    ...meals
+      .filter((m) => {
+        const entry = day[m.slot];
+        return entry != null && entry.status !== "skipped";
+      })
+      .map((m) => m.slot),
+  ]);
+  // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
+  const movedSlots = new Set(
+    meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
+  );
+  const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
+  // D1: a logged meal counts at what was eaten (something else, or more or fewer servings).
+  const fixedNutrition = new Map<MealSlotId, DailyTargets>();
+  for (const m of meals) {
+    if (!fixedSlots.has(m.slot)) continue;
+    const n = loggedFixedNutrition(m, day[m.slot]);
+    if (n) fixedNutrition.set(m.slot, n);
+  }
+  return applyGoalPortions(meals, s.targets, {
+    fixedNutrition,
+    sizes: prefs.sizes,
+    declineFreed: prefs.declineFreed,
+    spread: prefs.spread,
+    customShares: prefs.custom,
+    pattern: prefs.pattern,
+    lockedSlots,
+    fixedSlots,
+    movedSlots,
+    extraFixed,
+    addOns: s.userProfile?.slotAddOns,
+    autoAddSides: s.userProfile?.autoAddSides === true,
+  });
+}
+
+/**
+ * D7: what re-balancing the rest of a day would change, without changing it. It counts everything extra logged that
+ * day and every skipped meal, so the meals left end up using what's left. `targets` are what a Yes turns on.
+ */
+export function previewRebalance(
+  s: SizingState,
+  dateKey: string,
+  meals: PlannedMeal[],
+): { targets: RebalanceTarget[]; meals: PlannedMeal[] } {
+  const tracking = s.mealTracking[dateKey] ?? {};
+  const snacks = s.snackLogs[dateKey] ?? [];
+  const skipped = meals.filter((m) => tracking[m.slot]?.status === "skipped" && !tracking[m.slot]?.rebalance).map((m) => m.slot);
+  const targets: RebalanceTarget[] = [
+    ...snacks.filter((e) => !e.rebalance).map((e) => ({ kind: "snack" as const, loggedAt: e.loggedAt })),
+    ...skipped.map((slot) => ({ kind: "slot" as const, slot })),
+  ];
+  const on: SizingState = {
+    ...s,
+    snackLogs: { ...s.snackLogs, [dateKey]: snacks.map((e) => withRebalance(e, true)) },
+    mealTracking: {
+      ...s.mealTracking,
+      [dateKey]: { ...tracking, ...Object.fromEntries(skipped.map((slot) => [slot, withRebalance(tracking[slot]!, true)])) },
+    },
+  };
+  return { targets, meals: resizeDay(on, dateKey, meals) };
+}
+
 /**
  * Goal-based portions: whenever plans, targets, the profile, meal locks, or logs change, re-size
  * today's and future meals to their share of the daily targets. Never changed: past days, kept
@@ -2939,48 +3013,7 @@ function portionedPlans(
   s: AppState,
 ): Pick<AppState, "dailyPlans" | "plannedMeals"> | null {
   if (!s.userProfile || !(s.targets.calories > 0)) return null;
-  const prefs = splitPrefs(s.userProfile, slotsForMealsPerDay(s.userProfile));
-  const resize = (dateKey: string, meals: PlannedMeal[]) => {
-    const lockedSlots = new Set(
-      meals.filter((m) => isMealLocked(s.lockedMeals, dateKey, m.slot)).map((m) => m.slot),
-    );
-    // Meals already logged as eaten keep the amounts they were eaten at.
-    const day = s.mealTracking[dateKey] ?? {};
-    const fixedSlots = new Set([
-      ...meals
-        .filter((m) => {
-          const entry = day[m.slot];
-          return entry != null && entry.status !== "skipped";
-        })
-        .map((m) => m.slot),
-    ]);
-    // D10: skipped with a Yes to moving its calories; D7: logged snacks with a Yes to re-balancing.
-    const movedSlots = new Set(
-      meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
-    );
-    const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
-    // D1: a logged meal counts at what was eaten (something else, or more or fewer servings).
-    const fixedNutrition = new Map<MealSlotId, DailyTargets>();
-    for (const m of meals) {
-      if (!fixedSlots.has(m.slot)) continue;
-      const n = loggedFixedNutrition(m, day[m.slot]);
-      if (n) fixedNutrition.set(m.slot, n);
-    }
-    return applyGoalPortions(meals, s.targets, {
-      fixedNutrition,
-      sizes: prefs.sizes,
-      declineFreed: prefs.declineFreed,
-      spread: prefs.spread,
-      customShares: prefs.custom,
-      pattern: prefs.pattern,
-      lockedSlots,
-      fixedSlots,
-      movedSlots,
-      extraFixed,
-      addOns: s.userProfile?.slotAddOns,
-      autoAddSides: s.userProfile?.autoAddSides === true,
-    });
-  };
+  const resize = (dateKey: string, meals: PlannedMeal[]) => resizeDay(s, dateKey, meals);
   let dailyChanged = false;
   let todayChanged = false;
   const nextDaily: Record<string, PlannedMeal[]> = {};

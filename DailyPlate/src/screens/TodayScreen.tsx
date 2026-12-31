@@ -20,7 +20,8 @@ import { dayNutrients } from "@/utils/dayNutrients";
 import { TodayProgressCard } from "@/components/TodayProgressCard";
 import { TodayMessage } from "@/components/TodayMessage";
 import { isMessageClosed } from "@/utils/closedMessages";
-import { useAppStore } from "@/store/useAppStore";
+import { previewRebalance, useAppStore } from "@/store/useAppStore";
+import { mealMacrosWithBeverage } from "@/utils/beverages";
 import { slotsForMealsPerDay } from "@/utils/generateDayPlan";
 import {
   freedShareNote,
@@ -32,7 +33,7 @@ import {
   splitPrefs,
 } from "@/utils/mealTargets";
 import { calorieFloorApplies } from "@/utils/tdee";
-import { openMeals, skipOfferText, slotList } from "@/utils/dayOffers";
+import { openMeals, rebalanceOffer, skipOfferText, slotList } from "@/utils/dayOffers";
 import {
   MealCeilingNotice,
   RebalanceOffer,
@@ -68,7 +69,8 @@ type UndoState = {
 
 /** D7 / D10: an open offer to re-balance today around a logged snack or a skipped meal. */
 type Offer =
-  | { kind: "snack"; loggedAt: string; text: string }
+  /** Its text is worked out as it's shown, from what would really change (P8). */
+  | { kind: "snack"; loggedAt: string }
   | { kind: "slot"; slot: MealSlotId; text: string }
   /** S10 (b): "Made the whole recipe?" */
   | { kind: "leftovers"; slot: MealSlotId; portionsCooked: number; text: string };
@@ -363,6 +365,31 @@ export function TodayScreen() {
     return fromDateKey(dateKey).toLocaleDateString(undefined, { weekday: "short" });
   }
 
+  const isBoughtToday = (slot: MealSlotId) => {
+    const s = useAppStore.getState();
+    return isBoughtMeal(s.userProfile, s.slotSourceOverrides, todayDateKey, slot);
+  };
+
+  /** D7: what a Yes would do to the meals left, in words, and the logs it re-balances around. */
+  function restOfToday() {
+    const s = useAppStore.getState();
+    const preview = previewRebalance(s, todayDateKey, sortedMeals);
+    // A bought meal shows its target; the others show the plate as it's sized.
+    const shown = (m: PlannedMeal | undefined) =>
+      !m ? 0 : isBoughtToday(m.slot) ? (m.portion?.target.calories ?? 0) : mealMacrosWithBeverage(m).calories;
+    const open = openMealsExcept(null);
+    const changes = open.map((m) => ({
+      slot: m.slot,
+      before: Math.round(shown(m)),
+      after: Math.round(shown(preview.meals.find((x) => x.slot === m.slot))),
+    }));
+    const fixed = sortedMeals
+      .filter((m) => !dayTracking?.[m.slot] && !open.includes(m))
+      .reduce((a, m) => a + shown(m), 0);
+    const offer = rebalanceOffer(changes, remainingToday(targets, eaten).calories, fixed);
+    return offer && { ...offer, targets: preview.targets };
+  }
+
   function acceptOffer(o: Offer) {
     setOffer(null);
     if (o.kind === "leftovers") {
@@ -385,10 +412,11 @@ export function TodayScreen() {
         undo: () => setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, false),
       });
     } else {
-      setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, true);
+      const on = restOfToday()?.targets ?? [];
+      for (const t of on) setRebalance(todayDateKey, t, true);
       showUndo({
         message: "The rest of today now fits",
-        undo: () => setRebalance(todayDateKey, { kind: "snack", loggedAt: o.loggedAt }, false),
+        undo: () => on.forEach((t) => setRebalance(todayDateKey, t, false)),
       });
     }
   }
@@ -425,13 +453,11 @@ export function TodayScreen() {
     // D7: offer to re-balance the rest of the day; nothing changes without a Yes.
     const kcal = Math.round(entry.calories ?? 0);
     if (kcal > 0 && openMealsExcept(null).length > 0) {
-      setOffer({
-        kind: "snack",
-        loggedAt: entry.loggedAt,
-        text: `Re-balance the rest of today? Your open meals get about ${(Math.round(kcal / 10) * 10).toLocaleString()} kcal smaller to stay on target.`,
-      });
+      setOffer({ kind: "snack", loggedAt: entry.loggedAt });
     }
   }
+
+  const snackOffer = offer?.kind === "snack" ? restOfToday() : null;
 
   return (
     <div className="mx-auto max-w-lg px-4 pb-32 pt-3 lg:max-w-5xl lg:pb-12">
@@ -576,10 +602,11 @@ export function TodayScreen() {
           </ul>
         )}
 
-        {offer && (
+        {offer && (offer.kind !== "snack" || snackOffer) && (
           <RebalanceOffer
-            text={offer.text}
-            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Place leftovers" : "Make the rest fit"}
+            text={offer.kind === "snack" ? snackOffer!.text : offer.text}
+            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Place leftovers" : snackOffer!.yes}
+            noLabel={offer.kind === "snack" ? snackOffer!.no : undefined}
             onYes={() => acceptOffer(offer)}
             onNo={() => {
               if (offer.kind === "leftovers") declineLeftoverOffer(todayDateKey, offer.slot);
