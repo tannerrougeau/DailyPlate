@@ -90,7 +90,7 @@ describe("server sources", () => {
 
   it("falls back to Open Food Facts with the DailyPlate User-Agent when USDA is thin", async () => {
     const f = mockFetch(1);
-    const r = await searchRemote("turkey hoagie", "KEY", f);
+    const r = await searchRemote("turkey stew", "KEY", f);
     expect(r.results.map((x) => x.source)).toEqual(["usda", "off", "off"]);
     const offCall = f.mock.calls.find((call: unknown[]) => String(call[0]).includes("openfoodfacts"))!;
     expect((offCall[1] as { headers: Record<string, string> }).headers["User-Agent"]).toBe(offUserAgent());
@@ -394,7 +394,7 @@ describe("Item 56: search ranking (L3)", () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=11");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=12");
   });
 
   it("names that start with the term rank above names that only contain it", () => {

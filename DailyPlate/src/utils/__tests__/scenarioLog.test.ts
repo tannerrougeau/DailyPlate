@@ -13,11 +13,12 @@ import usdaDescribe66 from "@/server/__tests__/fixtures/usdaDescribe66.json";
 import usdaDescribe67 from "@/server/__tests__/fixtures/usdaDescribe67.json";
 import usdaDishParts75 from "@/server/__tests__/fixtures/usdaDishParts75.json";
 import usdaProtein75 from "@/server/__tests__/fixtures/usdaProtein75.json";
+import usdaRestaurant75 from "@/server/__tests__/fixtures/usdaRestaurant75.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
-import { describedMatch, describedQuery, isUnready, readyFirst, refineDescribed } from "@/utils/describeMatch";
-import { newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
+import { describedMatch, describedQueries, describedQuery, isUnready, mergeResults, readyFirst, refineDescribed } from "@/utils/describeMatch";
+import { addedFatLine, asksCookingFat, chooseSize, editedLine, isFarTooSmall, newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -33,6 +34,7 @@ import {
   sizeMealToTarget,
 } from "@/utils/mealPortions";
 import { impossibleProtein, proteinAsk } from "@/utils/proteinAsk";
+import { addedFat, belowUsualSize, dishWords, plainDishName, restaurantFirst, restaurantName, saysRestaurant } from "@/utils/restaurant";
 import { splitMealTargets } from "@/utils/mealTargets";
 import { macrosForMeal } from "@/utils/mealTracking";
 import { pickNextStep, type DayLog } from "@/utils/nextBestStep";
@@ -435,7 +437,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=11");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=12");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -1099,7 +1101,7 @@ describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", 
 
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
-  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75, ...usdaProtein75 } as unknown as Record<string, unknown>;
+  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75, ...usdaProtein75, ...usdaRestaurant75 } as unknown as Record<string, unknown>;
   const usda = (async (url: string | URL, init?: RequestInit) => {
     const id = String(url).match(/\/food\/(\d+)/)?.[1];
     if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
@@ -1120,7 +1122,8 @@ describe("Describe it, again and again (L10)", () => {
   const describeIt = async (text: string, split: Split[]) =>
     Promise.all(
       refineDescribed(text, split.map(([name, brand, amount, unit]) => ({ name, brand, amount, unit, confidence: 0.9 }))).map(async (item) => {
-        const { results } = await searchRemote(describedQuery(item), "KEY", usda, item.brand);
+        const found = await Promise.all(describedQueries(item).map(async (q) => ({ local: [], remote: (await searchRemote(q, "KEY", usda, item.brand)).results })));
+        const results = mergeResults(found).remote;
         const match = describedMatch(item, { local: [], remote: results });
         return { item, results, line: match && (await row(match, item)) };
       }),
@@ -1274,7 +1277,7 @@ describe("Describe it, again and again (L10)", () => {
         { amount: 2, unit: "oz" }, { amount: 2, unit: "oz" }, { amount: 1, unit: "cup" },
       ]);
       const apart = [f("chicken sandwich", 1), f("fries")];
-      expect(refineDescribed("chicken sandwich (large) and fries", apart)).toEqual(apart);
+      expect(refineDescribed("chicken sandwich (large) and fries", apart)).toEqual([{ ...apart[0], size: "large" }, apart[1]]);
       expect(refineDescribed("chicken sandwich with a side of fries", apart)).toEqual(apart);
     });
 
@@ -1325,6 +1328,107 @@ describe("Describe it, again and again (L10)", () => {
     it("a saved shake with that much protein comes first", () => {
       const mine = (id: string, protein: number, calories: number): FoodItem => ({ id, source: "manual", sourceId: id, name: "Protein shake", servingLabel: "1 bottle", calories, protein });
       expect(searchLocal("42 g protein shake", [mine("a", 20, 130), mine("b", 42, 230)], []).map((x) => x.id)).toEqual(["b"]);
+    });
+  });
+
+  describe("S-023 (F6, L10): a large, greasy grilled chicken panini from an airport restaurant", () => {
+    const text = "large greasy grilled chicken panini sandwich from an airport restaurant";
+    const f = (name: string, amount: number | null = 1, unit: string | null = null, brand: string | null = null) => ({ name, brand, amount, unit, confidence: 0.9 });
+    const g = (name: string): FoodItem => ({ id: `usda:${name}`, source: "usda", sourceId: name, name, servingLabel: "100 g", servingGrams: 100, calories: 220, protein: 18, generic: true });
+
+    it.each<[string, Split]>([
+      ["size as the unit", ["grilled chicken panini sandwich", null, 1, "large"]],
+      ["everything in the name", ["large greasy grilled chicken panini sandwich from an airport restaurant", null, 1, null]],
+      ["the place as a brand", ["grilled chicken panini sandwich", "airport restaurant", 1, null]],
+    ])("offers restaurant entries first, 1.4 of the portion, none far too small (%s)", async (_, split) => {
+      const [r] = await describeIt(text, [split]);
+      expect(r!.item).toMatchObject({ name: "grilled chicken panini sandwich", brand: null, restaurant: true, size: "large", fat: "greasy" });
+      expect(r!.line).toBeNull();
+      const offered = readyFirst(r!.item, r!.results);
+      const choices = unsureChoices(r!.item, offered);
+      expect(choices.map((c) => c.sourceId)).toEqual(["2707005", "2707006", "170368"]);
+      for (const c of choices) {
+        const line = await row(c, r!.item);
+        expect(line).toMatchObject({ amount: "1.4", sizing: { size: "large", regular: 1 }, typical: true });
+        expect(kcal(line)).toBeGreaterThan(400);
+        expect(kcal(line)).toBeLessThan(700);
+        expect(addedFat(r!.item, c)).toEqual({ tbsp: 1, why: "greasy" });
+      }
+      expect(offered.some((x) => !x.generic && x.calories < 250)).toBe(false);
+    });
+
+    it("the row's size choice changes the portion; an amount the user sets is the new Regular", async () => {
+      const [r] = await describeIt(text, [["grilled chicken panini sandwich", null, 1, null]]);
+      const line = await row(readyFirst(r!.item, r!.results)[0]!, r!.item);
+      expect(chooseSize(line, "small").amount).toBe("0.6");
+      expect(chooseSize(line, "regular").amount).toBe("1");
+      const two = editedLine({ ...line, amount: "2" });
+      expect(two).toMatchObject({ typical: false, sizing: { size: "regular", regular: 2 } });
+      expect(chooseSize(two, "large").amount).toBe("2.8");
+    });
+
+    it("added fat is its own row of about 120 kcal a tablespoon, and nothing asks about oil again", () => {
+      const row = addedFatLine("k-fat", 1, "why");
+      expect(row).toMatchObject({ note: "why", loading: false, amount: "1" });
+      expect(sizedLine(row)!.food.calories).toBe(119);
+      expect(asksCookingFat([{ name: "Chicken fillet sandwich, grilled" }, row.food])).toBe(false);
+    });
+
+    it("home-style entries get the restaurant allowance; restaurant, uncooked and packaged ones don't", () => {
+      const said = { name: "grilled chicken sandwich", restaurant: true };
+      expect(addedFat(said, g("Chicken fillet sandwich, grilled"))).toEqual({ tbsp: 1, why: "restaurant" });
+      expect(addedFat(said, g("Chicken fillet sandwich, grilled, from fast food"))).toBeNull();
+      expect(addedFat(said, { ...g("Grilled Chicken Sandwich"), generic: false })).toBeNull();
+      expect(addedFat({ name: "chicken sandwich" }, g("Chicken fillet sandwich, grilled"))).toBeNull();
+      for (const n of ["Chicken salad", "Chicken wrap", "Tuna sushi roll"]) expect(addedFat({ name: n, restaurant: true }, g(n))).toBeNull();
+      for (const n of ["Coffee, brewed", "Apple, raw", "Bread, white"]) expect(addedFat({ name: n, restaurant: true }, g(n))).toBeNull();
+    });
+
+    it("greasy, buttery and fried add fat unless the entry has it", () => {
+      expect(addedFat({ name: "fried shrimp", fat: "fried" }, g("Shrimp, fried"))).toBeNull();
+      expect(addedFat({ name: "fried tofu", fat: "fried" }, g("Tofu"))).toEqual({ tbsp: 1, why: "fried" });
+      expect(addedFat({ name: "croissant", fat: "greasy" }, g("Croissant"))).toBeNull();
+      expect(addedFat({ name: "pad thai", restaurant: true, fat: "greasy" }, g("Pad Thai"))).toEqual({ tbsp: 2, why: "restaurant" });
+    });
+
+    it.each<[string, string[], object[]]>([
+      ["burger with large fries", ["burger", "fries"], [{}, { size: "large" }]],
+      ["large burger with fries", ["burger", "fries"], [{ size: "large" }, {}]],
+      ["panini (large, greasy) and fries", ["panini", "fries"], [{ size: "large", fat: "greasy" }, {}]],
+      ["small fried rice and a coke", ["fried rice", "coke"], [{ size: "small", fat: "fried" }, {}]],
+      ["a Big Mac and a large handful of nuts", ["Big Mac", "nuts"], [{}, {}]],
+      ["stir-fried beef", ["stir-fried beef"], [{}]],
+    ])("%s", (said, names, words) => expect(dishWords(said, names)).toEqual(words));
+
+    it("eggs keep USDA's sizes, a measured amount isn't scaled, and home food isn't restaurant food", async () => {
+      expect(refineDescribed("2 large eggs at a diner", [f("eggs", 2, "large")])[0]).toMatchObject({ amount: 2, unit: "large" });
+      expect(refineDescribed("2 large eggs", [f("eggs", 2, "large")])).toEqual([f("eggs", 2, "large")]);
+      expect(newLine("k", { ...g("Steak"), generic: false }, { amount: 6, unit: "oz", size: "large", restaurant: true })).toMatchObject({ amount: "6" });
+      expect(refineDescribed("large grilled chicken sandwich", [f("grilled chicken sandwich")])[0]).not.toHaveProperty("restaurant");
+    });
+
+    it("a large bowl's parts are all larger, and share one allowance", () => {
+      const parts = refineDescribed("large burrito bowl from a restaurant with chicken, rice and beans", [f("burrito bowl"), f("chicken", null), f("rice", null), f("beans", null)]);
+      expect(parts.map((p) => p.name)).toEqual(["chicken", "rice", "beans"]);
+      expect(parts.every((p) => p.size === "large" && p.part && p.typical)).toBe(true);
+    });
+
+    it("knows a restaurant when it's named", () => {
+      for (const s of ["from a restaurant", "airport food", "Thai takeout", "take-out", "McDonald's fries", "a Chick-fil-A sandwich"]) expect(saysRestaurant(s)).toBe(true);
+      for (const s of ["homemade chili", "chilis and rice", "grilled chicken panini"]) expect(saysRestaurant(s)).toBe(false);
+      expect(plainDishName("large greasy panini from an airport restaurant")).toBe("panini");
+      expect(restaurantName("grilled chicken panini sandwich")).toBe("grilled chicken sandwich");
+      expect(restaurantFirst("cheeseburger", [g("Cheeseburger"), g("Fast foods, cheeseburger")]).map((x) => x.name)[0]).toBe("Fast foods, cheeseburger");
+    });
+
+    it("a sandwich under about 250 kcal is never offered; small ones on purpose are", () => {
+      const pack = (calories: number) => ({ generic: false, servingLabel: "1 sandwich (80 g)", calories });
+      expect(belowUsualSize("grilled chicken panini sandwich", pack(3))).toBe(true);
+      expect(belowUsualSize("grilled chicken panini sandwich", pack(340))).toBe(false);
+      for (const q of ["mini chicken sandwich", "breakfast sandwich", "ice cream sandwich", "hamburger bun", "sandwich bread", "yogurt"]) expect(belowUsualSize(q, pack(110))).toBe(false);
+      const half = withPortions(newLine("k", g("Chicken sandwich"), { amount: 1, unit: null, name: "chicken sandwich" }), [{ label: "1 sandwich", grams: 60 }]);
+      expect(isFarTooSmall({ amount: 1, unit: null, name: "chicken sandwich" }, half)).toBe(true);
+      expect(isFarTooSmall({ amount: 1, unit: null, name: "chicken sandwich" }, withPortions(newLine("k", g("Chicken sandwich"), { amount: 1, unit: null, name: "chicken sandwich" }), []))).toBe(false);
     });
   });
 

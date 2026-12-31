@@ -11,15 +11,16 @@ import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
 import { oilAllowance, oilGrams, type HomeOil } from "@/utils/quickEstimate";
+import { dishFloor, sizeFactor, type DishSize } from "@/utils/restaurant";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
 export type UnitOption = { unit: string; grams: number | null };
 /**
  * name: the food as described ("sushi roll"), to tell a whole item from its parts. grams: about the same amount by
- * weight, used when the food isn't listed in `unit`.
+ * weight, used when the food isn't listed in `unit`. size, restaurant: "large", and whether to offer sizes (F6).
  */
-export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number };
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number; size?: "small" | "large"; restaurant?: boolean };
 
 export type BuilderLine = {
   key: string;
@@ -39,6 +40,10 @@ export type BuilderLine = {
   typical: boolean;
   /** From a scan. */
   scanned?: boolean;
+  /** Restaurant food (F6): the size chosen, and the amount that is Regular. */
+  sizing?: { size: DishSize; regular: number };
+  /** Why the app added this row: "Restaurants usually cook with more oil…". */
+  note?: string;
   /** Waiting for the nutrients of a food saved without them. */
   filling?: boolean;
 };
@@ -216,6 +221,47 @@ export function resolveAmount(
  * usual portion (1 cup rice, 1 egg), marked typical so the user checks it (L10).
  */
 function settle(line: BuilderLine): BuilderLine {
+  return withSize(settleAmount(line), line.wanted);
+}
+
+/** An amount by weight or volume was measured, so a size doesn't change it. */
+const MEASURED = /^(g|oz|lbs?|pounds?|kg|ml|fl oz|cups?|tbsp|tsp)$/;
+
+/** "Large" is 1.4 of the usual portion, "small" 0.6 (F6), unless the amount was measured or USDA's unit has the size. */
+function withSize(line: BuilderLine, wanted: WantedAmount | null): BuilderLine {
+  if (!wanted || (!wanted.size && !wanted.restaurant)) return line;
+  const regular = Number(line.amount);
+  if (!wanted.typical && wanted.amount != null && MEASURED.test(normalizeUnit((wanted.unit ?? "").trim()))) return line;
+  // A shared dish is counted in slices (L6): a large pizza isn't more of them.
+  const listed = !wanted.restaurant && /\b(small|large)\b/i.test(line.unit);
+  const size = wanted.size && !listed && !/^(piece|slice)/.test(line.unit) ? wanted.size : "regular";
+  const amount = String(round2(regular * sizeFactor(size)));
+  return { ...line, amount, typical: line.typical || size !== "regular", ...(wanted.restaurant ? { sizing: { size, regular } } : {}) };
+}
+
+/** Small, Regular or Large on a restaurant food's row (F6). */
+export function chooseSize(line: BuilderLine, size: DishSize): BuilderLine {
+  if (!line.sizing) return line;
+  return { ...line, amount: String(round2(line.sizing.regular * sizeFactor(size))), sizing: { ...line.sizing, size } };
+}
+
+/** An amount or unit the user set is the regular one from then on. */
+export function editedLine(line: BuilderLine): BuilderLine {
+  return { ...line, typical: false, ...(line.sizing ? { sizing: { size: "regular", regular: Number(line.amount) } } : {}) };
+}
+
+/** L10: with USDA's portions in, one of these is far below the dish's usual size, so it can't be what was meant. */
+export function isFarTooSmall(wanted: WantedAmount, line: BuilderLine): boolean {
+  const floor = dishFloor(wanted.name ?? "");
+  const sized = sizedLine(line);
+  // Without a portion of its own ("100 g") there's no telling.
+  if (!floor || !sized || isWeight(line.unit)) return false;
+  const one = wanted.typical || (wanted.amount != null && !MEASURED.test(normalizeUnit((wanted.unit ?? "").trim())));
+  const count = Math.max(1, wanted.amount ?? 1) * (wanted.size ? sizeFactor(wanted.size) : 1);
+  return one && (sized.food.calories * sized.servings) / count < floor;
+}
+
+function settleAmount(line: BuilderLine): BuilderLine {
   const guess = line.wanted && line.described ? wholeOrSlices(line, line.wanted) : null;
   if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
@@ -427,6 +473,13 @@ export function cookingFatLine(choice: HomeOil): AddedLine | null {
   };
   return { food, servings: 1 };
 }
+
+/** Fat added to a described food (F6) as its own row, so it can be changed or removed. */
+export function addedFatLine(key: string, tbsp: number, note: string): BuilderLine {
+  const { food } = cookingFatLine("tbsp")!;
+  return { ...newLine(key, food), amount: String(tbsp), note };
+}
+export const isAddedFat = (food: Pick<FoodItem, "id">) => food.id.startsWith("manual:cooking-fat-");
 
 /** What My foods keeps: one portion ("1 large (61 g)"), and the amount used, for the one-tap chips. */
 export function savedFood(line: BuilderLine): FoodItem | null {

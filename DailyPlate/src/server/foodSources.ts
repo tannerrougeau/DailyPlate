@@ -8,6 +8,7 @@ import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
 import { commonFormIds, isUnaskedSalt, plainGrain } from "../utils/commonForms";
 import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
 import { impossibleProtein, proteinAsk, proteinProducts, type ProteinAsk } from "../utils/proteinAsk";
+import { belowUsualSize } from "../utils/restaurant";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
 import { roundMicro, toMicroUnit, usdaMicros, type Micros, type UsdaNutrientRow } from "../utils/usdaNutrients";
 import type { MicroId } from "../utils/nutrientTargets";
@@ -217,7 +218,7 @@ export function rankAndDedupe(query: string, foods: FoodItem[], opts: { brandSea
     return matches || brandMatch ? 2 : 3;
   };
   const ranked = foods
-    .filter((f) => !isUnaskedSalt(query, f) && !impossibleProtein(f))
+    .filter((f) => !isUnaskedSalt(query, f) && !impossibleProtein(f) && (opts.brandSearch || !belowUsualSize(query, f)))
     .map((f, i) => {
       const g = group(f);
       const within = g === 0 ? forms.indexOf(f.sourceId) : matchScore(query, f);

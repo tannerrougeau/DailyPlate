@@ -106,11 +106,12 @@ export function brandInQuery(query: string, candidates: string[], foods: Named[]
 }
 
 /** The choices for "Not sure": the brand's closest products and other packaged ones first, then generic foods. */
-export function unsureChoices(item: { name: string; brand: string | null }, results: FoodItem[]): FoodItem[] {
+export function unsureChoices(item: { name: string; brand: string | null; restaurant?: boolean }, results: FoodItem[]): FoodItem[] {
   const brand = item.brand?.trim();
   if (!brand) return results.slice(0, 3);
   const close = brandProducts(item.name, brand, results);
   const theirs = results.filter((f) => !close.includes(f) && isBrand(f, brand));
-  const packaged = results.filter((f) => !f.generic && !isBrand(f, brand));
+  // F6: at a restaurant chain, USDA's restaurant entries (first in `results`) rather than store products.
+  const packaged = item.restaurant ? [] : results.filter((f) => !f.generic && !isBrand(f, brand));
   return [...[...close, ...theirs, ...packaged].slice(0, 3), ...results.filter((f) => f.generic && !isBrand(f, brand)).slice(0, 3)];
 }
