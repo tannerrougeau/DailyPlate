@@ -278,11 +278,21 @@ export function TodayMealRow({
         </button>
       </div>
 
-      {(actions.ateIt || actions.swap || actions.dislike || noNutrition) && (
+      {(actions.ateIt || actions.swap || actions.dislike || noNutrition || skipped) && (
         <div className="flex items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
           {actions.ateIt && (
             <button type="button" onClick={() => onLog(foodLogForServings(dateKey, meal, 1))} className={actionButton}>
               Ate it
+            </button>
+          )}
+          {actions.skip && (
+            <button type="button" onClick={() => onLog(foodLogForServings(dateKey, meal, 0))} className={actionButton}>
+              Skip
+            </button>
+          )}
+          {skipped && (
+            <button type="button" onClick={() => onLog(null)} className={actionButton}>
+              Undo skip
             </button>
           )}
           {actions.swap && (

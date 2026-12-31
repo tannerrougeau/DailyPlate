@@ -23,24 +23,24 @@ const eggsAndToast = (dateKey: string, slot: MealSlotId = "breakfast"): MealTrac
 describe("Meal card actions", () => {
   const base = { isToday: true, isPast: false, logged: false, locked: false };
 
-  it("today, not logged: Ate it, Swap and thumbs-down", () => {
-    expect(mealCardActions(base)).toEqual({ ateIt: true, swap: true, pickRecipe: true, dislike: true });
+  it("today, not logged: Ate it, Skip, Swap and thumbs-down", () => {
+    expect(mealCardActions(base)).toEqual({ ateIt: true, skip: true, swap: true, pickRecipe: true, dislike: true });
   });
 
   it("a future day can be swapped or disliked, not logged", () => {
-    expect(mealCardActions({ ...base, isToday: false })).toEqual({ ateIt: false, swap: true, pickRecipe: true, dislike: true });
+    expect(mealCardActions({ ...base, isToday: false })).toEqual({ ateIt: false, skip: false, swap: true, pickRecipe: true, dislike: true });
   });
 
   it("a past day never changes (D8); dislike is about the recipe, so it stays", () => {
-    expect(mealCardActions({ ...base, isToday: false, isPast: true })).toEqual({ ateIt: false, swap: false, pickRecipe: false, dislike: true });
+    expect(mealCardActions({ ...base, isToday: false, isPast: true })).toEqual({ ateIt: false, skip: false, swap: false, pickRecipe: false, dislike: true });
   });
 
   it("once logged, only the thumbs-down is left", () => {
-    expect(mealCardActions({ ...base, logged: true })).toEqual({ ateIt: false, swap: false, pickRecipe: false, dislike: true });
+    expect(mealCardActions({ ...base, logged: true })).toEqual({ ateIt: false, skip: false, swap: false, pickRecipe: false, dislike: true });
   });
 
   it("a locked meal can be logged or described, but keeps its recipe", () => {
-    expect(mealCardActions({ ...base, locked: true })).toMatchObject({ ateIt: true, swap: true, pickRecipe: false });
+    expect(mealCardActions({ ...base, locked: true })).toMatchObject({ ateIt: true, skip: true, swap: true, pickRecipe: false });
   });
 
   it("a meal eaten instead isn't a recipe to swap or dislike", () => {

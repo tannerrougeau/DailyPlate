@@ -8,6 +8,7 @@ import {
   MessageSquarePlus,
   Plus,
   Shuffle,
+  SkipForward,
   Check,
   ThumbsDown,
   Trash2,
@@ -46,6 +47,9 @@ type MealActionsMenuProps = {
   onMoveLeftover?: (toDateKey: string) => void;
   /** Today only: log 1 serving (L1). */
   onAteIt?: () => void;
+  /** D10, today only: skip this meal, or undo it. */
+  onSkip?: () => void;
+  skipped?: boolean;
   /** Q3: dislike this recipe (or undo it); omitted for a one-off "eaten instead" meal. */
   onDislike?: () => void;
   disliked?: boolean;
@@ -72,6 +76,8 @@ export function MealActionsMenu({
   moveTargets,
   onMoveLeftover,
   onAteIt,
+  onSkip,
+  skipped = false,
   onDislike,
   disliked = false,
 }: MealActionsMenuProps) {
@@ -120,6 +126,14 @@ export function MealActionsMenu({
               label="Ate it"
               hint="Log 1 serving"
               onClick={() => run(onAteIt)}
+            />
+          )}
+          {onSkip && (
+            <MenuAction
+              icon={<SkipForward className="h-5 w-5" />}
+              label={skipped ? "Undo skip" : "Skip"}
+              hint="Just for today"
+              onClick={() => run(onSkip)}
             />
           )}
           {onSwap && (
