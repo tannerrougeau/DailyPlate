@@ -32,7 +32,7 @@ import {
   splitPrefs,
 } from "@/utils/mealTargets";
 import { calorieFloorApplies } from "@/utils/tdee";
-import { isMealLocked } from "@/utils/mealLocks";
+import { openMeals, skipOfferText, slotList } from "@/utils/dayOffers";
 import {
   MealCeilingNotice,
   RebalanceOffer,
@@ -263,13 +263,7 @@ export function TodayScreen() {
 
   /** Meals still open today (not logged, kept or locked), other than `except`. */
   function openMealsExcept(except: MealSlotId | null) {
-    return sortedMeals.filter(
-      (m) =>
-        m.slot !== except &&
-        !dayTracking?.[m.slot] &&
-        !m.kept &&
-        !isMealLocked(lockedMeals, todayDateKey, m.slot),
-    );
+    return openMeals(sortedMeals, dayTracking, lockedMeals, todayDateKey).filter((m) => m.slot !== except);
   }
 
   function clearSlotOffer(slot: MealSlotId) {
@@ -288,13 +282,9 @@ export function TodayScreen() {
     setExpandedSlot(remaining?.slot ?? null);
     // D10: offer to move a skipped meal's calories; nothing changes without a Yes.
     const meal = sortedMeals.find((m) => m.slot === slot);
-    const kcal = Math.round(meal?.portion?.target.calories ?? meal?.recipe.calories ?? 0);
-    if (entry.status === "skipped" && kcal > 0 && openMealsExcept(slot).length > 0) {
-      setOffer({
-        kind: "slot",
-        slot,
-        text: `Move ${slotName(slot)}'s calories (about ${(Math.round(kcal / 10) * 10).toLocaleString()} kcal) to your other open meals today?`,
-      });
+    const moveText = entry.status === "skipped" && meal ? skipOfferText(meal, openMealsExcept(slot)) : null;
+    if (moveText) {
+      setOffer({ kind: "slot", slot, text: moveText });
     } else {
       clearSlotOffer(slot);
     }
@@ -391,7 +381,7 @@ export function TodayScreen() {
     if (o.kind === "slot") {
       setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, true);
       showUndo({
-        message: `Moved ${slotName(o.slot)}'s calories to your open meals`,
+        message: `Moved ${slotName(o.slot)}'s calories to ${slotList(openMealsExcept(o.slot).map((m) => m.slot))}`,
         undo: () => setRebalance(todayDateKey, { kind: "slot", slot: o.slot }, false),
       });
     } else {

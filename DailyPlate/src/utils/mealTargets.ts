@@ -497,7 +497,8 @@ export function splitMealTargets(input: {
 
 const SLOT_WORD: Record<MealSourceSlot, string> = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" };
 
-function joinWords(words: string[]): string {
+/** "lunch, dinner and snack". */
+export function joinWords(words: string[]): string {
   if (words.length <= 1) return words[0] ?? "";
   return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }

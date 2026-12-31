@@ -52,6 +52,9 @@ import { variationIsMealPrep } from "@/utils/mealPrep";
 import { isLowComplexityLeftover, isMealPrepBatchBadge } from "@/utils/mealPrepDisplay";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { fromDateKey } from "@/utils/date";
+import { openMeals, skipOfferText } from "@/utils/dayOffers";
+import { mealsForDateKey } from "@/utils/mealTracking";
+import { RebalanceOffer } from "@/components/DayBalanceNotes";
 
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { keepInPlace } from "@/utils/scrollAnchor";
@@ -121,6 +124,10 @@ export function MealCard({
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
   const restoreDay = useAppStore((s) => s.restoreDay);
+  const restoreSkippedBatch = useAppStore((s) => s.restoreSkippedBatch);
+  const setRebalance = useAppStore((s) => s.setRebalance);
+  /** D10: the offer to move a skipped meal's calories; gone once answered. */
+  const [skipOffer, setSkipOffer] = useState<string | null>(null);
   const storedEntry = useAppStore((s) => (dateKey ? s.mealTracking[dateKey]?.[meal.slot] : undefined));
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
@@ -209,6 +216,30 @@ export function MealCard({
     const previous = loggedEntry ?? null;
     setMealTracking(effectiveDateKey, slot, foodLogForServings(effectiveDateKey, meal, 1));
     setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
+  }
+
+  /** D10: skipped for today, with an undo; its calories move only with a Yes. */
+  function handleSkip() {
+    const previous = loggedEntry ?? null;
+    if (previous?.status === "skipped") {
+      setMealTracking(effectiveDateKey, slot, null);
+      setSkipOffer(null);
+      return;
+    }
+    setMealTracking(effectiveDateKey, slot, foodLogForServings(effectiveDateKey, meal, 0));
+    // G3: a skipped cook day isn't cooked, so the leftover days get their regular meals back.
+    const batch = meal.mealPrep && !isLeftoverMeal(meal) ? restoreSkippedBatch(effectiveDateKey, slot) : null;
+    const s = useAppStore.getState();
+    const day = mealsForDateKey(effectiveDateKey, s.dailyPlans, s.plannedMeals, s.todayDateKey);
+    setSkipOffer(skipOfferText(meal, openMeals(day, s.mealTracking[effectiveDateKey], s.lockedMeals, effectiveDateKey)));
+    setSizeUndo({
+      message: "Skipped",
+      undo: () => {
+        setMealTracking(effectiveDateKey, slot, previous);
+        if (batch) restoreDailyPlans(batch.before);
+        setSkipOffer(null);
+      },
+    });
   }
 
   /** Swap → "Describe what you're having": logged in this meal's place, and the rest of today re-sizes. */
@@ -471,6 +502,20 @@ export function MealCard({
         )}
       </article>
 
+      {skipOffer && loggedEntry?.status === "skipped" && (
+        <div className="mt-2">
+          <RebalanceOffer
+            text={skipOffer}
+            yesLabel="Move them"
+            onYes={() => {
+              setRebalance(effectiveDateKey, { kind: "slot", slot }, true);
+              setSkipOffer(null);
+            }}
+            onNo={() => setSkipOffer(null)}
+          />
+        </div>
+      )}
+
       {addOpen &&
         createPortal(<AddToMealSheet dateKey={effectiveDateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
       {menuOpen &&
@@ -493,6 +538,8 @@ export function MealCard({
             }
             onRegenerate={() => regenerateSlot(slot, dateKey)}
             onAteIt={actions.ateIt ? handleAteIt : undefined}
+            onSkip={actions.skip || (loggedEntry?.status === "skipped" && effectiveDateKey === todayDateKey) ? handleSkip : undefined}
+            skipped={loggedEntry?.status === "skipped"}
             onDislike={actions.dislike ? handleDislike : undefined}
             disliked={dislike}
             onRemove={handleRemove}

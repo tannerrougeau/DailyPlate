@@ -4,7 +4,7 @@ import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import type { DailyTargets, MealTrackingEntry, PlannedMeal } from "@/types";
 import type { MealSourceSlot } from "@/types/profile";
 import { BOUGHT_MEAL_GUIDE, boughtMealTargetText } from "@/utils/boughtMeals";
-import { hasNoNutrition } from "@/utils/mealTracking";
+import { foodLogForServings, hasNoNutrition } from "@/utils/mealTracking";
 import { fitLine, proteinTopUp } from "@/utils/foodSearch";
 
 /**
@@ -30,6 +30,7 @@ export function BoughtMealCard({
   onCookInstead: () => void;
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const skipped = trackingEntry?.status === "skipped";
   const logged = trackingEntry && trackingEntry.status !== "skipped" && trackingEntry.calories != null;
   const eaten = logged ? { calories: trackingEntry.calories ?? 0, protein: trackingEntry.protein ?? 0 } : null;
   const noNutrition = eaten != null && hasNoNutrition(eaten);
@@ -57,6 +58,13 @@ export function BoughtMealCard({
             Undo log
           </button>
         </>
+      ) : skipped ? (
+        <>
+          <p className="mt-1 text-sm font-semibold text-slate-500">Skipped</p>
+          <button type="button" onClick={() => onLog(null)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">
+            Undo skip
+          </button>
+        </>
       ) : (
         <>
           <p className="mt-1 text-sm font-semibold text-slate-900">{boughtMealTargetText(slot, target)}</p>
@@ -68,6 +76,14 @@ export function BoughtMealCard({
               className="min-h-[40px] rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white"
             >
               Log what you got
+            </button>
+            {/* D10: like the other meal cards. */}
+            <button
+              type="button"
+              onClick={() => onLog(foodLogForServings(dateKey, meal, 0))}
+              className="min-h-[40px] rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700"
+            >
+              Skip
             </button>
             <button type="button" onClick={onCookInstead} className="min-h-[40px] px-2 text-sm font-semibold text-[#2563EB]">
               Cook this instead

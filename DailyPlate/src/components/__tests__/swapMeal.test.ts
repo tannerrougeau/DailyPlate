@@ -10,7 +10,8 @@ import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { useAppStore } from "@/store/useAppStore";
 import type { MealTrackingEntry, Recipe } from "@/types";
 import { recipeFromEaten } from "@/utils/mealActions";
-import { foodLogForServings } from "@/utils/mealTracking";
+import { openMeals, skipOfferText } from "@/utils/dayOffers";
+import { foodLogForServings, sumTrackedMacros } from "@/utils/mealTracking";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 import { searchSwapRecipes, suggestedSwaps, SWAP_SUGGESTIONS } from "@/utils/swapRecipes";
 
@@ -51,9 +52,9 @@ beforeEach(() => {
 });
 
 describe("Item 70: Swap does it all", () => {
-  it("the card's row is Ate it, Swap and thumbs-down", () => {
+  it("the card's row is Ate it, Skip, Swap and thumbs-down", () => {
     const html = row();
-    expect(buttons(html).slice(0, 2)).toEqual(["Ate it", "Swap"]);
+    expect(buttons(html).slice(0, 3)).toEqual(["Ate it", "Skip", "Swap"]);
     expect(html).toContain('aria-label="Dislike this recipe"');
     for (const f of ["TodayMealRow.tsx", "MealCard.tsx", "MealActionsMenu.tsx"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).not.toContain("I ate something else");
@@ -129,5 +130,34 @@ describe("Item 70: eaten meals show what was logged (S-019)", () => {
     const kcal = /(\d+) kcal · \d+g protein/.exec(row())![1];
     expect(Number(kcal)).toBeGreaterThan(0);
     expect(row(planned, foodLogForServings(TODAY, planned, 0))).toContain(`${kcal} kcal`);
+  });
+});
+
+describe("Skip (D10)", () => {
+  it("is on Today's cards, also for a bought meal; once skipped, Undo skip takes its place", () => {
+    const skipped = foodLogForServings(TODAY, planned, 0);
+    expect(skipped).toMatchObject({ status: "skipped", calories: 0 });
+    expect(buttons(row(planned, skipped))).toContain("Undo skip");
+    expect(buttons(row(planned, skipped))).not.toContain("Skip");
+    const bought = (trackingEntry?: MealTrackingEntry) =>
+      buttons(
+        renderToStaticMarkup(
+          createElement(BoughtMealCard, { meal: planned, slot: "breakfast", dateKey: TODAY, target: { calories: 500, protein: 30 }, trackingEntry, onLog: () => {}, onCookInstead: () => {} }),
+        ),
+      );
+    expect(bought()).toContain("Skip");
+    expect(bought(skipped)).toEqual(["Undo skip"]);
+  });
+
+  it("counts as tracked, adds no calories, and offers its calories to the meals still to come in one line", () => {
+    const lunch = { ...planned, slot: "lunch" as const };
+    const dinner = { ...planned, slot: "dinner" as const };
+    const day = [planned, lunch, dinner];
+    const tracking = { breakfast: foodLogForServings(TODAY, planned, 0) };
+    expect(sumTrackedMacros(day, tracking)).toMatchObject({ loggedCount: 1, eaten: { calories: 0 } });
+    const kcal = (Math.round((planned.portion?.target.calories ?? planned.recipe.calories) / 10) * 10).toLocaleString("en-US");
+    expect(skipOfferText(planned, openMeals(day, tracking, [], TODAY))).toBe(`Move breakfast's ${kcal} kcal to lunch and dinner?`);
+    expect(skipOfferText(planned, openMeals([planned, { ...lunch, kept: true }, dinner], tracking, [], TODAY))).toBe(`Move breakfast's ${kcal} kcal to dinner?`);
+    expect(skipOfferText(planned, openMeals([planned], tracking, [], TODAY))).toBeNull();
   });
 });
