@@ -12,12 +12,18 @@ import { describedMatch, describedQueries, describedQuery, mergeResults, readyFi
 import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
-import { HOME_OIL_CHOICES, type HomeOil } from "@/utils/quickEstimate";
+import { addedFat, DISH_SIZES } from "@/utils/restaurant";
+import { HOME_OIL_CHOICES, OIL_NOTE, type HomeOil } from "@/utils/quickEstimate";
 import {
+  addedFatLine,
   addPortions,
   asksCookingFat,
   changeUnit,
+  chooseSize,
   cookingFatLine,
+  editedLine,
+  isAddedFat,
+  isFarTooSmall,
   mealName,
   newLine,
   recentFoods,
@@ -36,7 +42,7 @@ import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
   /** A described food without a sure match: results null while searching. */
-  | { kind: "unsure"; key: string; item: CheckedFood; results: FoodItem[] | null; searching: boolean };
+  | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean };
 
 /** Lets the sheet's scan add its foods to the list. */
 export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
@@ -116,7 +122,23 @@ export function MealBuilder({
 
   const updateLine = (key: string, change: (line: BuilderLine) => BuilderLine) =>
     setRows((rs) => rs.map((r) => (r.key === key && r.kind === "food" ? { ...r, line: change(r.line) } : r)));
-  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
+  /** Fat added for a food goes with it. */
+  const fatKey = (key: string) => `${key}-fat`;
+  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key && r.key !== fatKey(key)));
+
+  /** A described food in its row, with the fat its restaurant or "greasy" adds as a row of its own (F6). */
+  function placeDescribed(key: string, food: FoodItem, item: CheckedFood, dishKey: string) {
+    void place(key, food, wantedOf(item));
+    const extra = addedFat(item, food);
+    if (!extra) return;
+    // The parts of one dish share one allowance.
+    const row = addedFatLine(fatKey(item.part ? dishKey : key), extra.tbsp, extra.why === "restaurant" ? OIL_NOTE : `Added because you said ${extra.why === "fried" ? "fried" : "greasy or buttery"}.`);
+    setRows((rs) => {
+      if (rs.some((r) => r.key === row.key)) return rs;
+      const at = rs.findIndex((r) => r.key === key);
+      return at < 0 ? rs : [...rs.slice(0, at + 1), { kind: "food", key: row.key, line: row }, ...rs.slice(at + 1)];
+    });
+  }
 
   /** Put a food in the row `key` (replacing an unsure one) and fetch its USDA portions, and its nutrients if it was saved without them. */
   async function place(key: string, food: FoodItem, described: WantedAmount | null) {
@@ -165,17 +187,18 @@ export function MealBuilder({
   async function addDescribed(split: DescribedFood[], text: string) {
     const items = refineDescribed(text, split);
     const added = items.map((item) => ({ key: newKey(), item }));
+    const dishKey = added.find((a) => a.item.part)?.key ?? "";
     if (added.length > 0) setShow([added[0]!.key, added.at(-1)!.key]);
     // Always added to the list, never replacing it.
     setRows((rs) => [
       ...rs,
-      ...added.map(({ key, item }): Row => ({ kind: "unsure", key, item, results: null, searching: false })),
+      ...added.map(({ key, item }): Row => ({ kind: "unsure", key, item, dishKey, results: null, searching: false })),
     ]);
     await Promise.all(
       added.map(async ({ key, item }) => {
         const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods, brand: item.brand }))));
         const match = describedMatch(item, out);
-        if (match) await place(key, match, wantedOf(item));
+        if (match) placeDescribed(key, match, item, dishKey);
         else {
           const results = readyFirst(item, [...out.local, ...out.remote]);
           setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
@@ -213,7 +236,7 @@ export function MealBuilder({
     for (const { line } of [...sized].reverse()) {
       const food = savedFood(line);
       // Snack items have their own lists.
-      if (food && !food.id.startsWith(SNACK_FOOD)) saveMyFood(food);
+      if (food && !food.id.startsWith(SNACK_FOOD) && !isAddedFat(food)) saveMyFood(food);
     }
   }
 
@@ -268,7 +291,7 @@ export function MealBuilder({
                 results={r.results}
                 searching={r.searching}
                 onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
-                onPick={(f) => void place(r.key, f, wantedOf(r.item))}
+                onPick={(f) => placeDescribed(r.key, f, r.item, r.dishKey)}
                 onRemove={() => remove(r.key)}
               />
             ),
@@ -407,7 +430,7 @@ export function MealBuilder({
   );
 }
 
-const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams });
+const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams, size: item.size, restaurant: item.restaurant });
 
 /** What's typed in Describe it, shared by its full box and the compact one, so nothing typed is lost between them. */
 function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {
@@ -636,7 +659,7 @@ function FoodRow({
             value={line.amount}
             onChange={(e) => {
               const amount = e.target.value;
-              onChange((l) => ({ ...l, amount, typical: false }));
+              onChange((l) => editedLine({ ...l, amount }));
             }}
             aria-label={`Amount of ${food.name}`}
             className="min-h-[40px] w-20 rounded-lg border border-slate-200 px-2 text-base"
@@ -645,7 +668,7 @@ function FoodRow({
             value={line.unit}
             onChange={(e) => {
               const unit = e.target.value;
-              onChange((l) => ({ ...changeUnit(l, unit), typical: false }));
+              onChange((l) => editedLine(changeUnit(l, unit)));
             }}
             aria-label={`Unit for ${food.name}`}
             className="min-h-[40px] min-w-0 max-w-[11rem] flex-1 rounded-lg border border-slate-200 bg-white px-2 text-sm"
@@ -665,6 +688,24 @@ function FoodRow({
           )}
         </div>
       )}
+      {!line.loading && line.sizing && (
+        <div className="mt-2 flex gap-1.5" role="group" aria-label={`Size of ${food.name}`}>
+          {DISH_SIZES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={line.sizing!.size === s.id}
+              onClick={() => onChange((l) => chooseSize(l, s.id))}
+              className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
+                line.sizing!.size === s.id ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {line.note && <p className="mt-1 text-xs text-slate-500">{line.note}</p>}
       {!line.loading && line.typical && <p className="mt-1 text-xs text-amber-800">Typical amount, check it</p>}
     </li>
   );
@@ -743,6 +784,7 @@ function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onP
     };
   }, []);
   const sized = sizedLine(line);
+  if (!line.loading && isFarTooSmall(wantedOf(item), line)) return null;
   return (
     <button
       type="button"
