@@ -407,7 +407,7 @@ export function MealBuilder({
   );
 }
 
-const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name });
+const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams });
 
 /** What's typed in Describe it, shared by its full box and the compact one, so nothing typed is lost between them. */
 function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {

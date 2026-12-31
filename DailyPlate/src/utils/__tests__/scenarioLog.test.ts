@@ -11,6 +11,7 @@ import { normalizeUsda, rankAndDedupe, searchRemote, usdaPortions } from "@/serv
 import usdaBrands65 from "@/server/__tests__/fixtures/usdaBrands65.json";
 import usdaDescribe66 from "@/server/__tests__/fixtures/usdaDescribe66.json";
 import usdaDescribe67 from "@/server/__tests__/fixtures/usdaDescribe67.json";
+import usdaDishParts75 from "@/server/__tests__/fixtures/usdaDishParts75.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
@@ -1096,7 +1097,7 @@ describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", 
 
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
-  const recorded = { ...usdaDescribe66, ...usdaDescribe67 } as unknown as Record<string, unknown>;
+  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75 } as unknown as Record<string, unknown>;
   const usda = (async (url: string | URL, init?: RequestInit) => {
     const id = String(url).match(/\/food\/(\d+)/)?.[1];
     if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
@@ -1229,6 +1230,56 @@ describe("Describe it, again and again (L10)", () => {
       const baked = g("2", "Muffins, corn, toaster-type");
       expect(readyFirst({ name: "corn muffin" }, [mix, baked])).toEqual([baked]);
       expect(readyFirst({ name: "corn muffin" }, [mix])).toEqual([mix]);
+    });
+  });
+
+  describe("S-021 (L10): a poke bowl with some of its chopped vegetables", () => {
+    const text = "poke bowl with tuna, white rice, cucumber, onion, edamame, avocado and soy sauce";
+    const names = ["tuna", "white rice", "cucumber", "onion", "edamame", "avocado", "soy sauce"];
+    it.each<[string, number | null, string | null]>([
+      ["no amounts", null, null],
+      ["a count for each", 1, null],
+      ["a size for each", 1, "medium"],
+    ])("each part is its share of one bowl, marked to check (%s)", async (_, amount, unit) => {
+      const rows = await describeIt(text, [["poke bowl", null, 1, null], ...names.map((n): Split => [n, null, amount, unit])]);
+      expect(rows.map((r) => r.item.name)).toEqual(names);
+      const by = new Map(await Promise.all(rows.map(async (r) => [r.item.name, r.line ?? (await row(r.results[0]!, r.item))] as const)));
+      const grams = (n: string) => Math.round(sizedLine(by.get(n)!)!.food.servingGrams!);
+      expect(by.get("onion")).toMatchObject({ amount: "2", unit: "tbsp", typical: true });
+      expect(grams("onion")).toBe(20); // not 148 g, a whole one
+      expect(grams("tuna")).toBe(113);
+      expect(grams("white rice")).toBe(158);
+      expect(grams("cucumber")).toBe(30);
+      expect(grams("edamame")).toBe(40);
+      expect(by.get("soy sauce")).toMatchObject({ amount: "1", typical: true });
+      expect(grams("soy sauce")).toBe(16);
+      expect([...by.values()].every((l) => l.typical)).toBe(true);
+    });
+
+    it("an onion on its own is a whole one, also next to a bowl", async () => {
+      const [alone] = await describeIt("an onion", [["onion", null, 1, null]]);
+      expect(sizedLine(alone!.line!)!.food.servingGrams).toBe(148);
+      const f = (name: string, amount: number | null = null, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
+      const beside = refineDescribed("poke bowl with tuna and rice, plus an onion", [f("poke bowl", 1), f("tuna"), f("rice"), f("onion", 1)]);
+      expect(beside).toMatchObject([{ name: "tuna", amount: 4, unit: "oz" }, { name: "rice", amount: 1, unit: "cup" }, f("onion", 1)]);
+    });
+
+    it("amounts that are written stay; two proteins share one serving; foods with their own size are left alone", () => {
+      const f = (name: string, amount: number | null = null, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
+      const said = [f("salmon", 6, "oz"), f("cucumber", 0.5, "cup"), f("tomato", 2, "slice"), f("shrimp", 5), f("olives", 8), f("egg", 1), f("tortilla", 1)];
+      expect(refineDescribed("poke bowl: 6 oz salmon, 1/2 cup cucumber, 2 slices tomato, 5 shrimp, 8 olives, an egg, a tortilla", [f("poke bowl"), ...said])).toEqual(said);
+      expect(refineDescribed("poke bowl (tuna, salmon, rice)", [f("poke bowl"), f("tuna"), f("salmon"), f("rice")])).toMatchObject([
+        { amount: 2, unit: "oz" }, { amount: 2, unit: "oz" }, { amount: 1, unit: "cup" },
+      ]);
+      const apart = [f("chicken sandwich", 1), f("fries")];
+      expect(refineDescribed("chicken sandwich (large) and fries", apart)).toEqual(apart);
+      expect(refineDescribed("chicken sandwich with a side of fries", apart)).toEqual(apart);
+    });
+
+    it("a part USDA doesn't list by volume gets about that weight, never a whole one", () => {
+      const onion: FoodItem = { id: "usda:1", source: "usda", sourceId: "1", name: "Onion", servingLabel: "100 g", servingGrams: 100, calories: 40, protein: 1, generic: true };
+      const [part] = refineDescribed("salad with chicken and onion", [["chicken"], ["onion"]].map(([name]) => ({ name: name!, brand: null, amount: 1, unit: null, confidence: 0.9 }))).slice(1);
+      expect(withPortions(newLine("k", onion, part!), [{ label: "1 whole", grams: 148 }])).toMatchObject({ amount: "20", unit: "g", typical: true });
     });
   });
 

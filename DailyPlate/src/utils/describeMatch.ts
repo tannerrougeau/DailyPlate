@@ -6,6 +6,7 @@
 import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
 import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
+import { sizeParts } from "@/utils/dishParts";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { isIngredientItself } from "@/utils/plainIngredients";
@@ -111,26 +112,62 @@ const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, thre
 const SIZED_SERVING = /\b(?:small|medium|regular|normal|average|typical|standard|large|big)\s+(?:serving|portion|helping|plate|bowl)s?\s+of\s+((?:[a-z'-]+\s*){1,4})/gi;
 
 /** A described food with a typical amount filled in, marked so the row says "typical amount, check it". */
-export type CheckedFood = DescribedFood & { typical?: boolean };
+export type CheckedFood = DescribedFood & {
+  typical?: boolean;
+  /** About the same amount by weight, when USDA doesn't list the food in `unit`. */
+  grams?: number;
+};
+
+/** What joins a dish to its parts: "with", "containing", "poke bowl: tuna, rice", "poke bowl (tuna, rice)". */
+const PARTS_FOLLOW = new RegExp(`${DISH.source}(?:\\s+(?:with|w/|made with|topped with|containing|(?:that )?ha[ds])(?=\\s)|\\s*[:(]|\\s+[-–—]\\s)`, "i");
+/** After this it's no longer the dish: "poke bowl with tuna and rice, plus an apple". */
+const PARTS_END = /[;\n)]|\.(?!\d)|\b(?:plus|then|also|on the side|a (?:side|glass|bottle) of)\b/i;
+
+/** The words listed as a dish's parts, and the rest of the description; null when no dish lists any of `foods`. */
+function dishParts(text: string, foods: DescribedFood[]): { parts: string[]; rest: string[] } | null {
+  const m = PARTS_FOLLOW.exec(text);
+  if (!m) return null;
+  const after = text.slice(m.index + m[0].length);
+  const end = after.search(PARTS_END);
+  const parts = foodWords(end < 0 ? after : after.slice(0, end));
+  // "Chicken sandwich (large) and fries" and "a sandwich with a side of fries" list no parts.
+  if (!foods.some((f) => foodWords(f.name).some((w) => parts.includes(w)))) return null;
+  return {
+    parts,
+    rest: foodWords(`${text.slice(0, m.index)} ${end < 0 ? "" : after.slice(end)}`),
+  };
+}
 
 /**
  * After the AI's split, before matching (L10):
- * - a dish with its parts listed is logged as the parts: the dish row becomes its own food ("chicken"), or goes;
+ * - a dish with its parts listed is logged as the parts: the dish row becomes its own food ("chicken"), or goes, and
+ *   each part is its share of one serving;
  * - "a handful of almonds", "a splash of milk": the AI drops these words, so they're read from the text.
  */
 export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFood[] {
   let out: CheckedFood[] = foods.map((f) => ({ ...f }));
-  const listsParts = new RegExp(`${DISH.source}\\s+(with|w/|made with|containing)\\b`, "i").test(text);
-  if (listsParts && out.length > 1) {
+  const listed = dishParts(text, foods);
+  /** The dish's own food: "chicken" of a chicken burrito bowl. */
+  const ownFood = new Set<CheckedFood>();
+  if (listed && out.length > 1) {
     out = out.flatMap((f, i) => {
       if (!new RegExp(DISH.source, "i").test(f.name)) return [f];
       const own = f.name.replace(DISH, " ").replace(/\b(burrito|taco|sandwich)\b/gi, " ").replace(/\s+/g, " ").trim();
       const others = out.filter((_, j) => j !== i).flatMap((o) => foodWords(o.name));
       const ownWords = foodWords(own);
       if (ownWords.length === 0 || ownWords.every((w) => others.includes(w))) return [];
-      return [{ ...f, name: own, amount: null, unit: null }];
+      const part: CheckedFood = { ...f, name: own, amount: null, unit: null };
+      ownFood.add(part);
+      return [part];
     });
   }
+  const isPart = (f: CheckedFood) => {
+    if (!listed || foods.length < 2) return false;
+    const words = foodWords(f.name);
+    return ownFood.has(f) || words.some((w) => listed.parts.includes(w)) || !words.some((w) => listed.rest.includes(w));
+  };
+  const parts = out.filter(isPart);
+  const shares = new Map(sizeParts(parts).map((share, i) => [parts[i]!, share] as const));
   const said = [...text.toLowerCase().matchAll(VAGUE)].map((m) => ({
     times: m[1] ? (NUMBER_WORDS[m[1]] ?? Number(m[1])) : 1,
     word: m[2]!,
@@ -138,6 +175,8 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
   }));
   const sized = [...text.toLowerCase().matchAll(SIZED_SERVING)].map((m) => ofFood(m[1]!));
   return out.map((f) => {
+    const share = shares.get(f);
+    const withShare: CheckedFood = share ? { ...f, ...share } : f;
     const name0 = foodWords(f.name);
     if (sized.some((of) => of.some((w) => name0.includes(w)))) return { ...f, amount: null, unit: null, typical: true };
     if (/^rolls?$/i.test(f.unit ?? "") && ROLLED.test(f.name)) return { ...f, name: `${f.name} roll`, unit: null };
@@ -152,10 +191,10 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
       const v = VAGUE_AMOUNTS[unitWord]!;
       return { ...f, amount: (f.amount ?? 1) * v.amount, unit: v.unit, typical: true };
     }
-    if (f.amount != null && f.unit) return f;
+    if (f.amount != null && f.unit) return withShare;
     const name = foodWords(f.name);
     const at = said.findIndex((s) => s.of.some((w) => name.includes(w)));
-    if (at < 0) return f;
+    if (at < 0) return withShare;
     // Each amount word is for one food: "a glass of milk and 2 milk chocolates".
     const hit = said.splice(at, 1)[0]!;
     const v = VAGUE_AMOUNTS[hit.word]!;

@@ -15,8 +15,11 @@ import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
 export type UnitOption = { unit: string; grams: number | null };
-/** name: the food as described ("sushi roll"), to tell a whole item from its parts. */
-export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string };
+/**
+ * name: the food as described ("sushi roll"), to tell a whole item from its parts. grams: about the same amount by
+ * weight, used when the food isn't listed in `unit`.
+ */
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number };
 
 export type BuilderLine = {
   key: string;
@@ -216,7 +219,8 @@ function settle(line: BuilderLine): BuilderLine {
   const guess = line.wanted && line.described ? wholeOrSlices(line, line.wanted) : null;
   if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
-  const fit = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
+  const byWeight = line.wanted?.grams && line.units.some((o) => o.unit === "g") ? { amount: line.wanted.grams, unit: "g" } : null;
+  const fit = line.wanted ? (resolveAmount(wanted.food, wanted.units, line.wanted) ?? byWeight) : null;
   const chosen = fit ?? (line.described ? typicalAmount(line.food, line.units) : defaultAmount(line.food, line.units));
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;
