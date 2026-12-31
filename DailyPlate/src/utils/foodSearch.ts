@@ -4,6 +4,7 @@ import { commonSnackItems, type SnackItem } from "@/utils/snackItems";
 import { isUnaskedSalt } from "@/utils/commonForms";
 import { foodWords } from "@/utils/foodWords";
 import { scaleAmounts, scaledFoodMicros } from "@/utils/micros";
+import { nearProtein, proteinAsk } from "@/utils/proteinAsk";
 import { plainIngredient } from "@/utils/plainIngredients";
 import type { Micros } from "@/utils/usdaNutrients";
 
@@ -11,9 +12,9 @@ export const FOOD_SEARCH_URL = "/.netlify/functions/food-search";
 export const OFFLINE_MESSAGE = "Search needs a connection. Your saved foods and manual entry still work.";
 export const SEARCH_FAILED_MESSAGE = "Food search isn't working right now. Try again later or enter it manually.";
 /** Raised when the order or the values sent change, so older cached results are not reused. */
-export const CACHE_PREFIX = "dailyplate-food-search-v10:";
+export const CACHE_PREFIX = "dailyplate-food-search-v11:";
 /** Sent with each search so a CDN copy of the old ranking isn't served either. */
-export const RANKING_VERSION = "10";
+export const RANKING_VERSION = "11";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -24,6 +25,9 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace
  * A plain ingredient has to start a word: "oil" isn't in "broiled", nor "salt" in "unsalted".
  */
 export function searchLocal(query: string, myFoods: FoodItem[], recent: SnackItem[] = []): FoodItem[] {
+  // "42 g protein shake": a saved shake with about 42 g of protein (L10).
+  const ask = proteinAsk(query);
+  if (ask) return searchLocal(ask.product, myFoods, recent).filter((f) => !f.generic && nearProtein(f, ask.grams));
   const words = foodWords(query);
   if (words.length === 0) return [];
   const plain = plainIngredient(query) != null;

@@ -7,6 +7,7 @@ import type { FoodItem, FoodPortion } from "../utils/foodTypes";
 import { foodWords as words, nameTier, queryKey } from "../utils/foodWords";
 import { commonFormIds, isUnaskedSalt, plainGrain } from "../utils/commonForms";
 import { brandInQuery, brandProducts, coreWords, isBrand, maybeBrandWords } from "../utils/brandMatch";
+import { impossibleProtein, proteinAsk, proteinProducts, type ProteinAsk } from "../utils/proteinAsk";
 import { normalizeGtin, sameGtin } from "../utils/gtin";
 import { roundMicro, toMicroUnit, usdaMicros, type Micros, type UsdaNutrientRow } from "../utils/usdaNutrients";
 import type { MicroId } from "../utils/nutrientTargets";
@@ -216,7 +217,7 @@ export function rankAndDedupe(query: string, foods: FoodItem[], opts: { brandSea
     return matches || brandMatch ? 2 : 3;
   };
   const ranked = foods
-    .filter((f) => !isUnaskedSalt(query, f))
+    .filter((f) => !isUnaskedSalt(query, f) && !impossibleProtein(f))
     .map((f, i) => {
       const g = group(f);
       const within = g === 0 ? forms.indexOf(f.sourceId) : matchScore(query, f);
@@ -643,6 +644,45 @@ const withoutBrand = (query: string, brand: string) => {
   return words(query).filter((w) => !b.includes(w)).join(" ");
 };
 
+/** Products to show for "42 g protein shake". */
+const PROTEIN_RESULTS = 15;
+
+/**
+ * "42 g protein shake" (L10): packaged products only, label protein closest to 42 g first. Two USDA searches, since
+ * names may carry the number ("Protein 42 G … Shake") or not.
+ */
+async function searchProtein(ask: ProteinAsk, apiKey: string | undefined, fetchImpl: Fetch): Promise<RemoteSearch> {
+  const errors: string[] = [];
+  const note = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
+  let found: FoodItem[] = [];
+  let ok = false;
+  if (!apiKey) errors.push("USDA_API_KEY is not set");
+  else {
+    const must = words(ask.product).map((w) => `+${w}`).join(" ");
+    const both = await Promise.allSettled(
+      [`${ask.grams} g ${ask.product}`, must].map((q) => usdaSearchRequest(q, apiKey, ["Branded"], USDA_BRAND_PAGE, fetchImpl)),
+    );
+    for (const r of both) {
+      if (r.status === "rejected") note(r.reason);
+      else {
+        ok = true;
+        found.push(...r.value.map(normalizeUsda).filter((x): x is FoodItem => x != null));
+      }
+    }
+  }
+  if (proteinProducts(ask, found).length < USDA_ENOUGH) {
+    try {
+      found = [...found, ...(await searchOff(ask.product, fetchImpl))];
+      ok = true;
+    } catch (e) {
+      note(e);
+    }
+  }
+  const results = proteinProducts(ask, found).slice(0, PROTEIN_RESULTS);
+  const usdaCount = results.filter((f) => f.source === "usda").length;
+  return { results, usdaCount, offCount: results.length - usdaCount, errors: [...new Set(errors)], failed: !ok };
+}
+
 /**
  * USDA first; Open Food Facts when USDA has fewer than 5 results, has no key, or errors.
  * A named brand (given, or found in the typed words) puts its products first: USDA Branded, then Open
@@ -654,6 +694,8 @@ export async function searchRemote(
   fetchImpl: Fetch = fetch,
   namedBrand?: string | null,
 ): Promise<RemoteSearch> {
+  const ask = proteinAsk(query);
+  if (ask) return searchProtein(ask, apiKey, fetchImpl);
   const errors: string[] = [];
   let usda: FoodItem[] = [];
   let usdaOk = false;

@@ -9,6 +9,7 @@ import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
 import { sizeParts } from "@/utils/dishParts";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
+import { nearProtein } from "@/utils/proteinAsk";
 import { isIngredientItself } from "@/utils/plainIngredients";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
@@ -36,7 +37,9 @@ function matchName(item: Pick<DescribedFood, "name" | "brand">): string {
 }
 
 /** The search words for a described food: "salmon fillet" → "salmon". */
-export function describedQuery(item: Pick<DescribedFood, "name" | "brand">): string {
+export function describedQuery(item: Asked): string {
+  // The search reads "42 g protein shake" as the product (L10); a brand goes in front.
+  if (item.proteinGrams) return `${item.brand?.trim() ?? ""} ${item.proteinGrams} g ${item.name}`.trim();
   return itemQuery({ ...item, name: matchName(item) });
 }
 
@@ -116,7 +119,26 @@ export type CheckedFood = DescribedFood & {
   typical?: boolean;
   /** About the same amount by weight, when USDA doesn't list the food in `unit`. */
   grams?: number;
+  /** "42 g protein shake": the label protein of the product meant, not an amount (L10). */
+  proteinGrams?: number;
 };
+type Asked = Pick<CheckedFood, "name" | "brand" | "proteinGrams">;
+
+/** "42 g protein shake", "two 30-gram protein bars": how many, the grams, and the product's word. */
+const PROTEIN_PRODUCT = /(?:\b(\d+|a|an|one|two|three)\s+)?\b(\d+(?:\.\d+)?)\s*-?\s*(?:g|gr|grams?)\b\s*-?\s*(?:of\s+)?protein\s+([a-z]+)/gi;
+
+/** The products a description names by their protein. The AI may read the number as the amount: "42 g" of shake. */
+function withProtein(text: string, foods: CheckedFood[]): CheckedFood[] {
+  const asks = [...text.matchAll(PROTEIN_PRODUCT)].map((m) => ({ times: m[1] ? (NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1])) : 1, grams: Number(m[2]), word: foodWords(m[3]!)[0] }));
+  return foods.map((f) => {
+    const at = asks.findIndex((a) => a.word != null && foodWords(f.name).includes(a.word));
+    if (at < 0) return f;
+    const { times, grams } = asks.splice(at, 1)[0]!;
+    const plain = f.name.replace(/\b\d+(\.\d+)?\s*-?\s*(g|gr|grams?)\b\s*-?/gi, " ").replace(/\s+/g, " ").trim();
+    const name = /\bprotein\b/i.test(plain) ? plain : `protein ${plain}`;
+    return { ...f, name, amount: times, unit: null, proteinGrams: grams };
+  });
+}
 
 /** What joins a dish to its parts: "with", "containing", "poke bowl: tuna, rice", "poke bowl (tuna, rice)". */
 const PARTS_FOLLOW = new RegExp(`${DISH.source}(?:\\s+(?:with|w/|made with|topped with|containing|(?:that )?ha[ds])(?=\\s)|\\s*[:(]|\\s+[-–—]\\s)`, "i");
@@ -142,10 +164,11 @@ function dishParts(text: string, foods: DescribedFood[]): { parts: string[]; res
  * After the AI's split, before matching (L10):
  * - a dish with its parts listed is logged as the parts: the dish row becomes its own food ("chicken"), or goes, and
  *   each part is its share of one serving;
+ * - "42 g protein shake" is one shake with that much protein;
  * - "a handful of almonds", "a splash of milk": the AI drops these words, so they're read from the text.
  */
 export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFood[] {
-  let out: CheckedFood[] = foods.map((f) => ({ ...f }));
+  let out: CheckedFood[] = withProtein(text, foods.map((f) => ({ ...f })));
   const listed = dishParts(text, foods);
   /** The dish's own food: "chicken" of a chicken burrito bowl. */
   const ownFood = new Set<CheckedFood>();
@@ -206,9 +229,9 @@ export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFo
  * The searches for a described food. "Steamed broccoli": USDA names no food "steamed", so "cooked broccoli" is
  * searched too, which finds "Broccoli, fresh, cooked, no added fat".
  */
-export function describedQueries(item: Pick<DescribedFood, "name" | "brand">): string[] {
+export function describedQueries(item: Asked): string[] {
   const q = describedQuery(item);
-  if (item.brand?.trim() || commonFormIds(q).length > 0) return [q];
+  if (item.brand?.trim() || item.proteinGrams || commonFormIds(q).length > 0) return [q];
   const words = foodWords(q);
   if (!words.some((w) => COOKED.has(w))) return [q];
   const rest = q.replace(COOKED_WORDS, " ").replace(/\s+/g, " ").trim();
@@ -234,10 +257,13 @@ export function isPlainMatch(query: string, name: string): boolean {
 
 /** The food to use, or null for "Not sure: pick one". */
 export function describedMatch(
-  item: Pick<DescribedFood, "name" | "brand" | "confidence">,
+  item: Asked & Pick<DescribedFood, "confidence">,
   results: { local: FoodItem[]; remote: FoodItem[] },
 ): FoodItem | null {
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
+  // Both lists are only products with that name, closest protein first.
+  const { proteinGrams } = item;
+  if (proteinGrams) return [...results.local, ...results.remote].find((f) => nearProtein(f, proteinGrams)) ?? null;
   const ready = (f: FoodItem) => !isUnready(item.name, f.name);
   const usable = (foods: FoodItem[]) => withoutDishes(item, foods.filter(ready));
   results = { local: usable(results.local), remote: usable(results.remote) };

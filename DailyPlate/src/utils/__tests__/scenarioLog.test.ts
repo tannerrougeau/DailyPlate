@@ -12,6 +12,7 @@ import usdaBrands65 from "@/server/__tests__/fixtures/usdaBrands65.json";
 import usdaDescribe66 from "@/server/__tests__/fixtures/usdaDescribe66.json";
 import usdaDescribe67 from "@/server/__tests__/fixtures/usdaDescribe67.json";
 import usdaDishParts75 from "@/server/__tests__/fixtures/usdaDishParts75.json";
+import usdaProtein75 from "@/server/__tests__/fixtures/usdaProtein75.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
@@ -31,6 +32,7 @@ import {
   sideSuggestionFor,
   sizeMealToTarget,
 } from "@/utils/mealPortions";
+import { impossibleProtein, proteinAsk } from "@/utils/proteinAsk";
 import { splitMealTargets } from "@/utils/mealTargets";
 import { macrosForMeal } from "@/utils/mealTracking";
 import { pickNextStep, type DayLog } from "@/utils/nextBestStep";
@@ -433,7 +435,7 @@ describe('S-011 (L3): searching "eggs" to log breakfast', () => {
     const out = await searchFoods("eggs", { myFoods: [savedEgg], fetchImpl, cache: null, online: true });
     expect(out.local.map((f) => f.id)).toEqual([savedEgg.id]);
     expect(out.remote[0]!.name).toBe("Egg omelet or scrambled egg, no added fat");
-    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=10");
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain("&v=11");
   });
 
   it("names that start with the term rank above names that only contain it", () => {
@@ -1097,7 +1099,7 @@ describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", 
 
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
-  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75 } as unknown as Record<string, unknown>;
+  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75, ...usdaProtein75 } as unknown as Record<string, unknown>;
   const usda = (async (url: string | URL, init?: RequestInit) => {
     const id = String(url).match(/\/food\/(\d+)/)?.[1];
     if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
@@ -1280,6 +1282,49 @@ describe("Describe it, again and again (L10)", () => {
       const onion: FoodItem = { id: "usda:1", source: "usda", sourceId: "1", name: "Onion", servingLabel: "100 g", servingGrams: 100, calories: 40, protein: 1, generic: true };
       const [part] = refineDescribed("salad with chicken and onion", [["chicken"], ["onion"]].map(([name]) => ({ name: name!, brand: null, amount: 1, unit: null, confidence: 0.9 }))).slice(1);
       expect(withPortions(newLine("k", onion, part!), [{ label: "1 whole", grams: 148 }])).toMatchObject({ amount: "20", unit: "g", typical: true });
+    });
+  });
+
+  describe("S-022 (L10): 42 gram protein shake", () => {
+    it.each(["42 gram protein shake", "42g protein shake", "42-gram protein shake", "42 grams of protein shake", "protein shake with 42 g of protein"])("%s asks for the product", (q) => {
+      expect(proteinAsk(q)).toEqual({ grams: 42, product: "protein shake" });
+    });
+
+    it.each(["protein shake", "42 g chicken", "30 g protein", "30 g protein and rice", "200 g protein pasta", "chicken with 30 g protein"])("%s doesn't", (q) => {
+      expect(proteinAsk(q)).toBeNull();
+    });
+
+    it("the search shows bottles with about 42 g first, none under about 170 kcal, no powder", async () => {
+      const { results } = await searchRemote("42 gram protein shake", "k", usda);
+      expect(results.length).toBeGreaterThan(5);
+      expect(results.slice(0, 5).every((f) => Math.abs(f.protein - 42) <= 1)).toBe(true);
+      expect(results.some((f) => f.brand === "Core Power" && f.servingLabel === "1 Bottle (414 ml)")).toBe(true);
+      expect(Math.min(...results.map((f) => f.calories))).toBeGreaterThan(160);
+      expect(results.some((f) => f.generic || /scoop|powder|mix/i.test(`${f.name} ${f.servingLabel}`))).toBe(false);
+    });
+
+    it.each<[string, Split, string]>([
+      ["a 42 g protein shake", ["protein shake", null, 42, "g"], "1"],
+      ["a 42 g protein shake", ["42 g protein shake", null, 1, null], "1"],
+      ["2 42 g protein shakes", ["protein shakes", null, 42, "g"], "2"],
+    ])("described as %s, split as %j: whole bottles", async (text, split, amount) => {
+      const [r] = await describeIt(text, [split]);
+      expect(r!.line).toMatchObject({ amount });
+      expect(r!.line!.food.protein).toBeGreaterThan(40);
+      expect(kcal(r!.line!)).toBeGreaterThan(160 * Number(amount));
+    });
+
+    it("a food with fewer calories than its protein has is dropped from any search", () => {
+      const f = (calories: number, protein: number) => ({ calories, protein });
+      expect(impossibleProtein(f(50, 42))).toBe(true);
+      expect(impossibleProtein(f(120, 42))).toBe(true);
+      expect(impossibleProtein(f(158, 30))).toBe(false);
+      expect(impossibleProtein(f(335, 88.3))).toBe(false); // USDA's soy protein isolate
+    });
+
+    it("a saved shake with that much protein comes first", () => {
+      const mine = (id: string, protein: number, calories: number): FoodItem => ({ id, source: "manual", sourceId: id, name: "Protein shake", servingLabel: "1 bottle", calories, protein });
+      expect(searchLocal("42 g protein shake", [mine("a", 20, 130), mine("b", 42, 230)], []).map((x) => x.id)).toEqual(["b"]);
     });
   });
 
