@@ -33,6 +33,9 @@ import {
   sideSuggestionFor,
   sizeMealToTarget,
 } from "@/utils/mealPortions";
+import { mealMacrosWithBeverage } from "@/utils/beverages";
+import { rebalanceOffer } from "@/utils/dayOffers";
+import { toDateKey } from "@/utils/date";
 import { impossibleProtein, proteinAsk } from "@/utils/proteinAsk";
 import { addedFat, belowUsualSize, dishWords, plainDishName, restaurantFirst, restaurantName, saysRestaurant } from "@/utils/restaurant";
 import { splitMealTargets } from "@/utils/mealTargets";
@@ -1501,5 +1504,68 @@ describe("S-020 (N1, P1): pizza slices and milk", () => {
     expect(row("saturatedFat").logged).toBeCloseTo(5.092 * 1.76 + 1.11 * 2.44, 1);
     expect([row("sodium").partial, row("saturatedFat").partial, row("fiber").partial]).toEqual([false, false, false]);
     expect(row("addedSugar")).toMatchObject({ partial: true, status: null });
+  });
+});
+
+describe("S-024 (P8, D7): only dinner left, 926 kcal left for the day", () => {
+  it("names the meal and shows the change, bigger or smaller", () => {
+    expect(rebalanceOffer([{ slot: "dinner", before: 650, after: 926 }], 926)).toEqual({
+      text: "Only dinner left. Make it bigger to use your 926 kcal? Dinner: 650 → 926 kcal",
+      yes: "Make it bigger",
+      no: "Keep it",
+    });
+    expect(rebalanceOffer([{ slot: "dinner", before: 1436, after: 926 }], 926)).toEqual({
+      text: "Only dinner left. Make it smaller to stay on target? Dinner: 1,436 → 926 kcal",
+      yes: "Make it smaller",
+      no: "Keep it",
+    });
+  });
+
+  it("several meals left: one plain line; nothing to ask when nothing would change", () => {
+    const change = (l: number, d: number) => [{ slot: "lunch" as const, before: 500, after: 500 + l }, { slot: "dinner" as const, before: 700, after: 700 + d }];
+    expect(rebalanceOffer(change(60, 90), 1350)).toEqual({ text: "Lunch and dinner get a bit bigger to use your 1,350 kcal.", yes: "Make them bigger", no: "Keep them" });
+    expect(rebalanceOffer(change(-60, -90), 1050)!.text).toBe("Lunch and dinner get a bit smaller to stay on target.");
+    expect(rebalanceOffer(change(-200, -300), 700)!.text).toBe("Lunch and dinner get smaller to stay on target.");
+    expect(rebalanceOffer(change(0, -90), 1110)).toEqual({ text: "Dinner gets a bit smaller to stay on target.", yes: "Make it smaller", no: "Keep it" });
+    expect(rebalanceOffer(change(5, 5), 1200)).toBeNull();
+    expect(rebalanceOffer([], 900)).toBeNull();
+  });
+
+  it("a recipe that can't get that big or small says so", () => {
+    expect(rebalanceOffer([{ slot: "dinner", before: 1001, after: 1099 }], 1701)!.text).toBe("Only dinner left. Make it bigger to use more of your 1,701 kcal? Dinner: 1,001 → 1,099 kcal");
+    expect(rebalanceOffer([{ slot: "dinner", before: 900, after: 500 }], 0)!.text).toBe("Only dinner left. Make it smaller to get closer to your target? Dinner: 900 → 500 kcal");
+    // Protein still to eat can ask for more food than the day has calories for: never offered as bigger.
+    expect(rebalanceOffer([{ slot: "dinner", before: 579, after: 657 }], 350)).toBeNull();
+  });
+
+  it("a locked lunch keeps its calories, so dinner isn't the only meal left", () => {
+    expect(rebalanceOffer([{ slot: "dinner", before: 600, after: 800 }], 1400, 600)!.text).toBe("Make dinner bigger to stay on target? Dinner: 600 → 800 kcal");
+  });
+
+  it("the numbers are what a Yes really does, in both directions; Keep it and Undo change nothing", async () => {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { previewRebalance } = await import("@/store/useAppStore");
+    const { useAppStore, reset } = await loadStore({ snacksPerDay: 0, assumeMeals: false });
+    const today = toDateKey(new Date());
+    const get = () => useAppStore.getState();
+    const dinner = (meals = get().dailyPlans[today]!) => Math.round(mealMacrosWithBeverage(meals.find((m) => m.slot === "dinner")!).calories);
+    for (const [calories, extra, way] of [[1600, 674, "bigger to use your 926 kcal"], [2701, 2351, "smaller to get closer to your target"]] as const) {
+      reset();
+      useAppStore.setState({ targets: { ...get().targets, calories } });
+      useAppStore.setState({ todayDateKey: today, lockedMeals: [], lockedDays: [] });
+      expect(get().generateDay(today).ok).toBe(true);
+      get().replaceMealSlot(today, "dinner", allRecipes(null).find((r) => r.name === "Chicken Burrito Bowl")!.id);
+      for (const slot of ["breakfast", "lunch"] as const) get().setMealTracking(today, slot, { status: "skipped", loggedAt: new Date().toISOString() });
+      get().addSnackLog(today, { status: "custom", note: "Extra", loggedAt: "2026-12-31T15:00:00.000Z", calories: extra, protein: 5 });
+      const before = dinner();
+      const preview = previewRebalance(get(), today, get().dailyPlans[today]!);
+      const after = dinner(preview.meals);
+      expect(dinner()).toBe(before); // asking changes nothing
+      expect(rebalanceOffer([{ slot: "dinner", before, after }], calories - extra)!.text).toContain(`Make it ${way}`);
+      for (const t of preview.targets) get().setRebalance(today, t, true);
+      expect(dinner()).toBe(after);
+      for (const t of preview.targets) get().setRebalance(today, t, false);
+      expect(dinner()).toBe(before);
+    }
   });
 });

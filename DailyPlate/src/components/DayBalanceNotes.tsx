@@ -23,11 +23,13 @@ function OfferCard({ children, actions, onClose }: { children: ReactNode; action
 export function RebalanceOffer({
   text,
   yesLabel,
+  noLabel = "No thanks",
   onYes,
   onNo,
 }: {
   text: string;
   yesLabel: string;
+  noLabel?: string;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -36,7 +38,7 @@ export function RebalanceOffer({
       actions={
         <>
           <button type="button" onClick={onNo} className={smallButton}>
-            No thanks
+            {noLabel}
           </button>
           <button type="button" onClick={onYes} className={primaryButton}>
             {yesLabel}
