@@ -1687,8 +1687,7 @@
       "g": 1
     },
     "aliases": [
-      "Chili powder",
-      "Mild chili seasoning"
+      "Chili powder"
     ],
     "role": "flavor",
     "cost": "low",
@@ -1697,6 +1696,38 @@
     "usda": {
       "description": "Spices, chili powder",
       "dataType": "SR Legacy"
+    }
+  },
+  {
+    "id": "chili-seasoning",
+    "name": "chili seasoning mix, mild, packet",
+    "fdcId": 2544657,
+    "query": "Mild chili seasoning mix",
+    "per100g": {
+      "calories": 286,
+      "protein": 14.29,
+      "carbs": 57.14,
+      "fat": 0,
+      "fiber": 14.3
+    },
+    "grams": {
+      "cup": null,
+      "tbsp": 7,
+      "tsp": 2.3333333333333335,
+      "oz": 28.3495,
+      "each": null,
+      "g": 1
+    },
+    "aliases": [
+      "Mild chili seasoning"
+    ],
+    "role": "flavor",
+    "cost": "low",
+    "state": "as-sold",
+    "yield": null,
+    "usda": {
+      "description": "MILD CHILI SEASONING MIX, MILD CHILI",
+      "dataType": "Branded"
     }
   },
   {
@@ -1895,19 +1926,19 @@
   {
     "id": "ranch",
     "name": "ranch seasoning mix",
-    "fdcId": 171327,
-    "query": "Spices, onion powder",
+    "fdcId": 2008819,
+    "query": "Classic ranch salad dressing mix",
     "per100g": {
-      "calories": 341,
-      "protein": 10.41,
-      "carbs": 79.12,
-      "fat": 1.04,
-      "fiber": 15.2
+      "calories": 278,
+      "protein": 0,
+      "carbs": 55.56,
+      "fat": 0,
+      "fiber": 0
     },
     "grams": {
       "cup": null,
-      "tbsp": 6,
-      "tsp": 2,
+      "tbsp": 10.8,
+      "tsp": 3.6,
       "oz": 28.3495,
       "each": null,
       "g": 1
@@ -1920,8 +1951,8 @@
     "state": "as-sold",
     "yield": null,
     "usda": {
-      "description": "Spices, onion powder",
-      "dataType": "SR Legacy"
+      "description": "CLASSIC RANCH SALAD DRESSING MIX, CLASSIC RANCH",
+      "dataType": "Branded"
     }
   },
   {

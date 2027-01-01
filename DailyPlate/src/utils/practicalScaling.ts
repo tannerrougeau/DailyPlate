@@ -102,6 +102,7 @@ export function roundIngredientQuantity(
   }
 
   if (unit === "tsp") {
+    if (rawQty > 0 && rawQty < 0.1875 && /^salt\b/i.test(ing.name)) return 0.125;
     return roundToStep(rawQty, 0.25, 0.125);
   }
 
@@ -199,6 +200,7 @@ const FRACTION_CHARS: Record<number, string> = {
 /** Human-friendly quantity for display (whole numbers and simple fractions). */
 export function formatPracticalQty(value: number): string {
   if (value <= 0) return "0";
+  if (Math.abs(value - 0.125) < 0.02) return "⅛";
 
   const whole = Math.floor(value + 1e-9);
   const frac = Math.round((value - whole) * 100) / 100;

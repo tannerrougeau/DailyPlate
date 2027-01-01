@@ -15,6 +15,7 @@ import {
   gramsPerUnit,
   ingredientRole,
   ingredientState,
+  isSalt,
   matchIngredient,
   normalizeUnit,
   nutritionForGrams,
@@ -186,6 +187,8 @@ function roundTspTbsp(name: string, unit: string, grams: number): { qty: number;
   const perTsp = gramsPerUnit(name, "tsp");
   if (!perTsp) return null;
   const tsp = grams / perTsp;
+  // ¼ tsp of salt is a lot of sodium, so it goes down to ⅛ tsp.
+  if (tsp < 0.1875 && isSalt(name)) return { qty: 0.125, unit: "tsp" };
   if (tsp < 1) {
     return { qty: Math.max(0.25, Math.round(tsp * 4) / 4), unit: "tsp" };
   }
