@@ -108,16 +108,20 @@ export function FoodResults({
   outcome,
   onPick,
   onBuild,
+  whileTyping,
+  build = onBuild ? offeredBuild(query, outcome) : null,
 }: {
   query: string;
   outcome: FoodSearchOutcome;
+  /** The words may be unfinished, so "No matches" isn't said. */
+  whileTyping?: boolean;
+  build?: Build | null;
   onPick: (food: FoodItem) => void;
   onBuild?: (build: Build) => void;
 }) {
-  const build = onBuild ? offeredBuild(query, outcome) : null;
   const usda = outcome.remote.filter((f) => f.source === "usda");
   const off = outcome.remote.filter((f) => f.source === "off");
-  const nothing = !build && outcome.local.length === 0 && outcome.remote.length === 0 && !outcome.offline && !outcome.failed;
+  const nothing = !whileTyping && !build && outcome.local.length === 0 && outcome.remote.length === 0 && !outcome.offline && !outcome.failed;
   return (
     <>
       {outcome.offline && <p className="mt-2 text-xs text-amber-800">{OFFLINE_MESSAGE}</p>}

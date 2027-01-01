@@ -60,8 +60,11 @@ beforeEach(() => {
 });
 
 describe("Item 64: Describe it comes first", () => {
-  it("Swap: Describe it, then Scan, label, Recent foods and food search, then the recipes (Items 66, 70)", () => {
-    expectOrder(swap(), ["Describe what you&#x27;re having", ...ORDER, SEARCH, "Pick a recipe", "Search all recipes and yours"]);
+  it("Swap: Describe it, then Scan, label and Recent foods, then the recipes, with no separate food search (Items 70, 76)", () => {
+    expectOrder(swap(), ["Describe what you&#x27;re having", ...ORDER, "Pick a recipe", "Search all recipes and yours"]);
+    expect(swap()).not.toContain(SEARCH);
+    expect(swap()).toContain("Type a food to find it, or describe it all");
+    expect(addMeal()).not.toContain("Type a food to find it");
   });
 
   it("Add meal: the same order, with Quick estimate as a smaller option", () => {
@@ -173,10 +176,10 @@ describe("Item 64: Describe it comes first", () => {
       "<LabelEntry open={labelOpen}",
       '"Recent foods"}',
       "{otherWays?.(",
-      "<FoodSearchPanel key={searchKey}",
+      "{!oneBox && <FoodSearchPanel key={searchKey}",
       // Item 67: always on screen, above the total and Log.
       'className="sticky bottom-0',
-      "<MoreBox describe={describe} />",
+      "<MoreBox describe={describe} matches={matches} />",
       "kcal · {Math.round(total.protein)}",
     ]);
     expect(src).toMatch(/function addFood\([^)]*\) \{[^}]*setShow\(\[key, key\]\)/);

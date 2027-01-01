@@ -101,6 +101,7 @@ export function SwapMealSheet({
                 <p className="mb-2 text-xs text-slate-500">Logs it for {word} today.</p>
                 <MealBuilder
                   ref={list}
+                  oneBox
                   dateKey={dateKey}
                   slot={meal.slot}
                   onLog={(entry) => {

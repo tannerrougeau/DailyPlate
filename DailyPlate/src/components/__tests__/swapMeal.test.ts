@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
+import { BoxMatches } from "@/components/MealBuilder";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { MealCard } from "@/components/MealCard";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
@@ -9,6 +10,9 @@ import { TodayMealRow } from "@/components/TodayMealRow";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { useAppStore } from "@/store/useAppStore";
 import type { MealTrackingEntry, Recipe } from "@/types";
+import { boxMatches, boxQuery } from "@/utils/boxSearch";
+import { refineDescribed } from "@/utils/describeMatch";
+import type { FoodItem } from "@/utils/foodTypes";
 import { recipeFromEaten } from "@/utils/mealActions";
 import { openMeals, skipOfferText } from "@/utils/dayOffers";
 import { foodLogForServings, sumTrackedMacros } from "@/utils/mealTracking";
@@ -88,6 +92,55 @@ describe("Item 70: Swap does it all", () => {
     const found = searchSwapRecipes(library, planned, "chicken").map((r) => r.mealSlots.includes("breakfast"));
     expect(found).toContain(false);
     expect(found).toEqual([...found].sort((a, b) => Number(b) - Number(a)));
+  });
+});
+
+describe("Item 76: one box in Swap (L10)", () => {
+  const food = (name: string, over: Partial<FoodItem> = {}): FoodItem => ({ id: `usda:${name}`, source: "usda", sourceId: name, name, servingLabel: "100 g", servingGrams: 100, calories: 264, protein: 10, generic: true, ...over });
+  const found = (...names: string[]) => ({ local: [], remote: names.map((n) => food(n)), offline: false });
+  const shown = (query: string, outcome: ReturnType<typeof found>) =>
+    renderToStaticMarkup(createElement(BoxMatches, { query, outcome, onPick: () => {}, onBuild: () => {} }));
+
+  it.each([
+    ["bagel", "bagel"],
+    ["a bagel", "bagel"],
+    ["Greek yogurt ", "Greek yogurt"],
+    ["2% milk", "2% milk"],
+    ["smoked salmon bagel", "smoked salmon bagel"],
+    ["mac and cheese", "mac and cheese"],
+    ["42 g protein shake", "42 g protein shake"],
+  ])("a single food is searched as it's typed: %s", (typed, query) => expect(boxQuery(typed)).toBe(query));
+
+  it.each(["", "ba", "2 eggs", "2 eggs and toast", "eggs, toast", "two waffles", "½ avocado", "a glass of milk", "4 oz salmon", "chicken and rice with some roasted vegetables on top"])(
+    "not searched, left for Add these foods: %s",
+    (typed) => expect(boxQuery(typed)).toBeNull(),
+  );
+
+  it("its matches show under the box to tap, with Build it on top for a sandwich-style name", () => {
+    const html = shown("bagel", found("Bagel", "Bagel, wheat"));
+    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html).not.toContain("Build it");
+    const built = shown("smoked salmon bagel", found("Bagel"));
+    expect(built.indexOf("Build it: Bagel + Smoked salmon + Cream cheese")).toBeGreaterThan(-1);
+    expect(built.indexOf("Build it")).toBeLessThan(built.indexOf("USDA FoodData Central"));
+  });
+
+  it("unfinished words say nothing; joined words show only entries with all of them", () => {
+    expect(shown("bage", found())).not.toMatch(/No matches|<button/);
+    expect(boxMatches("mac and cheese", found("Cheese", "Macaroni", "Mac and cheese")).remote.map((f) => f.name)).toEqual(["Mac and cheese"]);
+  });
+
+  it("tapping a match, or Build it, adds it to the list and empties the box", () => {
+    const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/onPick=\{\(food\) => \{\s*describe\.edit\(""\);\s*addFood\(food\);/);
+    expect(src).toMatch(/onBuild=\{\(build\) => \{\s*describe\.edit\(""\);\s*addBuild\(build\);/);
+  });
+
+  it("a longer description is still split into its foods", () => {
+    const f = (name: string, amount: number | null) => ({ name, brand: null, amount, unit: null, confidence: 0.9 });
+    expect(boxQuery("2 eggs and toast")).toBeNull();
+    expect(refineDescribed("2 eggs and toast", [f("eggs", 2), f("toast", null)]).map((x) => [x.name, x.amount])).toEqual([["eggs", 2], ["toast", null]]);
+    expect(sheet()).toContain("Add these foods");
   });
 });
 

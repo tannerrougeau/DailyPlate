@@ -1,15 +1,16 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { Mic, Square, X } from "lucide-react";
-import { BuildRow, FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
+import { BuildRow, FoodResults, FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
+import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import { shortName } from "@/utils/foodName";
 import { describedOutcome, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
-import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients } from "@/utils/foodSearch";
+import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients, type FoodSearchOutcome } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
 import { addedFat, DISH_SIZES } from "@/utils/restaurant";
@@ -35,9 +36,9 @@ import {
   type WantedAmount,
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
-import { buildFoods, type Build } from "@/utils/sandwich";
+import { buildFoods, offeredBuild, type Build } from "@/utils/sandwich";
 import { keepInPlace } from "@/utils/scrollAnchor";
-import { SNACK_FOOD } from "@/utils/snackItems";
+import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
 import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
 
 type Row =
@@ -53,6 +54,7 @@ export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFood
  * Describe it comes first. Once there are foods, the list takes its place and a compact "Anything else?" stays
  * above the total, so more can always be added (L10). Smaller options follow: `scan`, label entry, recent foods,
  * `otherWays`, and search last. `snack` ("Add snack") has its own recent items and custom entry in `otherWays`.
+ * `oneBox` (Swap): Describe it is the food search too, so there is no separate one.
  * recipe mode ("Create a new recipe") asks for a name and servings and saves first.
  */
 export function MealBuilder({
@@ -68,6 +70,7 @@ export function MealBuilder({
   otherWays,
   below,
   snack,
+  oneBox,
   ref,
 }: {
   mode?: "log" | "recipe";
@@ -89,6 +92,8 @@ export function MealBuilder({
   below?: ReactNode;
   /** "Add snack". */
   snack?: boolean;
+  /** Typing a food in Describe it shows matches to tap, in place of the search at the end (Swap). */
+  oneBox?: boolean;
   ref?: Ref<FoodListHandle>;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
@@ -105,6 +110,7 @@ export function MealBuilder({
   const [recentOpen, setRecentOpen] = useState(false);
   const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
   const describe = useDescribe((foods, text) => void addDescribed(foods, text));
+  const boxed = useBoxMatches(describe.text, Boolean(oneBox) && !describe.busy && !describe.listening);
   const nextKey = useRef(0);
   const newKey = () => `row${nextKey.current++}`;
   const listRef = useRef<HTMLUListElement>(null);
@@ -267,6 +273,19 @@ export function MealBuilder({
   }
 
   const recent = recentFoods(myFoods);
+  const matches = boxed && (
+    <BoxMatches
+      {...boxed}
+      onPick={(food) => {
+        describe.edit("");
+        addFood(food);
+      }}
+      onBuild={(build) => {
+        describe.edit("");
+        addBuild(build);
+      }}
+    />
+  );
   const notIncluded = unsureNotIncluded(left);
 
   return (
@@ -283,7 +302,7 @@ export function MealBuilder({
         </label>
       )}
 
-      {rows.length === 0 && <DescribeBox describe={describe} readyToType={readyToType && nextKey.current === 0} />}
+      {rows.length === 0 && <DescribeBox describe={describe} readyToType={readyToType && nextKey.current === 0} matches={matches} oneBox={oneBox} />}
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
           {rows.map((r) =>
@@ -363,7 +382,7 @@ export function MealBuilder({
       )}
 
       {otherWays?.({ hasFoods: rows.length > 0, addFood })}
-      <FoodSearchPanel key={searchKey} onPick={addFood} onBuild={addBuild} secondary noLabel={!snack} />
+      {!oneBox && <FoodSearchPanel key={searchKey} onPick={addFood} onBuild={addBuild} secondary noLabel={!snack} />}
       {rows.length === 0 && below}
 
       {rows.length > 0 && (
@@ -388,7 +407,7 @@ export function MealBuilder({
           )}
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
-            <MoreBox describe={describe} />
+            <MoreBox describe={describe} matches={matches} />
             <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">
               {Math.round(total.calories)} kcal · {Math.round(total.protein)} g protein
               {mode === "recipe" && <span className="font-normal text-slate-500"> per serving</span>}
@@ -511,6 +530,37 @@ function useDescribe(onFoods: (foods: DescribedFood[], text: string) => void) {
 }
 type Describe = ReturnType<typeof useDescribe>;
 
+type Boxed = { query: string; outcome: FoodSearchOutcome };
+/** The food search for what's typed or spoken in the box, after a pause; null while it isn't a single food. */
+function useBoxMatches(text: string, on: boolean): Boxed | null {
+  const myFoods = useAppStore((s) => s.myFoods);
+  const snackLogs = useAppStore((s) => s.snackLogs);
+  const [found, setFound] = useState<Boxed | null>(null);
+  const query = on ? boxQuery(text) : null;
+  useEffect(() => {
+    if (!query) return;
+    let open = true;
+    const timer = setTimeout(() => {
+      void searchFoods(query, { myFoods, recent: recentSnacks(snackLogs, 20) }).then((outcome) => open && setFound({ query, outcome }));
+    }, BOX_SEARCH_DELAY_MS);
+    return () => {
+      open = false;
+      clearTimeout(timer);
+    };
+  }, [query, myFoods, snackLogs]);
+  // Never results for other words than the ones in the box.
+  return found && found.query === query ? found : null;
+}
+
+/** Matches right under the box, in a short list of their own so the rest of the sheet stays in reach. */
+export function BoxMatches({ query, outcome, onPick, onBuild }: Boxed & { onPick: (food: FoodItem) => void; onBuild: (build: Build) => void }) {
+  return (
+    <div aria-label="Matching foods" role="group" className="max-h-64 overflow-y-auto overscroll-contain">
+      <FoodResults query={query} outcome={boxMatches(query, outcome)} build={offeredBuild(query, outcome)} onPick={onPick} onBuild={onBuild} whileTyping />
+    </div>
+  );
+}
+
 /** Talk instead of typing (L10). Not shown where the browser has no speech-to-text; MicHint is. */
 function MicButton({ describe, box }: { describe: Describe; box: RefObject<HTMLElement | null> }) {
   if (!describe.canTalk) return null;
@@ -537,7 +587,7 @@ function MicHint({ describe }: { describe: Describe }) {
 }
 
 /** "Anything else?": Describe it in one line, always on screen above the total once there are foods. */
-function MoreBox({ describe }: { describe: Describe }) {
+function MoreBox({ describe, matches }: { describe: Describe; matches?: ReactNode }) {
   const boxRef = useRef<HTMLInputElement>(null);
   return (
     <form
@@ -565,6 +615,7 @@ function MoreBox({ describe }: { describe: Describe }) {
           {describe.busy ? "Finding…" : "Add"}
         </button>
       </div>
+      {matches}
       <MicHint describe={describe} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
@@ -576,7 +627,7 @@ function MoreBox({ describe }: { describe: Describe }) {
 }
 
 /** "2 scrambled eggs, 4 oz salmon": split into foods by the AI, then checked in the list before logging. */
-function DescribeBox({ describe, readyToType }: { describe: Describe; readyToType?: boolean }) {
+function DescribeBox({ describe, readyToType, matches, oneBox }: { describe: Describe; readyToType?: boolean; matches?: ReactNode; oneBox?: boolean }) {
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const boxId = useId();
   return (
@@ -599,11 +650,12 @@ function DescribeBox({ describe, readyToType }: { describe: Describe; readyToTyp
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
           autoFocus={readyToType}
-          placeholder={describe.listening ? "Listening…" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
+          placeholder={describe.listening ? "Listening…" : oneBox ? "Type a food to find it, or describe it all: 2 eggs and toast" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
           className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
         <MicButton describe={describe} box={boxRef} />
       </div>
+      {matches}
       <MicHint describe={describe} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
