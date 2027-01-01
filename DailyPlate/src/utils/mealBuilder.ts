@@ -10,7 +10,7 @@ import { shortName } from "@/utils/foodName";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
-import { oilAllowance, oilGrams, type HomeOil } from "@/utils/quickEstimate";
+import { oilAllowance, oilGrams, type HomeOil } from "@/utils/cookingOil";
 import { dishFloor, sizeFactor, type DishSize } from "@/utils/restaurant";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
@@ -435,20 +435,23 @@ export function sizedLine(line: BuilderLine): AddedLine | null {
 /** Cooked in a way that can take oil or butter: the entry itself has none (L10). */
 const COOKED_WITH_FAT =
   /\b(scrambled|fried|omelet|baked|broiled|grilled|roasted|dry heat|saut[eé]ed|pan|cooked|no added fat|fat not added)\b/i;
+/** USDA's plain entries don't say how they were cooked: "Fish", "Turkey". */
+const COOKED_PLAIN = /^(chicken|turkey|beef|steak|pork|lamb|fish|salmon|cod|tilapia|tuna steak|shrimp|eggs?|potato(es)?|vegetables?)(, NFS)?$/i;
+const COOKED_IN_WATER = /\bcooked with water\b/i;
 const COOKING_FAT = /\b(oil|butter|ghee|margarine|lard|shortening|cooking spray)\b/i;
 
 /**
- * L10 (as L9's quick estimate): ask "Cooked with oil or butter?" when the list has a cooked food and
+ * L9, L10: show "Cooked with" when the list has a cooked food and
  * no oil or butter of its own. Breaded, restaurant and packaged ("soft-baked bar") entries already carry
- * their fat and don't ask.
+ * their fat and don't show it.
  */
 export function asksCookingFat(foods: (Pick<FoodItem, "name"> & Partial<Pick<FoodItem, "dataset" | "source">>)[]): boolean {
   if (foods.some((f) => COOKING_FAT.test(f.name))) return false;
   const packaged = (f: (typeof foods)[number]) => f.dataset === "Branded" || f.source === "off";
-  return foods.some((f) => !packaged(f) && COOKED_WITH_FAT.test(f.name) && !/\b(fat added|breaded|coated|fast foods?|restaurant)\b/i.test(f.name));
+  return foods.some((f) => !packaged(f) && (COOKED_WITH_FAT.test(f.name) || COOKED_PLAIN.test(f.name)) && !COOKED_IN_WATER.test(f.name) && !/\b(fat added|breaded|coated|fast foods?|restaurant)\b/i.test(f.name));
 }
 
-/** The answer as a line of the meal: 1 tsp or 1 tbsp of oil, valued like L9's quick estimate. */
+/** The answer as a line of the meal: 1 tsp or 1 tbsp of oil. */
 export function cookingFatLine(choice: HomeOil): AddedLine | null {
   if (choice === "none") return null;
   const n = oilAllowance(choice);

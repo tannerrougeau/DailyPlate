@@ -3,10 +3,8 @@ import { X } from "lucide-react";
 import type { MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
-import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
-import { estimateEntry } from "@/utils/quickEstimate";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { mealDisplayName } from "@/utils/recipeDisplay";
 import { plannedMealForScan } from "@/utils/scan/scanFlow";
@@ -18,7 +16,7 @@ const chip = (on: boolean) =>
 
 /**
  * L9: "Add meal" for a meal cooked on your own. It asks which meal it was, then opens on Describe it,
- * with Scan, label entry, recent foods, the home-cooked quick estimate and search as smaller options below.
+ * with Scan, label entry, recent foods and search as smaller options below.
  */
 export function AddMealSheet({
   dateKey,
@@ -44,7 +42,6 @@ export function AddMealSheet({
   const [slot, setSlot] = useState<MealSlotId | "extra" | null>(
     openSlots.length === 0 ? "extra" : null,
   );
-  const [estimating, setEstimating] = useState(false);
   const [scanFile, setScanFile] = useState<File | null>(null);
   /** A scan adds its foods to the list. */
   const list = useRef<FoodListHandle>(null);
@@ -133,20 +130,8 @@ export function AddMealSheet({
                   />
                 </div>
               )}
-              {estimating && !scanFile && (
-                <div className="space-y-2 pb-4">
-                  <button
-                    type="button"
-                    onClick={() => setEstimating(false)}
-                    className="min-h-[40px] text-sm font-semibold text-[#2563EB]"
-                  >
-                    ← Back to Describe it
-                  </button>
-                  <QuickEstimatePanel onLog={(e) => finish(estimateEntry(dateKey, logSlot, e))} />
-                </div>
-              )}
-              {/* Hidden, not removed, during a scan or estimate: the foods already added stay in the list. */}
-              <div className={scanFile || estimating ? "hidden" : "pb-4"}>
+              {/* Hidden, not removed, during a scan: the foods already added stay in the list. */}
+              <div className={scanFile ? "hidden" : "pb-4"}>
                 <MealBuilder
                   ref={list}
                   dateKey={dateKey}
@@ -154,16 +139,6 @@ export function AddMealSheet({
                   onLog={finish}
                   readyToType
                   scan={<ScanButton onPhoto={setScanFile} />}
-                  otherWays={() => (
-                    // L9: for home-cooked meals only.
-                    <button
-                      type="button"
-                      onClick={() => setEstimating(true)}
-                      className="block min-h-[40px] text-sm font-semibold text-[#2563EB]"
-                    >
-                      Quick estimate
-                    </button>
-                  )}
                 />
               </div>
             </>

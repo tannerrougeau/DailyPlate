@@ -160,7 +160,7 @@ export function addedFat(
 ): { tbsp: number; why: "restaurant" | FatWord } | null {
   const both = `${said.name} ${entry.name}`;
   const home = Boolean(said.restaurant && !said.fatNamed && entry.generic) && !isRestaurantFood(entry) && COOKED_DISH.test(both) && !UNCOOKED_DISH.test(both);
-  const fried = said.fat === "fried" && !home && !HAS_FAT.test(entry.name);
+  const fried = said.fat === "fried" && !home && !said.fatNamed && !HAS_FAT.test(entry.name);
   const greasy = said.fat === "greasy" && !RICH_ALREADY.test(said.name) && !/\b(greasy|buttery|fat added)\b/i.test(entry.name);
   const tbsp = Number(home) + Number(fried || greasy);
   return tbsp > 0 ? { tbsp, why: home ? "restaurant" : said.fat! } : null;

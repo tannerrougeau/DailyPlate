@@ -10,7 +10,6 @@
     "usda:fetch": "tsx --tsconfig tsconfig.app.json scripts/fetchUsda.ts",
     "commonForms:fetch": "tsx --tsconfig tsconfig.app.json scripts/fetchCommonForms.ts",
     "everydayForms:fetch": "tsx --tsconfig tsconfig.app.json scripts/fetchEverydayForms.ts",
-    "usda:estimates":"tsx --tsconfig tsconfig.app.json scripts/fetchQuickEstimates.ts",
     "nutrients:fetch": "tsx --tsconfig tsconfig.app.json scripts/fetchNutrients.ts",
     "nutrition:check": "tsx --tsconfig tsconfig.app.json scripts/nutritionCheck.ts",
     "test": "vitest run",

@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AddMealSheet } from "@/components/AddMealSheet";
+import { CookedWith } from "@/components/MealBuilder";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { useAppStore } from "@/store/useAppStore";
@@ -67,8 +68,9 @@ describe("Item 64: Describe it comes first", () => {
     expect(addMeal()).not.toContain("Type a food to find it");
   });
 
-  it("Add meal: the same order, with Quick estimate as a smaller option", () => {
-    expectOrder(addMeal(), [...ORDER, "Quick estimate", SEARCH]);
+  it("Add meal: the same order, with no quick estimate (L9)", () => {
+    expectOrder(addMeal(), [...ORDER, SEARCH]);
+    for (const html of [addMeal(), sheet({ openSlots: ["lunch"] })]) expect(html).not.toMatch(/estimate/i);
   });
 
   it("the box is open, and Add these foods is the only filled button", () => {
@@ -144,7 +146,7 @@ describe("Item 64: Describe it comes first", () => {
       const scan = src.slice(src.indexOf("<ScanPanel"), src.indexOf("/>", src.indexOf("onDone=")));
       expect(scan, f).toMatch(/onAdd=\{\(foods\) => \{\s*list\.current\?\.addScanned\(foods\);\s*setScanFile\(null\);/);
       expect(scan, f).not.toMatch(/onLog=|onClose/);
-      expect(src, f).toMatch(/scanFile( \|\| estimating)? \? "hidden"/);
+      expect(src, f).toMatch(/scanFile \? "hidden"/);
       expect(src, f).toMatch(/<MealBuilder\s+ref=\{list\}/);
     }
     expect(readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8")).toMatch(/function addScanned[\s\S]*?setRows\(\(rs\) => \[\.\.\.rs, /);
@@ -171,7 +173,7 @@ describe("Item 64: Describe it comes first", () => {
     expectOrder(src, [
       "<DescribeBox describe",
       'aria-label="Foods in this meal"',
-      "Cooked with oil or butter?</p>",
+      "{asksFat && <CookedWith",
       "{scan}",
       "<LabelEntry open={labelOpen}",
       '"Recent foods"}',
@@ -187,5 +189,22 @@ describe("Item 64: Describe it comes first", () => {
     for (const f of ["AddMealSheet.tsx", "LogSomethingElseSheet.tsx", "SwapMealSheet.tsx"]) {
       expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8")).toContain("<MealBuilder");
     }
+  });
+});
+
+describe("Item 82 (L9): Cooked with", () => {
+  const row = (value: "none" | "tsp" | "tbsp") => renderToStaticMarkup(createElement(CookedWith, { value, onChange: () => {} }));
+
+  it("is one row: None, 1 tsp or 1 tbsp of oil or butter", () => {
+    expect(row("none").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")).toBe("|Cooked with:|None|1 tsp|1 tbsp|oil or butter|");
+    expect(row("none")).toMatch(/aria-pressed="true"[^>]*>None</);
+    expect(row("none").match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
+
+  it("starts at None, never holds up Log, and isn't shown for a restaurant", () => {
+    const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
+    expect(src).toContain('useState<HomeOil>("none")');
+    expect(src).toContain("const asksFat = !saidRestaurant && asksCookingFat(fatFoods(rows));");
+    expect(src).not.toMatch(/cookingFat (!=|==) null/);
   });
 });

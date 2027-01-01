@@ -9,7 +9,6 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { recipeFromEaten } from "@/utils/mealActions";
 import { cookingFatLine, newLine, sizedLine, withPortions } from "@/utils/mealBuilder";
 import { foodLogForServings, foodLogFromRecipe, migrateMealTracking } from "@/utils/mealTracking";
-import { ESTIMATE_ITEMS, estimate, estimateEntry } from "@/utils/quickEstimate";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 import { commonSnackItems, recentSnacks, snackItemFood, snackItemFromRecipe, snackItemFromSaved, snackLogEntry } from "@/utils/snackItems";
 
@@ -108,15 +107,6 @@ describe("the other ways to log", () => {
     }
     const saved = snackLogEntry(DATE, snackItemFromSaved({ id: "s1", name: "Trail bar", calories: 200, protein: 5 }), 1);
     expect(saved.foods).toMatchObject([{ name: "Trail bar", amount: 1, unit: "serving", source: "manual", sourceId: "saved:s1", calories: 200 }]);
-  });
-
-  it("every quick estimate, with its oil", () => {
-    for (const item of ESTIMATE_ITEMS.filter((i) => i.kind === "main")) {
-      const est = estimate({ place: "home", main: { id: item.id, times: 1.5 }, size: "large", sides: [], sauces: [], homeOil: "tbsp" })!;
-      const e = estimateEntry(DATE, "dinner", est);
-      expectSum(e, item.label);
-      expect(e.foods!.map((f) => f.name)).toEqual([item.label, "Cooking oil"]);
-    }
   });
 });
 

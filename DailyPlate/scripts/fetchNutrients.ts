@@ -1,6 +1,6 @@
 /**
  * One-time USDA fetch for Day details (N1): vitamins, minerals, sodium, saturated fat and added sugar per
- * 100 g, by USDA number, for every stored ingredient and quick estimate. Writes src/data/nutrients.json.
+ * 100 g, by USDA number, for every stored ingredient. Writes src/data/nutrients.json.
  * A nutrient USDA doesn't report is left out, never written as 0. ingredients.json isn't touched.
  *
  * Usage: npm run nutrients:fetch
@@ -83,10 +83,9 @@ async function fetchFoods(key: string, ids: number[]): Promise<Food[]> {
 const round = (n: number) => Number(n.toPrecision(4));
 
 const ingredients = read("ingredients.json");
-const foods = [...ingredients, ...read("quickEstimates.json")];
 /** Used by name in dayNutrients.ts: "Soy sauce (low-sodium)" shares its calories with regular soy sauce. */
 const LOW_SODIUM_SOY = 172473;
-const wanted = [...new Set([LOW_SODIUM_SOY, ...foods.flatMap((f) => [f.fdcId, ...(f.parts ?? []).map((p) => p.fdcId)])])].filter(
+const wanted = [...new Set([LOW_SODIUM_SOY, ...ingredients.map((f) => f.fdcId)])].filter(
   (id): id is number => id != null,
 );
 const all = [...new Set([...wanted, ...Object.values(FULLER_ENTRY)])];

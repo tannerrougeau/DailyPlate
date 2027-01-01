@@ -25,7 +25,7 @@ export function scaleAmounts<T extends Partial<Record<string, number>>>(amounts:
   return Object.fromEntries(Object.entries(amounts).map(([k, v]) => [k, roundMicro(v! * times)])) as T;
 }
 
-/** Nutrients of a stored USDA entry (ingredients and quick estimates) for a gram amount. */
+/** Nutrients of a stored USDA entry for a gram amount. */
 export function microsForFdc(fdcId: number | null | undefined, grams: number): Micros {
   const per = fdcId != null ? PER_100G[String(fdcId)] : undefined;
   return per ? scaleAmounts(per, grams / 100) : {};

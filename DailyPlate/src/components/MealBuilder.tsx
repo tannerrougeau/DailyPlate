@@ -14,7 +14,7 @@ import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, with
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
 import { addedFat, DISH_SIZES, saysRestaurant } from "@/utils/restaurant";
-import { HOME_OIL_CHOICES, OIL_NOTE, type HomeOil } from "@/utils/quickEstimate";
+import { HOME_OIL_CHOICES, OIL_NOTE, type HomeOil } from "@/utils/cookingOil";
 import {
   addedFatLine,
   addPortions,
@@ -121,7 +121,7 @@ export function MealBuilder({
   const [searchKey, setSearchKey] = useState(0);
   const [labelOpen, setLabelOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
-  const [cookingFat, setCookingFat] = useState<HomeOil | null>(null);
+  const [cookingFat, setCookingFat] = useState<HomeOil>("none");
   const describe = useDescribe(
     (foods, text) => void addDescribed(foods, text),
     (text) => {
@@ -273,14 +273,15 @@ export function MealBuilder({
   const foodRows = rows.flatMap((r) => (r.kind === "food" ? [r.line] : []));
   const sized = foodRows.map((line) => ({ line, food: sizedLine(line) }));
   const foodLines: AddedLine[] = sized.flatMap((s) => (s.food ? [s.food] : []));
-  const asksFat = asksCookingFat(foodLines.map((l) => l.food));
-  const fatLine = asksFat && cookingFat ? cookingFatLine(cookingFat) : null;
+  // L9: what a home-cooked meal was cooked with, when no fat was named. A restaurant's is added as a row (F6).
+  const asksFat = !saidRestaurant && asksCookingFat(fatFoods(rows));
+  const fatLine = asksFat ? cookingFatLine(cookingFat) : null;
   const lines: AddedLine[] = fatLine ? [...foodLines, fatLine] : foodLines;
   const busy = foodRows.some((l) => l.loading || l.filling) || rows.some((r) => r.kind === "unsure" && r.results === null);
   const left = rows.length - foodLines.length;
   const total = eatenFromPot(lines, made, 1);
   const canSave =
-    foodLines.length > 0 && !busy && (!asksFat || cookingFat != null) && (mode === "log" || name.trim() !== "");
+    foodLines.length > 0 && !busy && (mode === "log" || name.trim() !== "");
 
   const trackOnly = trackChoice ?? tracksByDefault({ bought, restaurant: saidRestaurant, name, foods: foodRows.map((l) => l.food) });
 
@@ -399,27 +400,7 @@ export function MealBuilder({
         </ul>
       )}
 
-      {asksFat && (
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-slate-800">Cooked with oil or butter?</p>
-          <div className="flex flex-wrap gap-2">
-            {HOME_OIL_CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={cookingFat === c.id}
-                onClick={() => setCookingFat(c.id)}
-                className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
-                  cookingFat === c.id ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-          {fatLine && <p className="text-xs text-slate-600">Includes about {Math.round(fatLine.food.calories / 5) * 5} kcal of oil or butter.</p>}
-        </div>
-      )}
+      {asksFat && <CookedWith value={cookingFat} onChange={setCookingFat} />}
 
       {scan}
       {!snack && <LabelEntry open={labelOpen} onToggle={() => setLabelOpen((o) => !o)} onPick={addFood} className="min-h-[40px] text-sm" />}
@@ -495,9 +476,6 @@ export function MealBuilder({
             {mode === "log" && target && lines.length > 0 && !busy && (
               <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(total, target, forLabel ?? "")}</p>
             )}
-            {asksFat && cookingFat == null && !busy && (
-              <p className="mt-0.5 text-xs text-amber-800">Answer &ldquo;Cooked with oil or butter?&rdquo; to log.</p>
-            )}
             {!busy && notIncluded && (
               <p role="status" className="mt-0.5 text-xs text-amber-800">
                 {notIncluded}
@@ -537,6 +515,33 @@ export function MealBuilder({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** The foods "Cooked with" looks at. One still being looked up counts by its name, so a butter on its way hides the row. */
+const fatFoods = (rows: Row[]) =>
+  rows.flatMap((r) => (r.kind === "unsure" ? [{ name: r.item.name }] : /\bbuttered\b/i.test(r.from?.item.name ?? "") ? [] : sizedLine(r.line) ? [r.line.food] : []));
+
+/** L9: one row, set to None. */
+export function CookedWith({ value, onChange }: { value: HomeOil; onChange: (v: HomeOil) => void }) {
+  return (
+    <div role="group" aria-label="Cooked with oil or butter" className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-slate-800">
+      <span className="font-semibold">Cooked with:</span>
+      {HOME_OIL_CHOICES.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          aria-pressed={value === c.id}
+          onClick={() => onChange(c.id)}
+          className={`min-h-[40px] rounded-xl border px-2 font-semibold ${
+            value === c.id ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
+          }`}
+        >
+          {c.label}
+        </button>
+      ))}
+      <span>oil or butter</span>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { plainIngredient } from "@/utils/plainIngredients";
 import { BREAD_FOOD } from "@/utils/sandwich";
 import { BUTTER_TBSP } from "@/utils/sandwichPortions";
 
-type Food = { name: string; brand: string | null; amount: number | null; unit: string | null; restaurant?: boolean; fatNamed?: boolean; split?: boolean; typical?: boolean; grams?: number; offers?: number[] };
+type Food = { name: string; brand: string | null; amount: number | null; unit: string | null; restaurant?: boolean; fat?: string; fatNamed?: boolean; split?: boolean; typical?: boolean; grams?: number; offers?: number[] };
 
 const OTHER_BUTTER = "peanut|almond|cashew|nut|seed|sunflower|apple|cookie|cocoa|body";
 const NOT_FAT = new RegExp(`\\b(${OTHER_BUTTER}) butter\\b`, "i");
@@ -46,7 +46,39 @@ function withBreadButter<T extends Food>(text: string, foods: T[], inDish: (f: T
   });
 }
 
-/** Marks the foods whose dish has a fat named with it. `dish`: the foods listed as one dish's parts. */
+/** "Cooked in butter", "fried with a little olive oil"; not tuna in oil. */
+const COOKED_IN = new RegExp(
+  `\\b(?:pan[- ]?|stir[- ]?)?(cooked|made|fried|saut[eé]ed|seared|grilled|roasted|baked|broiled|scrambled) (?:in|with) (?:(\\d+(?:\\.\\d+)?) ?(tbsp|tsp|tablespoons?|teaspoons?) (?:of )?)?((?:(?!(?:no|and|or|in|with|${OTHER_BUTTER})\\b)[\\w-]+ ){0,3}?)(oil|butter|ghee|margarine|lard|shortening)\\b(?! (?:sauce|lettuce|beans?|spray))`,
+  "i",
+);
+
+/** A fat the food was cooked in is a food of its own (L10), also when the AI left it in the name or out of the list. */
+export function withCookingFats<T extends Food>(text: string, foods: T[]): T[] {
+  let out = foods.map((f) => {
+    const m = COOKED_IN.exec(f.name);
+    if (!m || f.brand || m.index === 0) return f;
+    const food = f.name.slice(0, m.index).replace(/[\s,]+$/, "");
+    return { ...f, name: /cooked|made/i.test(m[1]!) ? food : `${m[1]!.toLowerCase()} ${food}` };
+  });
+  for (const m of text.matchAll(new RegExp(COOKED_IN.source, "gi"))) {
+    const kind = m[5]!.toLowerCase();
+    const said = m[2] ? { amount: Number(m[2]), unit: /^t(ea)?s/i.test(m[3]!) ? "tsp" : "tbsp" } : { amount: 1, unit: "tbsp", typical: true, offers: [...BUTTER_TBSP] };
+    const listed = out.find((f) => fatOf(f) === kind);
+    if (listed) {
+      if (listed.amount == null) out = out.map((f) => (f === listed ? { ...f, ...said } : f));
+      continue;
+    }
+    const before = foodWords(text.slice(0, m.index));
+    const at = (f: T) => Math.max(...foodWords(f.name).map((w) => before.lastIndexOf(w)));
+    const owner = [...out].sort((a, b) => at(b) - at(a))[0];
+    if (!owner || at(owner) < 0) continue;
+    const fat = { name: `${/\b(olive|vegetable|canola|avocado|coconut|sesame) $/i.exec(m[4]!)?.[0].toLowerCase() ?? ""}${kind}`, brand: null, confidence: 1, ...said } as unknown as T;
+    out = out.flatMap((f) => (f === owner ? [f, fat] : [f]));
+  }
+  return out;
+}
+
+/** Marks the foods whose dish has a fat named with it, so neither a restaurant's nor frying oil is added too. `dish`: the foods listed as one dish's parts. */
 export function withNamedFats<T extends Food>(text: string, listed: T[], dish: T[]): T[] {
   const t = text.toLowerCase();
   const inDish = (f: T) => dish.includes(f);
@@ -86,5 +118,5 @@ export function withNamedFats<T extends Food>(text: string, listed: T[], dish: T
     const own = m[1] && next ? next : before && BREAD_FOOD.test(before.f.name.trim()) ? before : !before && next ? next : null;
     for (const f of own ? [own.f] : mine.map((x) => x.f)) for (const g of inDish(f) ? dish : [f]) named.add(g);
   }
-  return foods.map((f) => (f.restaurant && named.has(f) ? { ...f, fatNamed: true } : f));
+  return foods.map((f) => ((f.restaurant || f.fat === "fried") && named.has(f) ? { ...f, fatNamed: true } : f));
 }

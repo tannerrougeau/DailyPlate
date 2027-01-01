@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
-import { estimate, estimateEntry, oilAllowance } from "@/utils/quickEstimate";
 import { useAppStore } from "@/store/useAppStore";
 import type { FoodItem } from "@/utils/foodTypes";
 
@@ -59,19 +58,5 @@ describe("L9: Add meal on Today", () => {
       { name: "Rice", quantity: 300, unit: "g", category: "Grains", role: "carb" },
       { name: "Teriyaki sauce", quantity: 1, unit: "1 serving", category: "Pantry", role: "flavor" },
     ]);
-  });
-
-  it("quick estimate from home asks about oil or butter: none, 1 tsp or 1 tbsp, never the restaurant 1 tbsp on its own", () => {
-    const input = { place: "home" as const, main: { id: "pad-thai", times: 2 }, size: "regular" as const, sides: [], sauces: [] };
-    const none = estimate(input)!;
-    expect(none.oil).toBe(0);
-    expect(estimate({ ...input, homeOil: "none" })!.calories).toBeCloseTo(none.calories, 5);
-    const tsp = estimate({ ...input, homeOil: "tsp" })!;
-    const tbsp = estimate({ ...input, homeOil: "tbsp" })!;
-    expect(tsp.calories - none.calories).toBeCloseTo(oilAllowance("tsp").calories, 5);
-    expect(tbsp.calories - none.calories).toBeCloseTo(oilAllowance("tbsp").calories, 5);
-    expect(tbsp.oil / tsp.oil).toBeCloseTo(3, 1);
-    expect(none.fatIncluded).toBe(false);
-    expect(estimateEntry("2026-12-14", undefined, tbsp).slot).toBeUndefined();
   });
 });

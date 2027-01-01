@@ -1,7 +1,6 @@
 /**
- * L9: "Add meal" on Today, for a meal the user cooks on their own. Logged by ingredients (food
- * search) or a quick estimate (F6, home-cooked). By ingredients it can be saved as a recipe, with
- * nutrition from those ingredients.
+ * L9: "Add meal" on Today, for a meal the user cooks on their own. Logged by its foods, it can
+ * be saved as a recipe, with nutrition from those foods.
  */
 import type { IngredientCategory, IngredientRole, LoggedFood, MealSlotId, MealTrackingEntry, Recipe, RecipeIngredient } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
