@@ -6,7 +6,6 @@ export type DisplayElement =
   | "cardFiber"
   | "progressMacros"
   | "nutritionDetails"
-  | "micronutrients"
   | "servingLine"
   | "adjustGrams"
   | "weighBatch"
@@ -23,8 +22,7 @@ export const DISPLAY_ELEMENTS: { id: DisplayElement; label: string }[] = [
   { id: "cardMacros", label: "Carbs and fat on meal cards" },
   { id: "cardFiber", label: "Fiber on meal cards" },
   { id: "progressMacros", label: "Carbs, fat and fiber bars on Today" },
-  { id: "nutritionDetails", label: "Full nutrition breakdown in recipe details" },
-  { id: "micronutrients", label: "Micronutrients in recipe details" },
+  { id: "nutritionDetails", label: "Macros on recipe pages" },
   { id: "servingLine", label: "\"Your serving\" line on meal cards" },
   { id: "adjustGrams", label: "Grams option when adjusting servings" },
   { id: "weighBatch", label: "Weigh your batch" },
@@ -46,13 +44,12 @@ const ALL_ON: DisplayPrefs = Object.fromEntries(DISPLAY_ELEMENTS.map((e) => [e.i
  */
 export function startingDisplayPrefs(kind: "basic" | "detailed" | "existing"): DisplayPrefs {
   if (kind === "existing") return { ...ALL_ON };
-  if (kind === "detailed") return { ...ALL_ON, micronutrients: false };
+  if (kind === "detailed") return { ...ALL_ON };
   return {
     ...ALL_ON,
     cardMacros: false,
     cardFiber: false,
     progressMacros: false,
-    micronutrients: false,
     adjustGrams: false,
     weighBatch: false,
     prepTips: false,

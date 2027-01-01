@@ -91,7 +91,6 @@ describe("Dropdowns open in place", () => {
       "components/FoodSearchPanel.tsx",
       "components/MealBuilder.tsx",
       "components/MealCard.tsx",
-      "components/MicronutrientDetails.tsx",
       "components/ProfileRefineCards.tsx",
       "components/RecipeDetailsBody.tsx",
       "components/ScanFoodsReview.tsx",

@@ -323,7 +323,12 @@ export function TodayMealRow({
 
       {expanded && (
         <div className="border-t border-slate-100 px-3 pb-3 pt-2">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
+            {!noNutrition && (
+              <span>
+                Calories <span className="font-semibold text-slate-800">{kcal}</span>
+              </span>
+            )}
             <span>
               Protein <span className="font-semibold text-slate-800">{protein}g</span>
             </span>
