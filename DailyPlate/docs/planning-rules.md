@@ -131,7 +131,7 @@ Logging stays one tap by default; scanning only identifies, and databases or lab
 
 A tap-to-open view shows how the day's food compares with the user's personal nutrient targets.
 
-- **N1. Day analysis:** Today offers "Day details", opened with a tap. It shows calories, macros, fiber and key micronutrients against personal targets: DRIs (RDA, or AI where there is no RDA) for the user's age and sex, and Dietary Guidelines limits for sodium, saturated fat and added sugar. Each nutrient shows what's logged so far and what the rest of today's plan adds. It also lists each meal, planned and eaten, with its nutrients, then the day's totals; meal cards don't repeat micronutrients. Numbers come from ingredient and food data (P1); a nutrient a food doesn't report shows as partial data, not zero. Wording stays neutral (P6): below, near or above the target, never good or bad. *Live*
+- **N1. Day analysis:** Today offers "Day details", opened with a tap. It shows calories, macros, fiber and key micronutrients against personal targets: DRIs (RDA, or AI where there is no RDA) for the user's age and sex, and Dietary Guidelines limits for sodium, saturated fat and added sugar. Each nutrient shows what's logged so far and what the rest of today's plan adds. It also lists each meal, planned and eaten, with its nutrients, then the day's totals; meal cards don't repeat micronutrients. Salt a recipe uses without an amount counts as about ⅛ tsp per serving (about 290 mg). Numbers come from ingredient and food data (P1); a nutrient a food doesn't report shows as partial data, not zero. Wording stays neutral (P6): below, near or above the target, never good or bad. *Live*
 
 ## Grocery list
 
