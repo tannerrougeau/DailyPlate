@@ -20,7 +20,7 @@ export type UnitOption = { unit: string; grams: number | null };
  * name: the food as described ("sushi roll"), to tell a whole item from its parts. grams: about the same amount by
  * weight, used when the food isn't listed in `unit`. size, restaurant: "large", and whether to offer sizes (F6).
  */
-export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number; size?: "small" | "large"; restaurant?: boolean };
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number; size?: "small" | "large"; restaurant?: boolean; offers?: number[] };
 
 export type BuilderLine = {
   key: string;
@@ -42,6 +42,8 @@ export type BuilderLine = {
   scanned?: boolean;
   /** Restaurant food (F6): the size chosen, and the amount that is Regular. */
   sizing?: { size: DishSize; regular: number };
+  /** Other amounts to tap: 1 or 2 tbsp of butter on buttered bread (B3). */
+  offers?: { amounts: number[]; unit: string };
   /** Why the app added this row: "Restaurants usually cook with more oil…". */
   note?: string;
   /** Waiting for the nutrients of a food saved without them. */
@@ -221,7 +223,8 @@ export function resolveAmount(
  * usual portion (1 cup rice, 1 egg), marked typical so the user checks it (L10).
  */
 function settle(line: BuilderLine): BuilderLine {
-  return withSize(settleAmount(line), line.wanted);
+  const settled = withSize(settleAmount(line), line.wanted);
+  return line.wanted?.offers && settled.unit !== "g" ? { ...settled, offers: { amounts: line.wanted.offers, unit: settled.unit } } : settled;
 }
 
 /** An amount by weight or volume was measured, so a size doesn't change it. */
@@ -266,7 +269,11 @@ function settleAmount(line: BuilderLine): BuilderLine {
   if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
   const byWeight = line.wanted?.grams && line.units.some((o) => o.unit === "g") ? { amount: line.wanted.grams, unit: "g" } : null;
-  const fit = line.wanted ? (resolveAmount(wanted.food, wanted.units, line.wanted) ?? byWeight) : null;
+  const resolved = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
+  // USDA's only "slice" of French bread is 139 g: a typical amount that weighs far more than it should goes by weight.
+  const each = resolved && line.wanted?.typical ? wanted.units.find((o) => o.unit === resolved.unit) : undefined;
+  const tooBig = byWeight && each?.grams != null && isCount(each) && each.grams * resolved!.amount > byWeight.amount * 2.5;
+  const fit = tooBig ? byWeight : (resolved ?? byWeight);
   const chosen = fit ?? (line.described ? typicalAmount(line.food, line.units) : defaultAmount(line.food, line.units));
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;

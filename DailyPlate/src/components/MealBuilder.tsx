@@ -6,10 +6,10 @@ import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
-import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
+import { addedSauce, distinctChoices, knownPortions, type FoodChoice } from "@/utils/everydayForms";
 import { shortName } from "@/utils/foodName";
-import { describedOutcome, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
+import { describedOutcome, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients, type FoodSearchOutcome } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
@@ -44,9 +44,12 @@ import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
 import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
 
 type Row =
-  | { kind: "food"; key: string; line: BuilderLine }
+  /** from: what was described, and the other foods it could be (B1). */
+  | { kind: "food"; key: string; line: BuilderLine; from?: Described }
   /** A described food without a sure match: results null while searching. */
   | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean; build?: Build | null };
+
+type Described = { item: CheckedFood; dishKey: string; results: FoodItem[] };
 
 /** Lets the sheet's scan add its foods to the list. */
 export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
@@ -149,11 +152,21 @@ export function MealBuilder({
     setRows((rs) => rs.map((r) => (r.key === key && r.kind === "food" ? { ...r, line: change(r.line) } : r)));
   /** Fat added for a food goes with it. */
   const fatKey = (key: string) => `${key}-fat`;
-  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key && r.key !== fatKey(key)));
+  /** So does the sauce of "BBQ chicken" (B5). */
+  const sauceKey = (key: string) => `${key}-sauce`;
+  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key && r.key !== fatKey(key) && r.key !== sauceKey(key)));
 
   /** A described food in its row, with the fat its restaurant or "greasy" adds as a row of its own (F6). */
-  function placeDescribed(key: string, food: FoodItem, item: CheckedFood, dishKey: string) {
-    void place(key, food, wantedOf(item));
+  function placeDescribed(key: string, food: FoodItem, from: Described) {
+    const { item, dishKey } = from;
+    void place(key, food, wantedOf(item), from);
+    // Another choice may have its own sauce, or none (B5).
+    setRows((rs) => rs.filter((r) => r.key !== sauceKey(key)));
+    const sauce = addedSauce(item, food);
+    if (sauce) {
+      const note = `Added because you said ${item.name.replace(/\b(bbq|barbecue)\b/i, "BBQ")}.`;
+      void place(sauceKey(key), sauce.food, { amount: sauce.tbsp, unit: "tbsp", grams: sauce.grams, typical: true, size: item.size }, undefined, { after: key, note });
+    }
     const extra = addedFat(item, food);
     if (!extra) return;
     // The parts of one dish share one allowance.
@@ -166,11 +179,14 @@ export function MealBuilder({
   }
 
   /** Put a food in the row `key` (replacing an unsure one) and fetch its USDA portions, and its nutrients if it was saved without them. */
-  async function place(key: string, food: FoodItem, described: WantedAmount | null) {
-    const added = newLine(key, food, described);
+  async function place(key: string, food: FoodItem, described: WantedAmount | null, from?: Described, put?: { after: string; note: string }) {
+    const added = { ...newLine(key, food, described), ...(put ? { note: put.note } : {}) };
     const line = needsNutrients(added.food) ? { ...added, filling: true } : added;
-    const row: Row = { kind: "food", key, line };
-    setRows((rs) => (rs.some((r) => r.key === key) ? rs.map((r) => (r.key === key ? row : r)) : [...rs, row]));
+    const row: Row = { kind: "food", key, line, ...(from ? { from } : {}) };
+    setRows((rs) => {
+      if (rs.some((r) => r.key === key)) return rs.map((r) => (r.key === key ? row : r));
+      return put ? rs.flatMap((r) => (r.key === put.after ? [r, row] : [r])) : [...rs, row];
+    });
     if (!line.loading && !line.filling) return;
     const details = await fetchDetails(line.food);
     updateLine(key, (l) => {
@@ -238,7 +254,7 @@ export function MealBuilder({
       added.map(async ({ key, item }) => {
         const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods, brand: item.brand }))));
         const found = describedOutcome(item, out);
-        if (found.kind === "match") placeDescribed(key, found.food, item, dishKey);
+        if (found.kind === "match") placeDescribed(key, found.food, { item, dishKey, results: readyFirst(item, [...out.local, ...out.remote]) });
         else if (found.kind === "build") await addItems(found.foods, key);
         else {
           const { results, build } = found;
@@ -364,6 +380,7 @@ export function MealBuilder({
                 line={r.line}
                 onChange={(change) => updateLine(r.key, change)}
                 onRemove={() => remove(r.key)}
+                choices={r.from && <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f) => placeDescribed(r.key, f, asEdited(r.from!, r.line))} />}
               />
             ) : (
               <UnsureRow
@@ -373,8 +390,8 @@ export function MealBuilder({
                 build={r.build ?? null}
                 onBuild={(build) => void addItems(buildFoods(build, r.item), r.key)}
                 searching={r.searching}
-                onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
-                onPick={(f) => placeDescribed(r.key, f, r.item, r.dishKey)}
+                onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: !x.searching } : x)))}
+                onPick={(f) => placeDescribed(r.key, f, { item: r.item, dishKey: r.dishKey, results: r.results ?? [] })}
                 onRemove={() => remove(r.key)}
               />
             ),
@@ -524,7 +541,16 @@ export function MealBuilder({
   );
 }
 
-const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams, size: item.size, restaurant: item.restaurant });
+const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams, size: item.size, restaurant: item.restaurant, offers: item.offers });
+
+/** An amount the user changed stays when they pick another choice (P3). */
+function asEdited(from: Described, line: BuilderLine): Described {
+  const sized = sizedLine(line);
+  const settled = !line.loading && !line.typical && sized && (from.item.typical || from.item.amount == null);
+  if (!settled) return from;
+  const grams = line.units.find((o) => o.unit === line.unit)?.grams;
+  return { ...from, item: { ...from.item, amount: Number(line.amount), unit: line.unit, typical: false, size: undefined, grams: grams ? Math.round(grams * Number(line.amount)) : undefined } };
+}
 
 /** What's typed in Describe it, shared by its full box and the compact one, so nothing typed is lost between them. */
 function useDescribe(
@@ -826,10 +852,13 @@ export function FoodRow({
   line,
   onChange,
   onRemove,
+  choices,
 }: {
   line: BuilderLine;
   onChange: (change: (line: BuilderLine) => BuilderLine) => void;
   onRemove: () => void;
+  /** The other foods a described one could be (B1). */
+  choices?: ReactNode;
 }) {
   const sized = sizedLine(line);
   const n = sized ? linesTotal([sized]) : null;
@@ -902,13 +931,35 @@ export function FoodRow({
           ))}
         </div>
       )}
+      {!line.loading && line.offers && (
+        <div className="mt-2 flex gap-1.5" role="group" aria-label={`Amount choices for ${food.name}`}>
+          {line.offers.amounts.map((a) => {
+            const on = line.unit === line.offers!.unit && Number(line.amount) === a;
+            return (
+              <button
+                key={a}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChange((l) => editedLine({ ...l, amount: String(a), unit: l.offers!.unit }))}
+                className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
+                  on ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
+                }`}
+              >
+                {a} {line.offers!.unit}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {line.note && <p className="mt-1 text-xs text-slate-500">{line.note}</p>}
       {!line.loading && line.typical && <p className="mt-1 text-xs text-amber-800">Typical amount, check it</p>}
+      {choices}
     </li>
   );
 }
 
-function UnsureRow({
+/** A described food without a sure match: its choices, the parts to build it from, or a search. */
+export function UnsureRow({
   item,
   results,
   build,
@@ -941,17 +992,15 @@ function UnsureRow({
         </div>
         <RemoveButton name={item.name} onClick={onRemove} />
       </div>
-      {results && !searching && (
+      {results && results.length > 0 && (
         <div className="mt-2 space-y-1.5">
-          {unsureChoices(item, results).map((f) => (
-            <Choice key={f.id} food={f} item={item} onPick={() => onPick(f)} />
-          ))}
+          <Choices item={item} results={results} onPick={onPick} />
           {build && <BuildRow build={build} onBuild={() => onBuild(build)} />}
           <div className="flex flex-wrap gap-x-4">
-            <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
-              Search for something else
+            <button type="button" aria-expanded={searching} onClick={(e) => keepInPlace(e.currentTarget, onSearch)} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+              {searching ? "Hide search" : "Search for something else"}
             </button>
-            {item.brand && (
+            {item.brand && !searching && (
               <button
                 type="button"
                 onClick={() => {
@@ -968,16 +1017,68 @@ function UnsureRow({
       )}
       {searching && (
         <div className="mt-2">
-          <FoodSearchPanel initialQuery={fromLabel ? undefined : describedQuery(item)} startWithManual={fromLabel} onPick={onPick} onBuild={onBuild} />
+          <FoodSearchPanel initialQuery={fromLabel || results?.length ? undefined : describedQuery(item)} startWithManual={fromLabel} paged onPick={onPick} onBuild={onBuild} />
         </div>
       )}
     </li>
   );
 }
 
-/** A choice for an unsure food, with what the described amount of it comes to ("2 × roll, 8 pieces · 451 kcal"). */
-function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onPick: () => void }) {
-  const [line, setLine] = useState(() => newLine("choice", food, wantedOf(item)));
+/** B1: how many choices a described food shows at first, and how many "More" adds. */
+const FIRST_CHOICES = 4;
+const MORE_CHOICES = 5;
+
+/** The distinct foods a described one could be (B1): a few at first, "More" for 5 at a time, and a way to hide them. */
+export function Choices({ item, results, chosen, onPick }: { item: CheckedFood; results: FoodItem[]; chosen?: FoodItem; onPick: (food: FoodItem) => void }) {
+  const [open, setOpen] = useState(true);
+  const [more, setMore] = useState(0);
+  const all = useMemo(() => distinctChoices(item, results).filter((c) => c.food.id !== chosen?.id), [item, results, chosen?.id]);
+  if (all.length === 0) return null;
+  // Three everyday forms are enough to start with (B1: 3 to 4).
+  const usual = all.filter((c) => c.usual).length;
+  const shown = (usual === FIRST_CHOICES - 1 ? usual : FIRST_CHOICES) + more;
+  const button = "min-h-[40px] text-sm font-semibold text-[#2563EB]";
+  return (
+    <div className={chosen ? "mt-2 border-t border-slate-100 pt-1" : ""} role="group" aria-label={`Choices for ${item.name}`}>
+      {chosen && open && <p className="py-1 text-xs text-slate-500">Or is it one of these?</p>}
+      {open && (
+        <div className={chosen ? "flex flex-wrap gap-1.5" : "space-y-1.5"}>
+          {all.slice(0, shown).map((c) => (
+            <Choice key={c.food.id} choice={c} item={item} small={Boolean(chosen)} onPick={() => onPick(c.food)} />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-x-4">
+        {open && all.length > shown && (
+          <button type="button" onClick={() => setMore((n) => n + MORE_CHOICES)} className={button}>
+            More
+          </button>
+        )}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={(e) =>
+            keepInPlace(e.currentTarget, () => {
+              setOpen((o) => !o);
+              setMore(0);
+            })
+          }
+          className={button}
+        >
+          {open ? "Hide choices" : "Other choices"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A choice for a described food, with what its amount comes to ("2 × roll, 8 pieces · 451 kcal"), sauce included (B5). */
+function Choice({ choice: { food, label }, item, small, onPick }: { choice: FoodChoice; item: CheckedFood; small: boolean; onPick: () => void }) {
+  const [line, setLine] = useState(() => {
+    const line = newLine("choice", food, wantedOf(item));
+    const portions = line.loading ? knownPortions(food) : null;
+    return portions ? withPortions(line, portions) : line;
+  });
   useEffect(() => {
     if (!line.loading) return;
     let open = true;
@@ -988,6 +1089,18 @@ function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onP
   }, []);
   const sized = sizedLine(line);
   if (!line.loading && isFarTooSmall(wantedOf(item), line)) return null;
+  const sauce = addedSauce(item, food);
+  const kcal = sized && Math.round(linesTotal([sized]).calories + (sauce ? (sauce.food.calories * sauce.grams) / 100 : 0));
+  const withSauce = sauce ? ` with ${sauce.food.name.replace(/^Barbecue/, "BBQ")}` : "";
+  if (small) {
+    return (
+      <button type="button" onClick={onPick} className="min-h-[40px] max-w-full rounded-xl border border-slate-200 px-3 py-1 text-left text-sm text-slate-700 hover:bg-slate-50">
+        {label}
+        {withSauce}
+        {kcal != null && <span className="whitespace-nowrap text-xs tabular-nums text-slate-500"> · {kcal} kcal</span>}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -996,11 +1109,12 @@ function Choice({ food, item, onPick }: { food: FoodItem; item: CheckedFood; onP
     >
       <span className="text-sm font-medium text-slate-900">
         {food.name}
+        {withSauce}
         {food.brand ? <span className="font-normal text-slate-500"> · {food.brand}</span> : null}
       </span>
       <span className="text-xs tabular-nums text-slate-500">
         {sized
-          ? `${line.amount} × ${line.unit === "serving" ? food.servingLabel : line.unit} · ${Math.round(linesTotal([sized]).calories)} kcal`
+          ? `${line.amount} × ${line.unit === "serving" ? food.servingLabel : line.unit} · ${kcal} kcal`
           : `${food.servingLabel} · ${food.calories} kcal`}
       </span>
     </button>
