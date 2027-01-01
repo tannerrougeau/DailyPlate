@@ -2,6 +2,7 @@
 // To change any recipe in the future, refer to it by number or id (e.g. "update recipe #4" or "update recipe-7").
 // Ingredient rows use numeric quantity + unit so lists and groceries can be scaled (meal.scale × household × quantity).
 // Planned: align scale with user profile (calorie goal, macros, household size, servings).
+// Salt used without an amount ("season with salt", "to taste") is listed as 0.125 tsp per serving (N1).
 // Recipes are grouped: Breakfast → Lunch → Dinner → Snack; alphabetically by name within each group.
 
 import type { Recipe, RecipeSource, RecipeVariationDetail } from "@/types";
@@ -28,6 +29,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Garlic powder", quantity: 0.5, unit: "tsp", category: "Spices" },
       { name: "Smoked paprika", quantity: 0.25, unit: "tsp", category: "Spices" },
       { name: "Fresh parsley", quantity: 1, unit: "tbsp", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Toss vegetables with olive oil, garlic powder, paprika, salt, and pepper on the sheet pan.",
@@ -106,6 +108,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Dried oregano", quantity: 1, unit: "tsp", category: "Spices" },
       { name: "Feta cheese (crumbled)", quantity: 2, unit: "tbsp", category: "Dairy" },
       { name: "Lemon", quantity: 0.5, unit: "pcs", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Cook orzo in salted boiling water until just al dente, 7–8 minutes; drain well.",
@@ -126,6 +129,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Feta cheese (crumbled)", quantity: 3, unit: "tbsp", category: "Dairy" },
       { name: "Dried oregano", quantity: 0.5, unit: "tsp", category: "Spices" },
       { name: "Fresh parsley", quantity: 1, unit: "tbsp", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Toss cherry tomatoes, olives, and red onion wedges with olive oil, oregano, salt, and pepper on the sheet pan.",
@@ -145,6 +149,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Beef broth or chicken broth", quantity: 2, unit: "tbsp", category: "Pantry" },
       { name: "Shredded mozzarella or Gruyère", quantity: 0.25, unit: "cup", category: "Dairy" },
       { name: "Fresh thyme (optional)", quantity: 0.5, unit: "tsp", category: "Spices" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Toss sliced onions and minced garlic with olive oil, salt, and pepper; spread on the sheet pan.",
@@ -164,6 +169,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Shredded cheddar", quantity: 0.25, unit: "cup", category: "Dairy" },
       { name: "Ranch seasoning mix", quantity: 1, unit: "tsp", category: "Spices" },
       { name: "Broccoli florets", quantity: 1.5, unit: "cups", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Lay bacon on the sheet pan and roast 8–10 minutes at 425°F until crisp; crumble and set aside.",
@@ -185,6 +191,7 @@ const sheetPanChickenVariations: RecipeVariationDetail[] = [
       { name: "Dried oregano", quantity: 0.5, unit: "tsp", category: "Spices" },
       { name: "Tzatziki", quantity: 3, unit: "tbsp", category: "Dairy" },
       { name: "Lemon", quantity: 0.5, unit: "pcs", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Toss tomatoes, cucumber, bell pepper, and onion with olive oil, oregano, salt, and pepper on the sheet pan.",
@@ -206,6 +213,7 @@ const rotisserieMealPrepVariations: RecipeVariationDetail[] = [
       { name: "Soy sauce or teriyaki", quantity: 1, unit: "tbsp", category: "Pantry" },
       { name: "Sesame seeds", quantity: 1, unit: "tsp", category: "Pantry" },
       { name: "Fresh herbs (parsley or cilantro)", quantity: 1, unit: "tbsp", category: "Produce" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Roast broccoli and carrots with olive oil, salt, and pepper at 425°F (220°C) for 18–22 minutes.",
@@ -1489,13 +1497,14 @@ const baseRecipeLibrary: RecipeSource[] = [
       { name: "Onion", quantity: 0.5, unit: "medium", category: "Produce" },
       { name: "Bell pepper", quantity: 0.5, unit: "medium", category: "Produce" },
       { name: "Chili powder", quantity: 1, unit: "tbsp", category: "Spices" },
-      { name: "Cumin", quantity: 1, unit: "tsp", category: "Spices" }
+      { name: "Cumin", quantity: 1, unit: "tsp", category: "Spices" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Sauté onion and pepper until soft.",
       "Add turkey; cook until browned.",
       "Stir in tomatoes, beans, and spices; simmer 25–30 minutes.",
-      "Adjust salt to taste and serve."
+      "Stir in salt to taste and serve."
     ],
   },
   {
@@ -1574,14 +1583,15 @@ const baseRecipeLibrary: RecipeSource[] = [
       { name: "Onion", quantity: 0.5, unit: "medium", category: "Produce" },
       { name: "Olive oil", quantity: 1, unit: "tsp", category: "Pantry" },
       { name: "Mild chili seasoning", quantity: 1, unit: "tbsp", category: "Spices" },
-      { name: "Cumin", quantity: 0.5, unit: "tsp", category: "Spices" }
+      { name: "Cumin", quantity: 0.5, unit: "tsp", category: "Spices" },
+      { name: "Salt", quantity: 0.125, unit: "tsp", category: "Spices" },
     ],
     instructions: [
       "Heat oil in a pot; sauté onion and bell pepper until softened.",
       "Add ground turkey; cook until browned and crumbled.",
       "Stir in diced tomatoes and seasonings.",
       "Choose a variation below for extra vegetables if desired (macros update automatically).",
-      "Simmer uncovered 25–30 minutes until thickened; salt to taste and portion.",
+      "Simmer uncovered 25–30 minutes until thickened; add salt to taste and portion.",
     ],
     variationDetails: [
       {

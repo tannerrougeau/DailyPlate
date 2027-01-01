@@ -1,6 +1,8 @@
 import type { IngredientCategory, MealSlotId, Recipe, RecipeIngredient, RecipeVariationDetail } from "@/types";
 import type { DailyTargets } from "@/types";
 import { RECIPE_SCALE_MAX, RECIPE_SCALE_MIN } from "@/utils/macroRedistribution";
+import { isSalt } from "@/utils/ingredientNutrition";
+import { withUnstatedSalt } from "@/utils/unstatedSalt";
 import { slotsForMealsPerDay } from "@/utils/generateDayPlan";
 import type { MealsPerDay } from "@/types/profile";
 
@@ -105,14 +107,16 @@ export function buildUserRecipe(
     macrosAdjusted = true;
   }
 
-  const ingredients = scaleIngredients(draft.ingredients, scale);
+  // N1: after scaling, which only fits the amounts that were typed in.
+  const ingredients = withUnstatedSalt(scaleIngredients(draft.ingredients, scale), draft.instructions);
+  const baseSalt = ingredients.some((ing) => isSalt(ing.name));
   const variationDetails: RecipeVariationDetail[] | undefined = draft.variations.length
     ? draft.variations
         .filter((v) => v.label.trim())
         .map((v) => ({
           id: slugifyLabel(v.label),
           label: v.label.trim(),
-          ingredients: scaleIngredients(v.ingredients, scale),
+          ingredients: withUnstatedSalt(scaleIngredients(v.ingredients, scale), v.instructions, baseSalt),
           instructions: v.instructions.filter((s) => s.trim()),
         }))
     : undefined;

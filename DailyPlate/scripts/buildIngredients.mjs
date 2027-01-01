@@ -538,11 +538,11 @@ add({
 
 const SPICE_PLACEHOLDER = { calories: 250, protein: 8, carbs: 50, fat: 6, fiber: 20 };
 
-function spice(id, name, query, aliases, tsp = 2.3, per100g = SPICE_PLACEHOLDER) {
+function spice(id, name, query, aliases, tsp = 2.3, per100g = SPICE_PLACEHOLDER, fdcId = null) {
   add({
     id,
     name,
-    fdcId: null,
+    fdcId,
     query,
     per100g,
     grams: g(null, tsp * 3, tsp, OZ, null),
@@ -550,7 +550,9 @@ function spice(id, name, query, aliases, tsp = 2.3, per100g = SPICE_PLACEHOLDER)
   });
 }
 
-spice("chili-powder", "chili powder", "Spices, chili powder", ["Chili powder", "Mild chili seasoning"], 2.7);
+spice("chili-powder", "chili powder", "Spices, chili powder", ["Chili powder"], 2.7);
+// A packet mix has salt and flour in it: USDA Branded 2544657, 1 tbsp = 7 g.
+spice("chili-seasoning", "chili seasoning mix, mild, packet", "Mild chili seasoning mix", ["Mild chili seasoning"], 7 / 3, { calories: 286, protein: 14.29, carbs: 57.14, fat: 0, fiber: 14.3 }, 2544657);
 spice("cinnamon", "cinnamon, ground", "Spices, cinnamon, ground", ["Cinnamon"], 2.6);
 spice("cumin", "cumin, ground", "Spices, cumin seed", ["Cumin"], 2.1);
 spice("garlic-powder", "garlic powder", "Spices, garlic powder", ["Garlic powder"], 3.1, {
@@ -563,7 +565,8 @@ spice("oregano", "oregano, dried", "Spices, oregano, dried", ["Dried oregano"], 
 spice("paprika", "paprika, smoked", "Spices, paprika", ["Smoked paprika"], 2.3, {
   calories: 282, protein: 14.14, carbs: 53.99, fat: 12.89, fiber: 34.9,
 });
-spice("ranch", "ranch seasoning mix", "Spices, onion powder", ["Ranch seasoning mix"], 2);
+// Dry ranch mix: USDA Branded 2008819, 1/2 tsp = 1.8 g.
+spice("ranch", "ranch seasoning mix", "Classic ranch salad dressing mix", ["Ranch seasoning mix"], 3.6, { calories: 278, protein: 0, carbs: 55.56, fat: 0, fiber: 0 }, 2008819);
 spice("ginger", "ginger, fresh", "Ginger root, raw", ["Ginger (fresh)"], 2);
 
 add({

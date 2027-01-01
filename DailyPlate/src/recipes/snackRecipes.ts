@@ -275,6 +275,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Mozzarella pearls", quantity: 1, unit: "oz", category: "Dairy" },
       { name: "Fresh basil", quantity: 4, unit: "leaves", category: "Produce" },
       { name: "Olive oil", quantity: 1, unit: "tsp", category: "Pantry" },
+      { name: "Salt (optional)", quantity: 1, unit: "pinch", category: "Spices" },
     ],
     instructions: [
       "Toss tomatoes, mozzarella, and basil. Drizzle with 1 tsp olive oil and salt if you like.",

@@ -68,6 +68,11 @@ export function matchIngredient(name: string): IngredientRecord | null {
   return byAlias.get(first) ?? byAlias.get(normalizeName(name.replace(/\([^)]*\)/g, " "))) ?? null;
 }
 
+/** Plain salt, in any wording the data knows ("Salt (to taste)", "Pinch of salt"). */
+export function isSalt(name: string): boolean {
+  return matchIngredient(name)?.id === "salt";
+}
+
 export function normalizeUnit(unit: string): string {
   const u = unit.toLowerCase().trim().replace(/\.$/, "");
   if (u === "cups") return "cup";

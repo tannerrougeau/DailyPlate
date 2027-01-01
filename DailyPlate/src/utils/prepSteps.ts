@@ -69,7 +69,7 @@ export function stepsWithAmounts(steps: string[], lines: PortionLine[]): string[
       const step = out[stepIndex]!;
       const m = re.exec(step)!;
       const before = step.slice(Math.max(0, m.index - 10), m.index);
-      if (/\d|½|¼|¾|⅓|⅔/.test(before)) return;
+      if (/\d|⅛|½|¼|¾|⅓|⅔/.test(before)) return;
       out[stepIndex] = `${step.slice(0, m.index)}${amount} ${step.slice(m.index)}`;
       return;
     }

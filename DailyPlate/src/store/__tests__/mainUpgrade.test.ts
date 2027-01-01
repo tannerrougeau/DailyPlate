@@ -8,10 +8,12 @@
  * meal, grocery and pantry checks and a display setting.
  *
  *   (a) It loads with nothing lost. Only computed meal sizes (`portion`) may change, since the new
- *       rules re-size today's and future meals.
+ *       rules re-size today's and future meals, and library recipes, which are refreshed from the library.
  *   (b) First sign-in on that phone, into a new empty account, keeps the data and uploads it.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { recipeLibrary } from "@/recipes/recipeLibrary";
+import type { Recipe } from "@/types";
 import fixture from "./__fixtures__/mainSavedState.json";
 import { fakeRemote, memoryStorage } from "@/sync/__tests__/helpers";
 
@@ -26,6 +28,15 @@ const withoutPortion = (plans: Record<string, unknown[]>) =>
     Object.entries(plans).map(([d, meals]) => [
       d,
       (meals as Record<string, unknown>[]).map(({ portion: _p, ...m }) => m),
+    ]),
+  );
+
+/** The saved plans with each library recipe as the library has it now: a fixed recipe reaches saved plans too. */
+const withCurrentRecipes = (plans: Record<string, unknown[]>) =>
+  Object.fromEntries(
+    Object.entries(plans).map(([d, meals]) => [
+      d,
+      (meals as { recipe: Recipe }[]).map((m) => ({ ...m, recipe: recipeLibrary.find((r) => r.id === m.recipe.id) ?? m.recipe })),
     ]),
   );
 
@@ -58,9 +69,9 @@ describe("(a) data saved by the live app (main) loads with nothing lost", () => 
     const state = useAppStore.getState() as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(saved)) {
       if (key === "dailyPlans") {
-        expect(withoutPortion(state.dailyPlans as never), key).toEqual(withoutPortion(value as never));
+        expect(withoutPortion(state.dailyPlans as never), key).toEqual(withCurrentRecipes(withoutPortion(value as never)));
       } else if (key === "plannedMeals") {
-        expect(withoutPortion({ t: state.plannedMeals as never }), key).toEqual(withoutPortion({ t: value as never }));
+        expect(withoutPortion({ t: state.plannedMeals as never }), key).toEqual(withCurrentRecipes(withoutPortion({ t: value as never })));
       } else {
         expect(state[key], key).toEqual(value);
       }
