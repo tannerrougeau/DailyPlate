@@ -1677,3 +1677,113 @@ describe("S-024 (P8, D7): only dinner left, 926 kcal left for the day", () => {
     }
   });
 });
+
+describe("S-026 (L9): a meal saved for tracking only", () => {
+  /** Found in USDA as the list does it, at the amounts eaten. */
+  const bagel = async () => {
+    const { savedMealFrom } = await import("@/utils/savedMeals");
+    const { usdaRows } = await import("@/utils/__tests__/savedMealFixture");
+    return { rows: usdaRows, saved: savedMealFrom({ name: "Smoked salmon bagel with cream cheese", slot: "breakfast", lines: usdaRows }, "m1", "2027-01-01T08:00:00.000Z") };
+  };
+
+  it("keeps its foods, amounts and nutrients, and logs them in one tap", async () => {
+    const { savedMealEntry } = await import("@/utils/savedMeals");
+    const { addedMealEntry } = await import("@/utils/addedMeal");
+    const { rows, saved } = await bagel();
+    const entry = savedMealEntry("2027-01-01", "breakfast", saved);
+    const first = addedMealEntry({ dateKey: "2027-01-01", slot: "breakfast", name: saved.name, lines: rows, made: 1, ate: 1 });
+    expect({ ...entry, loggedAt: "" }).toEqual({ ...first, loggedAt: "" });
+    expect(entry.foods!.map((f) => [f.name, f.amount, f.unit])).toEqual([["Bagel", 1, "regular"], ["Salmon, smoked", 2, "oz"], ["Cream cheese", 2, "tbsp"]]);
+    expect(entry.micros!.sodium).toBeGreaterThan(500);
+  });
+
+  it("comes up first by its name, typed in part or described in full", async () => {
+    const { matchingSavedMeals, takeSavedMeal } = await import("@/utils/savedMeals");
+    const { saved } = await bagel();
+    const meals = [saved];
+    for (const q of ["smok", "salmon bagel", "Smoked salmon bagel", "bagel with smoked salmon and cream cheese", "I had a smoked salmon bagel with cream cheese for breakfast"]) {
+      expect(matchingSavedMeals(q, meals), q).toEqual(meals);
+    }
+    for (const q of ["", "a", "blueberry bagel", "2 smoked salmon bagels with cream cheese"]) expect(takeSavedMeal(q, meals), q).toBeNull();
+    for (const q of ["", "blueberry bagel"]) expect(matchingSavedMeals(q, meals), q).toEqual([]);
+    expect(takeSavedMeal("my smoked salmon bagel with cream cheese", meals)!.rest).toBe("");
+    expect(takeSavedMeal("smoked salmon bagel with cream cheese and a coffee", meals)!.rest).toBe("a coffee");
+    expect(takeSavedMeal("2 eggs, a smoked salmon bagel with cream cheese, and milk", meals)!.rest).toBe("2 eggs, milk");
+    // Part of another food.
+    expect(takeSavedMeal("chicken salad", [{ ...saved, name: "Salad" }])).toBeNull();
+    expect(takeSavedMeal("salad without dressing", [{ ...saved, name: "Salad" }])).toBeNull();
+  });
+
+  it("is never planned: not by a day, a month, a swap or the automatic plan, and not bought", async () => {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { groceriesFromMeals } = await import("@/utils/grocery");
+    const { recipesForSwap, searchSwapRecipes } = await import("@/utils/swapRecipes");
+    const { useAppStore } = await loadStore();
+    const today = toDateKey(new Date());
+    const get = () => useAppStore.getState();
+    const { rows, saved } = await bagel();
+    useAppStore.setState({ todayDateKey: today, savedSnacks: [], userRecipes: [], autoPlannedDateKey: null });
+    const plans = () => {
+      expect(get().planTodayIfEmpty()).toBe(true);
+      get().generateMonth(new Date());
+      get().regenerateSlot("breakfast", today);
+      return Object.values(get().dailyPlans).flat();
+    };
+    // One for every meal, so it would fit anywhere a recipe does.
+    for (const slot of ["breakfast", "lunch", "dinner", "snack"] as const) get().saveTrackingMeal({ name: `${saved.name} ${slot}`, slot, lines: rows });
+    expect(get().savedSnacks).toHaveLength(4);
+    expect(get().userRecipes).toEqual([]);
+    const planned = plans();
+    expect(planned.length).toBeGreaterThan(20);
+    expect(planned.filter((m) => m.recipe.name.startsWith(saved.name))).toEqual([]);
+    expect(groceriesFromMeals(planned).filter((g) => /salmon, smoked/i.test(g.name))).toEqual([]);
+    const pool = allRecipes(get().userRecipes);
+    expect(pool.some((r) => r.name.startsWith(saved.name))).toBe(false);
+    for (const m of planned.slice(0, 4)) {
+      expect(recipesForSwap(pool, m).some((r) => r.name.startsWith(saved.name))).toBe(false);
+      expect(searchSwapRecipes(pool, m, saved.name)).toEqual([]);
+    }
+  });
+
+  it("can be renamed, changed, switched to Can be planned, or deleted", async () => {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore } = await loadStore();
+    const get = () => useAppStore.getState();
+    const { rows, saved } = await bagel();
+    useAppStore.setState({ savedSnacks: [{ id: "s1", name: "My bar", calories: 210, protein: 20 }], userRecipes: [] });
+    const { id } = get().saveTrackingMeal({ name: saved.name, slot: "breakfast", lines: rows });
+    // The same name again replaces it; other snacks stay.
+    expect(get().saveTrackingMeal({ name: saved.name.toUpperCase(), slot: "breakfast", lines: rows }).id).toBe(id);
+    expect(get().savedSnacks.map((s) => s.id)).toEqual(["s1", id]);
+    get().editTrackingMeal(id, { name: "Deli bagel", lines: rows.slice(0, 2) });
+    const edited = get().savedSnacks[1]!;
+    expect(edited).toMatchObject({ id, name: "Deli bagel", meal: { slot: "breakfast" } });
+    expect(edited.calories).toBeLessThan(saved.calories);
+    const recipe = get().planTrackingMeal(id)!;
+    expect(recipe).toMatchObject({ name: "Deli bagel", mealSlots: ["breakfast"], calories: edited.calories, isUserRecipe: true });
+    expect(get().userRecipes).toEqual([recipe]);
+    expect(get().savedSnacks.map((s) => s.id)).toEqual(["s1"]);
+    const again = get().saveTrackingMeal({ name: "Deli bagel", slot: "lunch", lines: rows });
+    get().deleteSavedSnack(again.id);
+    expect(get().savedSnacks.map((s) => s.id)).toEqual(["s1"]);
+  });
+
+  it("starts on For tracking only for a restaurant or a bought meal", async () => {
+    const { tracksByDefault } = await import("@/utils/savedMeals");
+    const { rows } = await bagel();
+    const of = (over: Partial<Parameters<typeof tracksByDefault>[0]>) => tracksByDefault({ bought: false, restaurant: false, name: "", foods: rows.map((r) => r.food), ...over });
+    expect(of({})).toBe(false);
+    expect([of({ bought: true }), of({ restaurant: true }), of({ name: "Panera bagel" })]).toEqual([true, true, true]);
+    expect(of({ foods: [{ ...rows[0]!.food, generic: true, name: "Fast foods, hamburger" }] })).toBe(true);
+  });
+
+  it("edited without a change, every food keeps its amount and nutrition", async () => {
+    const { scannedLine } = await import("@/utils/mealBuilder");
+    const { rows } = await bagel();
+    for (const r of rows) {
+      const back = sizedLine(scannedLine("k", r))!;
+      expect([back.amount, back.unit]).toEqual([r.amount, r.unit]);
+      expect(Math.abs(back.food.calories * back.servings - r.food.calories * r.servings), r.food.name).toBeLessThanOrEqual(1);
+    }
+  });
+});

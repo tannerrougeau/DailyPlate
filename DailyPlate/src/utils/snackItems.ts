@@ -1,6 +1,6 @@
 import type { FoodItem } from "@/utils/foodTypes";
-import type { DailyTargets, LoggedFood, MealTrackingEntry, Recipe } from "@/types";
-import { loggedFoodsOf, scaleLoggedFood, tidyLoggedFood } from "@/utils/loggedFoods";
+import type { DailyTargets, LoggedFood, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
+import { loggedFoodsOf, scaleLoggedFood, tidyLoggedFood, type FoodAmount } from "@/utils/loggedFoods";
 import { recipeLogFoods, recipeMicros } from "@/utils/mealNutrients";
 import { fdcIdOf, partForGrams, scaleAmounts, type MicroGaps, type Micros } from "@/utils/micros";
 import { gramsPerUnit, nutritionForGrams, type NutrientVector } from "@/utils/ingredientNutrition";
@@ -35,6 +35,8 @@ export type SavedSnack = {
   protein: number;
   carbs?: number;
   fat?: number;
+  /** L9: a meal saved "For tracking only", with its foods as logged (savedMeals.ts). */
+  meal?: { lines: FoodAmount[]; slot: MealSlotId; savedAt: string };
 };
 
 type CommonDef = { key: string; name: string; food: string; unit: string; qty: number; label: string };

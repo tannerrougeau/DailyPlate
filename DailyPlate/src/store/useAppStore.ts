@@ -83,6 +83,7 @@ import {
 } from "@/utils/recipePreferenceSync";
 import type { AuthSession } from "@/auth/types";
 import type { HouseholdDayOverride } from "@/utils/household";
+import { isSavedMeal, sameName, savedMealFrom, savedMealRecipe, type SavedMeal, type SavedMealInput } from "@/utils/savedMeals";
 import type { SavedSnack } from "@/utils/snackItems";
 import type { SwapLogEntry } from "@/utils/personalizationEngine";
 import {
@@ -718,7 +719,7 @@ export interface AppState {
   mealTracking: Record<string, DayMealTracking>;
   /** Snacks logged on Today that were not planned, per day. */
   snackLogs: Record<string, MealTrackingEntry[]>;
-  /** Custom snacks saved for reuse. */
+  /** Custom snacks saved for reuse, and meals saved "For tracking only" (L9, savedMeals.ts). */
   savedSnacks: SavedSnack[];
   /** Recipes swapped away (Replace / New meal), for generation and taste questions. */
   swapLog: SwapLogEntry[];
@@ -902,7 +903,13 @@ export interface AppState {
   clearDevForcedQuestion: () => void;
   removeSnackLog: (dateKey: string, loggedAt: string) => void;
   saveSnack: (snack: Omit<SavedSnack, "id">) => SavedSnack;
+  /** Also deletes a tracking-only meal. */
   deleteSavedSnack: (id: string) => void;
+  /** L9: save a meal "For tracking only". Saving one under the same name again replaces it. */
+  saveTrackingMeal: (meal: SavedMealInput) => SavedMeal;
+  editTrackingMeal: (id: string, change: Pick<SavedMealInput, "name" | "lines">) => void;
+  /** "Can be planned": it moves to the user's recipes, which plans can use. */
+  planTrackingMeal: (id: string) => Recipe | null;
   /**
    * Replace today's meals, keeping locked, kept, and eaten meals (and their logs).
    * Returns the previous meals and logs so the change can be undone.
@@ -2113,8 +2120,32 @@ export const useAppStore = create<AppState>()(
 
       saveSnack: (snack) => {
         const saved: SavedSnack = { ...snack, id: crypto.randomUUID() };
-        set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => x.name !== saved.name), saved] }));
+        set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => isSavedMeal(x) || x.name !== saved.name), saved] }));
         return saved;
+      },
+
+      saveTrackingMeal: (input) => {
+        const old = get().savedSnacks.find((x) => isSavedMeal(x) && sameName(x.name, input.name));
+        const saved = savedMealFrom(input, old?.id ?? crypto.randomUUID(), new Date().toISOString());
+        set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => x.id !== saved.id), saved] }));
+        return saved;
+      },
+
+      editTrackingMeal: (id, change) => {
+        set((s) => ({
+          savedSnacks: s.savedSnacks.map((x) =>
+            x.id === id && isSavedMeal(x) ? savedMealFrom({ ...change, slot: x.meal.slot }, id, x.meal.savedAt) : x,
+          ),
+        }));
+      },
+
+      planTrackingMeal: (id) => {
+        const state = get();
+        const saved = state.savedSnacks.find((x) => x.id === id);
+        if (!saved || !isSavedMeal(saved)) return null;
+        const recipe = savedMealRecipe(saved, 10_000 + state.userRecipes.length + 1);
+        set({ userRecipes: [...state.userRecipes, recipe], savedSnacks: state.savedSnacks.filter((x) => x.id !== id) });
+        return recipe;
       },
 
       deleteSavedSnack: (id) => {

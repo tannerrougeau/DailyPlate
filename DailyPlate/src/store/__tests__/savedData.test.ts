@@ -91,7 +91,8 @@ const legacyState = {
     },
     favoriteIds: [],
     dislikedIds: [],
-    userRecipes: [],
+    userRecipes: [{ id: "user-1", number: 10001, name: "My stew", cuisine: "Personal", tags: ["personal"], mealSlots: ["dinner"], calories: 500, protein: 40, carbs: 40, fat: 20, prepMinutes: 15, cookMinutes: 20, ingredients: [], instructions: [], isUserRecipe: true }],
+    savedSnacks: [{ id: "s1", name: "My bar", calories: 210, protein: 20 }],
     tdeeFeedbackHistory: [],
   },
   version: 0,
@@ -174,5 +175,22 @@ describe("sides", () => {
     expect(slotOn(today, "lunch").sides).toHaveLength(1);
     removeMealSide(today, "lunch", 0);
     expect(slotOn(today, "lunch").sides).toBeUndefined();
+  });
+});
+
+describe("Item 77: saves from before tracking-only meals", () => {
+  it("saved snacks and recipes load unchanged, and nothing shows under My meals", async () => {
+    const { savedMeals } = await import("@/utils/savedMeals");
+    const s = useAppStore.getState();
+    expect(s.savedSnacks).toEqual(legacyState.state.savedSnacks);
+    expect(s.userRecipes).toEqual(legacyState.state.userRecipes);
+    expect(savedMeals(s.savedSnacks)).toEqual([]);
+  });
+
+  it("a tracking-only meal is still there after a reload", async () => {
+    const { usdaRows } = await import("@/utils/__tests__/savedMealFixture");
+    const saved = useAppStore.getState().saveTrackingMeal({ name: "Bagel", slot: "breakfast", lines: usdaRows });
+    await useAppStore.persist.rehydrate();
+    expect(useAppStore.getState().savedSnacks).toEqual([legacyState.state.savedSnacks[0], JSON.parse(JSON.stringify(saved))]);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BudgetFriendlyTag } from "@/components/BudgetFriendlyTag";
 import { isBudgetFriendly } from "@/utils/recipeFit";
 import { ChefHat, Heart, Plus, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { MyMeals } from "@/components/MyMeals";
 import { AddRecipeSheet } from "@/components/AddRecipeSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
@@ -140,6 +141,8 @@ export function RecipesScreen() {
           onDismiss={() => dismissUsageNote("recipes")}
         />
       )}
+
+      <MyMeals query={query} onNotice={setSaveNotice} />
 
       {/* Meal category */}
       <section aria-label="Meal category" className="mb-3 card-surface p-1.5">

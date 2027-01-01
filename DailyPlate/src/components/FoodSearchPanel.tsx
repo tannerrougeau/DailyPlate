@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { LabelMicroFields } from "@/components/LabelMicroFields";
 import type { MicroId } from "@/utils/nutrientTargets";
@@ -26,6 +26,7 @@ export function FoodSearchPanel({
   secondary,
   noLabel,
   onBuild,
+  first,
 }: {
   onPick: (food: FoodItem) => void;
   /** Add several foods at once: "Build it: Bagel + Smoked salmon + Cream cheese" (L10). Without it, no such row. */
@@ -38,6 +39,8 @@ export function FoodSearchPanel({
   secondary?: boolean;
   /** The sheet has its own "Enter from a label". */
   noLabel?: boolean;
+  /** Shown above the results for what's typed, before any search: the user's own saved meals (L9). */
+  first?: (query: string) => ReactNode;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -95,6 +98,7 @@ export function FoodSearchPanel({
         </button>
       </form>
 
+      {first?.(query)}
       {outcome && <FoodResults query={searched} outcome={outcome} onPick={onPick} onBuild={onBuild} />}
 
       {!noLabel && <LabelEntry open={manualOpen} onToggle={() => setManualOpen((o) => !o)} onPick={onPick} className="mt-3 text-xs" />}

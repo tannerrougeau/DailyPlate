@@ -5,6 +5,7 @@ import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
 import { ScanPanel } from "@/components/ScanPanel";
 import type { FoodItem } from "@/utils/foodTypes";
+import { isSavedMeal, sameName, savedMealItem, savedMeals } from "@/utils/savedMeals";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { allRecipes } from "@/recipes/recipePool";
@@ -55,8 +56,12 @@ export function AddSnackSheet({
   const [fat, setFat] = useState("");
   const [saveForReuse, setSaveForReuse] = useState(true);
 
-  const recent = useMemo(() => recentSnacks(snackLogs), [snackLogs]);
-  const saved = useMemo(() => savedSnacks.map(snackItemFromSaved), [savedSnacks]);
+  // L9: tracking-only meals come first.
+  const recent = useMemo(() => {
+    const meals = savedMeals(savedSnacks).map(savedMealItem);
+    return [...meals, ...recentSnacks(snackLogs).filter((r) => !meals.some((m) => sameName(m.name, r.name)))];
+  }, [snackLogs, savedSnacks]);
+  const saved = useMemo(() => savedSnacks.map((s) => (isSavedMeal(s) ? savedMealItem(s) : snackItemFromSaved(s))), [savedSnacks]);
   const common = useMemo(() => commonSnackItems(), []);
   const recipes = useMemo(
     () =>
