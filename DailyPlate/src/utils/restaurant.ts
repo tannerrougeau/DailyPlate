@@ -151,14 +151,15 @@ const RICH_ALREADY = /\b(croissants?|crackers?|biscuits?|popcorn|pastry|cookies?
 
 /**
  * Tablespoons of fat to add to a described food (F6): one for a restaurant dish logged from a home-style entry, and
- * one for "greasy", "buttery" or "fried" unless the entry already includes it.
+ * one for "greasy", "buttery" or "fried" unless the entry already includes it. A fat the user named ("buttered", "with
+ * oil") is in the list itself and replaces the restaurant's (fatNamed).
  */
 export function addedFat(
-  said: { name: string; restaurant?: boolean; fat?: FatWord },
+  said: { name: string; restaurant?: boolean; fat?: FatWord; fatNamed?: boolean },
   entry: Pick<FoodItem, "name" | "sourceName" | "generic">,
 ): { tbsp: number; why: "restaurant" | FatWord } | null {
   const both = `${said.name} ${entry.name}`;
-  const home = Boolean(said.restaurant && entry.generic) && !isRestaurantFood(entry) && COOKED_DISH.test(both) && !UNCOOKED_DISH.test(both);
+  const home = Boolean(said.restaurant && !said.fatNamed && entry.generic) && !isRestaurantFood(entry) && COOKED_DISH.test(both) && !UNCOOKED_DISH.test(both);
   const fried = said.fat === "fried" && !home && !HAS_FAT.test(entry.name);
   const greasy = said.fat === "greasy" && !RICH_ALREADY.test(said.name) && !/\b(greasy|buttery|fat added)\b/i.test(entry.name);
   const tbsp = Number(home) + Number(fried || greasy);

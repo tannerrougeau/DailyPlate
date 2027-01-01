@@ -40,7 +40,7 @@ import {
   applyLowComplexityFromDay,
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
-import { applyGoalPortions, loggedFixedNutrition, samePortions } from "@/utils/mealPortions";
+import { applyGoalPortions, isPackagedRecipe, loggedFixedNutrition, mealFoodNutrition, samePortions } from "@/utils/mealPortions";
 import { isEatenInstead, recipeFromEaten } from "@/utils/mealActions";
 import {
   MAIN_MEALS,
@@ -2963,6 +2963,19 @@ export function useTodayTotals() {
   return sumPlannedMacros(mealsForDate({ dailyPlans, plannedMeals, todayDateKey }, todayDateKey));
 }
 
+/**
+ * The share of the day a logged meal had in the plan, so that logging it moves nothing: its own, or that of the plan
+ * kept when something else was eaten instead. Without one, what was eaten is all there is.
+ */
+function plannedNutrition(meal: PlannedMeal, eaten: DailyTargets | null): DailyTargets | null {
+  const plan = isEatenInstead(meal.recipe) ? meal.original : meal;
+  if (!plan) return eaten;
+  // Packaged foods come in whole units, and the day is split around what they come to.
+  if (plan.portion && !isPackagedRecipe(plan.recipe)) return plan.portion.target;
+  const n = mealFoodNutrition(plan);
+  return { calories: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber };
+}
+
 type SizingState = Pick<AppState, "userProfile" | "targets" | "lockedMeals" | "mealTracking" | "snackLogs">;
 
 /** One day's meals at their share of the targets, given what was logged, skipped and locked. */
@@ -2987,11 +3000,13 @@ function resizeDay(s: SizingState, dateKey: string, meals: PlannedMeal[]): Plann
     meals.filter((m) => day[m.slot]?.status === "skipped" && day[m.slot]?.rebalance).map((m) => m.slot),
   );
   const extraFixed = rebalancedSnackTotals(s.snackLogs[dateKey]);
-  // D1: a logged meal counts at what was eaten (something else, or more or fewer servings).
+  // D7: a logged meal counts at its plan until the user says Yes to re-balancing, so the open meals stay as they are;
+  // then at what was eaten (something else, or more or fewer servings).
   const fixedNutrition = new Map<MealSlotId, DailyTargets>();
   for (const m of meals) {
     if (!fixedSlots.has(m.slot)) continue;
-    const n = loggedFixedNutrition(m, day[m.slot]);
+    const eaten = loggedFixedNutrition(m, day[m.slot]);
+    const n = day[m.slot]?.rebalance ? eaten : plannedNutrition(m, eaten);
     if (n) fixedNutrition.set(m.slot, n);
   }
   return applyGoalPortions(meals, s.targets, {
@@ -3012,7 +3027,7 @@ function resizeDay(s: SizingState, dateKey: string, meals: PlannedMeal[]): Plann
 
 /**
  * D7: what re-balancing the rest of a day would change, without changing it. It counts everything extra logged that
- * day and every skipped meal, so the meals left end up using what's left. `targets` are what a Yes turns on.
+ * day, what each logged meal came to, and every skipped meal, so the meals left end up using what's left. `targets` are what a Yes turns on.
  */
 export function previewRebalance(
   s: SizingState,
@@ -3022,16 +3037,19 @@ export function previewRebalance(
   const tracking = s.mealTracking[dateKey] ?? {};
   const snacks = s.snackLogs[dateKey] ?? [];
   const skipped = meals.filter((m) => tracking[m.slot]?.status === "skipped" && !tracking[m.slot]?.rebalance).map((m) => m.slot);
+  // Every eaten meal at what was eaten, so the change closes the whole gap.
+  const logged = meals.filter((m) => tracking[m.slot] && tracking[m.slot]!.status !== "skipped" && !tracking[m.slot]!.rebalance).map((m) => m.slot);
+  const slots = [...skipped, ...logged];
   const targets: RebalanceTarget[] = [
     ...snacks.filter((e) => !e.rebalance).map((e) => ({ kind: "snack" as const, loggedAt: e.loggedAt })),
-    ...skipped.map((slot) => ({ kind: "slot" as const, slot })),
+    ...slots.map((slot) => ({ kind: "slot" as const, slot })),
   ];
   const on: SizingState = {
     ...s,
     snackLogs: { ...s.snackLogs, [dateKey]: snacks.map((e) => withRebalance(e, true)) },
     mealTracking: {
       ...s.mealTracking,
-      [dateKey]: { ...tracking, ...Object.fromEntries(skipped.map((slot) => [slot, withRebalance(tracking[slot]!, true)])) },
+      [dateKey]: { ...tracking, ...Object.fromEntries(slots.map((slot) => [slot, withRebalance(tracking[slot]!, true)])) },
     },
   };
   return { targets, meals: resizeDay(on, dateKey, meals) };

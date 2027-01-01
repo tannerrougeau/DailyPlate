@@ -56,6 +56,7 @@ export function TodayMealRow({
   expanded,
   upNext,
   trackingEntry,
+  dayGap,
   onToggleExpand,
   onLog,
   onMealPrep,
@@ -67,6 +68,8 @@ export function TodayMealRow({
   expanded: boolean;
   upNext: boolean;
   trackingEntry?: MealTrackingEntry;
+  /** D7: what today is missing with the meals still planned counted; 0 while an offer already says so. */
+  dayGap?: number;
   onToggleExpand: () => void;
   onLog: (entry: MealTrackingEntry | null) => void;
   onMealPrep?: (recipe: PlannedMeal["recipe"], variationId?: string) => void;
@@ -153,7 +156,7 @@ export function TodayMealRow({
   const macros = loggedMacros ?? mealMacrosWithBeverage(meal);
   const noNutrition = loggedMacros != null && hasNoNutrition(loggedMacros);
   const serving = servingSummary(meal, householdMult);
-  const notice = fitNotice(meal);
+  const notice = trackingEntry ? null : fitNotice(meal, dayGap);
   const side = notice ? sideSuggestionFor(meal) : null;
   const fav = favoriteIds.includes(recipe.id);
   const dislike = dislikedIds.includes(recipe.id);

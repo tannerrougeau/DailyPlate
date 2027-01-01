@@ -8,7 +8,7 @@ import { sauceOf } from "@/utils/everydayForms";
 import type { FoodSearchOutcome } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
-import { BUTTER_TBSP, SANDWICH_BREAD, SANDWICH_CHEESE, SANDWICH_PROTEIN, sandwichPortion } from "@/utils/sandwichPortions";
+import { BUTTER_TBSP, SANDWICH_BREAD, SANDWICH_CHEESE, SANDWICH_DELI, SANDWICH_PROTEIN, sandwichPortion, THICK_SPREAD_TBSP } from "@/utils/sandwichPortions";
 
 export type BuildPart = {
   /** The food to look up. */
@@ -38,9 +38,8 @@ type Filling = BuildPart & { spread?: "cream cheese" | "mayonnaise"; isSpread?: 
 const oz = (name: string, amount: number, more: Partial<Filling> = {}): Filling => ({ name, amount, unit: "oz", ...more });
 const spoons = (name: string, amount: number, more: Partial<Filling> = {}): Filling => ({ name, amount, unit: "tbsp", ...more });
 const SMOKED_SALMON = oz("smoked salmon", 2, { spread: "cream cheese" });
-const deli = (name: string, entry?: string) => oz(name, 2, { spread: "mayonnaise", entry });
-/** With smoked salmon (L10). On its own it's a spread like the others, 1 tbsp (B3). */
-const CREAM_CHEESE = spoons("cream cheese", 2, { isSpread: true });
+const deli = (name: string, entry?: string): Filling => ({ name, ...SANDWICH_DELI, spread: "mayonnaise", entry });
+const CREAM_CHEESE = spoons("cream cheese", THICK_SPREAD_TBSP, { isSpread: true });
 const MAYO = spoons("mayonnaise", 1, { isSpread: true });
 const meat = (name: string, more: Partial<Filling> = {}): Filling => ({ name, ...SANDWICH_PROTEIN, ...more });
 /** "Veggies" with no detail (B3). */
@@ -66,13 +65,13 @@ const FILLINGS: [RegExp, (name: string) => Filling][] = [
   [/^((fried|scrambled|boiled|hard[- ]boiled|poached) )?eggs?$/, (n) => ({ name: n, amount: 1, unit: null })],
   [/^turkey bacon$/, (n) => ({ name: n, amount: 3, unit: "slice", grams: 24, entry: "2706135" })],
   [/^bacon$/, () => ({ name: "cooked bacon", amount: 3, unit: "slice", grams: 24, entry: "2705889" })],
-  [/^cream cheese$/, (n) => spoons(n, 1, { isSpread: true })],
+  [/^cream cheese$/, () => CREAM_CHEESE],
   [/^(american|cheddar|swiss|provolone|mozzarella|gouda|brie|feta|goat|pepper jack|monterey jack)( cheese)?$/, (n) => ({ name: /cheese$/.test(n) ? n : `${n} cheese`, ...SANDWICH_CHEESE })],
   // B4: plain "cheese" in a sandwich is a slice of cheddar; American is among its choices.
   [/^((sliced|melted) )?cheese$/, () => ({ name: "cheddar cheese", ...SANDWICH_CHEESE })],
   [/^grilled cheese$/, () => ({ name: "cheddar cheese", amount: 2, unit: "slice", grams: 42 })],
-  [/^(peanut|almond|cashew) butter$/, (n) => spoons(n, 1, { isSpread: true })],
-  [/^hummus$/, (n) => spoons(n, 1, { isSpread: true })],
+  [/^(peanut|almond|cashew) butter$/, (n) => spoons(n, THICK_SPREAD_TBSP, { isSpread: true })],
+  [/^hummus$/, (n) => spoons(n, THICK_SPREAD_TBSP, { isSpread: true })],
   [/^(jelly|jam)$/, (n) => spoons(n, 1)],
   [/^mayo(nnaise)?$/, () => MAYO],
   [/^(butter|butterhead|bibb) lettuce$/, () => ({ name: "lettuce", amount: 0.5, unit: "cup", grams: 17 })],
@@ -171,8 +170,7 @@ export function sandwichBuild(name: string): Build | null {
   const found = fillingsIn([before, after].filter(Boolean).join(", "));
   if (!found || found.length === 0) return null;
   // Salmon on a bagel is the smoked kind.
-  const mains = found.map((f) => (kind === "bagel" && f.said === "salmon" ? SMOKED_SALMON : f.food));
-  const foods = mains.map((f) => (f.name === CREAM_CHEESE.name && mains.includes(SMOKED_SALMON) ? CREAM_CHEESE : f));
+  const foods = found.map((f) => (kind === "bagel" && f.said === "salmon" ? SMOKED_SALMON : f.food));
   const usual = foods.find((f) => f.spread)?.spread;
   const addSpread = usual && text === all && !foods.some((f) => f.isSpread);
   const parts = [breadPart(kind, grain ?? on), ...foods, ...(addSpread ? [usual === "cream cheese" ? CREAM_CHEESE : MAYO] : [])];
@@ -209,10 +207,13 @@ const unique = (parts: BuildPart[]): BuildPart[] =>
       ...(atRestaurant ? { atRestaurant } : {}),
     }));
 
-/** Two cooked meats share one sandwich's amount (B3). */
+/** Two cooked meats share one sandwich's amount, and so do two deli meats (B3). */
 function shareMeat(parts: BuildPart[]): BuildPart[] {
-  const n = parts.filter((p) => p.atRestaurant).length;
-  return n < 2 ? parts : parts.map((p) => (p.atRestaurant ? { ...p, amount: Math.round((p.amount! / n) * 100) / 100, atRestaurant: Math.round((p.atRestaurant / n) * 100) / 100 } : p));
+  const part = (n: number, of: number) => Math.round((n / of) * 100) / 100;
+  return parts.map((p) => {
+    const n = parts.filter((o) => o.atRestaurant && o.atRestaurant === p.atRestaurant).length;
+    return n < 2 ? p : { ...p, amount: part(p.amount!, n), atRestaurant: part(p.atRestaurant!, n) };
+  });
 }
 
 /** "Bagel + Smoked salmon + Cream cheese". */
@@ -318,8 +319,8 @@ export function sandwichFoods<T extends DescribedFood>(parts: T[], said: { dish:
     if (VEGGIES.test(name)) return VEGGIE_FOODS.filter((v) => !listed(v)).map((v) => ({ f: { ...f, name: v, amount: null, unit: null }, food: filling(v) }));
     return [{ f, food: BREAD_FOOD.test(name) ? null : filling(name, true) }];
   });
-  // Two meats share one sandwich's amount.
-  const meats = split.filter((s) => s.food?.atRestaurant && !isMeasured(s.f, "protein")).length;
+  // Two cooked meats share one sandwich's amount, and so do two deli meats.
+  const sharing = (food: Filling) => split.filter((s) => s.food?.atRestaurant === food.atRestaurant && !isMeasured(s.f, "protein")).length;
   let hasBread = false;
   const out = split.flatMap(({ f, food }): (T & SandwichFood)[] => {
     if (BREAD_FOOD.test(f.name.trim())) {
@@ -339,7 +340,7 @@ export function sandwichFoods<T extends DescribedFood>(parts: T[], said: { dish:
     const named = { ...own, name: food.name, ...(food.entry ? { entry: food.entry } : {}) };
     if (isMeasured(f, partKind(f.name))) return [named];
     const one = (said.restaurant && food.atRestaurant) || food.amount;
-    const share = food.atRestaurant ? said.times / meats : said.times;
+    const share = food.atRestaurant ? said.times / sharing(food) : said.times;
     return [
       {
         ...named,

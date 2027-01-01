@@ -12,7 +12,7 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { nearProtein } from "@/utils/proteinAsk";
 import { dishWords, fitsDish, isChain, isRestaurantFood, plainDishName, restaurantFirst, restaurantName, saysRestaurant, type FatWord } from "@/utils/restaurant";
-import { isIngredientItself } from "@/utils/plainIngredients";
+import { isIngredientItself, plainIngredient } from "@/utils/plainIngredients";
 import { buildFoods, isCombined, joinSandwiches, namedFillings, SANDWICH_BREAD_NAME, SANDWICH_DISH, sandwichBuild, sandwichFoods, type Build } from "@/utils/sandwich";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
@@ -139,6 +139,8 @@ export type CheckedFood = DescribedFood & {
   offers?: number[];
   /** Tablespoons of sauce a sauced protein gets when its entry has none (B5); 0 when the sauce is listed itself. */
   sauce?: number;
+  /** Butter or oil is listed with it, so a restaurant's added fat isn't (F6). */
+  fatNamed?: boolean;
 };
 type Asked = Pick<CheckedFood, "name" | "brand" | "proteinGrams" | "restaurant" | "entry">;
 
@@ -296,7 +298,14 @@ export function refineDescribed(text: string, split: DescribedFood[]): CheckedFo
     const v = VAGUE_AMOUNTS[hit.word]!;
     return { ...f, amount: hit.times * v.amount, unit: v.unit, typical: true };
   });
-  return withSauces(sizedFoods, times);
+  return withNamedFat(withSauces(sizedFoods, times));
+}
+
+/** F6: butter or oil the user named replaces the restaurant allowance. */
+const NOT_FAT = /\b(peanut|almond|cashew|nut|seed|sunflower|apple|cookie|cocoa|body) butter\b/i;
+function withNamedFat(foods: CheckedFood[]): CheckedFood[] {
+  const named = foods.some((f) => !NOT_FAT.test(f.name) && /^(oil|butter|ghee|margarine|lard|shortening)$/.test(plainIngredient(f.name) ?? ""));
+  return named ? foods.map((f) => (f.restaurant ? { ...f, fatNamed: true } : f)) : foods;
 }
 
 /** B5: how much sauce "BBQ chicken" gets; none when the sauce is listed as a food of its own. */
@@ -409,5 +418,5 @@ export function describedOutcome(item: CheckedFood, results: { local: FoodItem[]
   // A sandwich-style name: entries with everything in it, or its parts. Never just the bread.
   const whole = offered.filter((f) => isCombined(build, f) || (item.restaurant && fitsDish(item.name, f)));
   const own = item.split ? whole.filter((f) => f.generic) : whole;
-  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: withSauces(buildFoods(build, item), item.amount ?? 1) };
+  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: withNamedFat(withSauces(buildFoods(build, item), item.amount ?? 1)).map((f) => (item.fatNamed && f.restaurant ? { ...f, fatNamed: true } : f)) };
 }

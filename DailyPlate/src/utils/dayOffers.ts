@@ -25,48 +25,39 @@ export function skipOfferText(skipped: PlannedMeal, open: PlannedMeal[]): string
 
 /** A meal still to come, with its kcal now and after re-balancing. */
 export type MealChange = { slot: MealSlotId; before: number; after: number };
+/** D7: a gap up to this, either way, is on target. */
+export const DAY_GAP_KCAL = 100;
 /** Smaller changes aren't worth asking about. */
 const MIN_CHANGE_KCAL = 25;
-/** Up to this much per meal is "a bit". */
-const A_BIT_KCAL = 150;
-/** Within this of what's left counts as using it. */
-const SHORT_KCAL = 75;
 const kcalText = (n: number) => Math.round(n).toLocaleString("en-US");
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** D7: kcal the day is missing (or over, below 0): the target minus what's eaten and what's still planned (D11). */
+export const dayGap = (target: number, eaten: number, planned: number): number => Math.round(target - eaten - planned);
+
 /**
- * D7: the offer to re-balance the rest of today, in one plain line that says what will change (P8). One meal is named
- * with its kcal before and after; several say which way they go. `left`: kcal left today; `fixed`: kcal of meals still to
- * come that stay as they are (locked or kept). Null when nothing would really change, or when growing would go over.
+ * D7: the offer to re-balance the rest of today, in one plain line that names each meal with its kcal before and after
+ * (P8): "Dinner and snack left. Make them bigger? Dinner 650 → 760, snack 200 → 240 kcal". `changes`: the open meals;
+ * `fixed`: kcal still planned that stays as it is (locked or kept). Null when the day is within 100 kcal of its target,
+ * or when the meals can't move that way.
  */
-export function rebalanceOffer(changes: MealChange[], left: number, fixed = 0): { text: string; yes: string; no: string } | null {
-  const total = changes.reduce((a, c) => a + c.after - c.before, 0);
-  if (Math.abs(total) < MIN_CHANGE_KCAL) return null;
-  const bigger = total > 0;
-  const planned = changes.reduce((a, c) => a + c.after, 0);
-  const free = left - fixed;
-  // The protein goal can ask for more food than there are calories for.
-  if (bigger && planned > free + SHORT_KCAL) return null;
-  const word = bigger ? "bigger" : "smaller";
-  // A recipe only gets so large or small (S2), so the meals may stop short of what's left.
-  const why = bigger && fixed === 0
-    ? planned < left - SHORT_KCAL ? `to use more of your ${kcalText(left)} kcal` : `to use your ${kcalText(left)} kcal`
-    : planned > free + SHORT_KCAL ? "to get closer to your target" : "to stay on target";
-  if (changes.length === 1) {
-    const { slot, before, after } = changes[0]!;
-    const name = slotName(slot);
-    return {
-      text: `${fixed === 0 ? `Only ${name} left. Make it` : `Make ${name}`} ${word} ${why}? ${capital(name)}: ${kcalText(before)} → ${kcalText(after)} kcal`,
-      yes: `Make it ${word}`,
-      no: "Keep it",
-    };
-  }
+export function rebalanceOffer(changes: MealChange[], day: { target: number; eaten: number; fixed?: number }): { text: string; yes: string; no: string } | null {
+  const fixed = day.fixed ?? 0;
+  const gap = dayGap(day.target, day.eaten, fixed + changes.reduce((a, c) => a + c.before, 0));
+  if (Math.abs(gap) <= DAY_GAP_KCAL) return null;
+  const bigger = gap > 0;
   const moving = changes.filter((c) => (bigger ? c.after > c.before : c.after < c.before));
-  const bit = Math.abs(total) / moving.length <= A_BIT_KCAL ? "a bit " : "";
-  const one = moving.length === 1;
-  return {
-    text: `${capital(slotList(moving.map((c) => c.slot)))} ${one ? "gets" : "get"} ${bit}${word} ${why}.`,
-    yes: `Make ${one ? "it" : "them"} ${word}`,
-    no: `Keep ${one ? "it" : "them"}`,
-  };
+  const total = changes.reduce((a, c) => a + c.after - c.before, 0);
+  // Too little to ask about, the wrong way, or so much that the day would miss its target the other way.
+  if ((bigger ? total : -total) < MIN_CHANGE_KCAL || Math.abs(total) > Math.abs(gap) + DAY_GAP_KCAL) return null;
+  const word = bigger ? "bigger" : "smaller";
+  const all = moving.length === changes.length;
+  const it = moving.length === 1 ? "it" : "them";
+  // With a locked or kept meal still to come, these aren't the only ones left.
+  const left = fixed > 0 ? "" : `${changes.length === 1 ? `Only ${slotName(changes[0]!.slot)}` : capital(slotList(changes.map((c) => c.slot)))} left. `;
+  const which = left && all ? it : slotList(moving.map((c) => c.slot));
+  // Every meal a Yes changes is named, also one that moves the other way.
+  const changed = changes.filter((c) => c.after !== c.before);
+  const kcal = changed.map((c) => `${slotName(c.slot)}${changes.length === 1 ? ":" : ""} ${kcalText(c.before)} → ${kcalText(c.after)}`).join(", ");
+  return { text: `${left}Make ${which} ${word}? ${capital(kcal)} kcal`, yes: `Make ${it} ${word}`, no: `Keep ${it}` };
 }

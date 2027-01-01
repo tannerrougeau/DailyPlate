@@ -33,7 +33,7 @@ import {
   splitPrefs,
 } from "@/utils/mealTargets";
 import { calorieFloorApplies } from "@/utils/tdee";
-import { openMeals, rebalanceOffer, skipOfferText, slotList } from "@/utils/dayOffers";
+import { dayGap, openMeals, rebalanceOffer, skipOfferText, slotList } from "@/utils/dayOffers";
 import {
   MealCeilingNotice,
   RebalanceOffer,
@@ -67,10 +67,10 @@ type UndoState = {
   undo: () => void;
 };
 
-/** D7 / D10: an open offer to re-balance today around a logged snack or a skipped meal. */
+/** D7 / D10: an open offer to re-balance today after a log, or around a skipped meal. */
 type Offer =
   /** Its text is worked out as it's shown, from what would really change (P8). */
-  | { kind: "snack"; loggedAt: string }
+  | { kind: "day" }
   | { kind: "slot"; slot: MealSlotId; text: string }
   /** S10 (b): "Made the whole recipe?" */
   | { kind: "leftovers"; slot: MealSlotId; portionsCooked: number; text: string };
@@ -272,12 +272,19 @@ export function TodayScreen() {
     setOffer((o) => (o?.kind === "slot" && o.slot === slot ? null : o));
   }
 
+  /** D7: after a log, offer to re-balance the meals left. It shows only while the day is off target (rebalanceOffer). */
+  function offerRest(except: MealSlotId | null) {
+    setOffer(openMealsExcept(except).length > 0 ? { kind: "day" } : null);
+  }
+  const clearDayOffer = () => setOffer((o) => (o?.kind === "day" ? null : o));
+
   function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
     const previous = dayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
     if (entry === null) {
       setUndo(null);
       clearSlotOffer(slot);
+      clearDayOffer();
       return;
     }
     const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
@@ -288,7 +295,7 @@ export function TodayScreen() {
     if (moveText) {
       setOffer({ kind: "slot", slot, text: moveText });
     } else {
-      clearSlotOffer(slot);
+      offerRest(slot);
     }
     let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry);
     let plansBefore: Record<string, PlannedMeal[]> | null = null;
@@ -335,14 +342,15 @@ export function TodayScreen() {
         setMealTracking(todayDateKey, slot, previous);
         if (plansBefore) restoreDailyPlans(plansBefore);
         clearSlotOffer(slot);
+        clearDayOffer();
         setOffer((o) => (o?.kind === "leftovers" && o.slot === slot ? null : o));
       },
     });
   }
 
   /**
-   * Swap → "Describe what you're having": it takes the planned meal's place today and the rest of the day
-   * re-sizes around what was eaten (D1). Undo puts the planned meal and its log back.
+   * Swap → "Describe what you're having": it takes the planned meal's place today. The other meals stay as they
+   * are; when the day is then off target, one line offers to re-size them (D7). Undo puts the planned meal and its log back.
    */
   function handleAteSomethingElse(slot: MealSlotId, entry: MealTrackingEntry) {
     const previous = ateSomethingElse(todayDateKey, slot, entry);
@@ -350,13 +358,16 @@ export function TodayScreen() {
       handleLog(slot, entry, false);
       return;
     }
-    clearSlotOffer(slot);
+    offerRest(slot);
     const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
     setExpandedSlot(remaining?.slot ?? null);
     const name = entry.note?.trim() || "something else";
     showUndo({
-      message: `Logged ${name} for ${slotName(slot)}. The rest of today now fits`,
-      undo: () => restoreDay(todayDateKey, previous.meals, previous.tracking),
+      message: `Logged ${name} for ${slotName(slot)}`,
+      undo: () => {
+        restoreDay(todayDateKey, previous.meals, previous.tracking);
+        clearDayOffer();
+      },
     });
   }
 
@@ -370,23 +381,29 @@ export function TodayScreen() {
     return isBoughtMeal(s.userProfile, s.slotSourceOverrides, todayDateKey, slot);
   };
 
+  // A bought meal shows its target; the others show the plate as it's sized.
+  const shownKcal = (m: PlannedMeal | undefined) =>
+    !m ? 0 : isBoughtToday(m.slot) ? (m.portion?.target.calories ?? 0) : mealMacrosWithBeverage(m).calories;
+  /** D11: meals not marked yet are still planned, not missing. */
+  function stillPlanned() {
+    const open = sortedMeals.filter((m) => !dayTracking?.[m.slot]);
+    return { meals: slotList(open.map((m) => m.slot)), calories: open.reduce((a, m) => a + shownKcal(m), 0) };
+  }
+
   /** D7: what a Yes would do to the meals left, in words, and the logs it re-balances around. */
   function restOfToday() {
     const s = useAppStore.getState();
     const preview = previewRebalance(s, todayDateKey, sortedMeals);
-    // A bought meal shows its target; the others show the plate as it's sized.
-    const shown = (m: PlannedMeal | undefined) =>
-      !m ? 0 : isBoughtToday(m.slot) ? (m.portion?.target.calories ?? 0) : mealMacrosWithBeverage(m).calories;
     const open = openMealsExcept(null);
     const changes = open.map((m) => ({
       slot: m.slot,
-      before: Math.round(shown(m)),
-      after: Math.round(shown(preview.meals.find((x) => x.slot === m.slot))),
+      before: Math.round(shownKcal(m)),
+      after: Math.round(shownKcal(preview.meals.find((x) => x.slot === m.slot))),
     }));
     const fixed = sortedMeals
       .filter((m) => !dayTracking?.[m.slot] && !open.includes(m))
-      .reduce((a, m) => a + shown(m), 0);
-    const offer = rebalanceOffer(changes, remainingToday(targets, eaten).calories, fixed);
+      .reduce((a, m) => a + shownKcal(m), 0);
+    const offer = rebalanceOffer(changes, { target: targets.calories, eaten: eaten.calories, fixed });
     return offer && { ...offer, targets: preview.targets };
   }
 
@@ -437,27 +454,21 @@ export function TodayScreen() {
 
   function handleSnackLogged(entry: MealTrackingEntry) {
     addSnackLog(todayDateKey, entry);
-    // Remaining meals are not re-sized; show what's left instead.
-    const after = remainingToday(targets, {
-      ...eaten,
-      calories: eaten.calories + (entry.calories ?? 0),
-      protein: eaten.protein + (entry.protein ?? 0),
-    });
     showUndo({
-      message: `Logged ${entry.note ?? "snack"} · ${after.calories.toLocaleString()} kcal and ${after.protein} g protein left today`,
+      message: `Logged ${entry.note ?? "snack"} · ${Math.round(entry.calories ?? 0).toLocaleString()} kcal`,
       undo: () => {
         removeSnackLog(todayDateKey, entry.loggedAt);
-        setOffer((o) => (o?.kind === "snack" && o.loggedAt === entry.loggedAt ? null : o));
+        clearDayOffer();
       },
     });
     // D7: offer to re-balance the rest of the day; nothing changes without a Yes.
-    const kcal = Math.round(entry.calories ?? 0);
-    if (kcal > 0 && openMealsExcept(null).length > 0) {
-      setOffer({ kind: "snack", loggedAt: entry.loggedAt });
-    }
+    if ((entry.calories ?? 0) > 0) offerRest(null);
   }
 
-  const snackOffer = offer?.kind === "snack" ? restOfToday() : null;
+  const dayOffer = offer?.kind === "day" ? restOfToday() : null;
+  // One message at a time: while the offer shows, the cards don't repeat it.
+  const planned = stillPlanned();
+  const cardGap = dayOffer ? 0 : dayGap(targets.calories, eaten.calories, planned.calories);
 
   return (
     <div className="mx-auto max-w-lg px-4 pb-32 pt-3 lg:max-w-5xl lg:pb-12">
@@ -513,7 +524,7 @@ export function TodayScreen() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
       <aside className="lg:sticky lg:top-4 lg:order-2">
         <div className="section-gap">
-          <TodayProgressCard targets={targets} eaten={eaten} />
+          <TodayProgressCard targets={targets} eaten={eaten} planned={planned} />
           {userProfile && (
             <button
               type="button"
@@ -586,6 +597,7 @@ export function TodayScreen() {
                   expanded={resolvedExpanded === meal.slot}
                   upNext={nextUnlogged === meal.slot}
                   trackingEntry={dayTracking?.[meal.slot]}
+                  dayGap={cardGap}
                   onToggleExpand={() =>
                     setExpandedSlot((current) => {
                       const open = current === "init" ? nextUnlogged : current;
@@ -602,11 +614,11 @@ export function TodayScreen() {
           </ul>
         )}
 
-        {offer && (offer.kind !== "snack" || snackOffer) && (
+        {offer && (offer.kind !== "day" || dayOffer) && (
           <RebalanceOffer
-            text={offer.kind === "snack" ? snackOffer!.text : offer.text}
-            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Place leftovers" : snackOffer!.yes}
-            noLabel={offer.kind === "snack" ? snackOffer!.no : undefined}
+            text={offer.kind === "day" ? dayOffer!.text : offer.text}
+            yesLabel={offer.kind === "slot" ? "Move them" : offer.kind === "leftovers" ? "Place leftovers" : dayOffer!.yes}
+            noLabel={offer.kind === "day" ? dayOffer!.no : undefined}
             onYes={() => acceptOffer(offer)}
             onNo={() => {
               if (offer.kind === "leftovers") declineLeftoverOffer(todayDateKey, offer.slot);
@@ -688,7 +700,7 @@ export function TodayScreen() {
                   type="button"
                   onClick={() => {
                     removeSnackLog(todayDateKey, entry.loggedAt);
-                    setOffer((o) => (o?.kind === "snack" && o.loggedAt === entry.loggedAt ? null : o));
+                    clearDayOffer();
                   }}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-50"
                   aria-label={`Remove ${entry.note ?? "snack"}`}
