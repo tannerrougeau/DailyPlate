@@ -4,6 +4,8 @@ import { decideFirstSignIn } from "@/sync/firstSignIn";
 import { fromUnits, summarize, toUnits } from "@/sync/syncDoc";
 import { localDoc, stampAll } from "@/sync/merge";
 import { accountGate } from "@/sync/accountGate";
+import { usdaRows } from "@/utils/__tests__/savedMealFixture";
+import { savedMealFrom, savedMeals } from "@/utils/savedMeals";
 import { clock, defaults, fakeRemote, log, makeStore, meal, memoryStorage, profile, TODAY } from "./helpers";
 
 const USER = "user-1";
@@ -431,5 +433,41 @@ describe("A1: the base copy never gets in the way of saving", () => {
     await pc.engine.syncNow();
     expect(pc.store.getState().userProfile).toMatchObject({ goal: "gain" });
     expect(useSyncUi.getState().status).toBe("synced");
+  });
+});
+
+describe("Item 77: a tracking-only meal syncs (L9)", () => {
+  const bagel = savedMealFrom({ name: "Smoked salmon bagel", slot: "breakfast", lines: usdaRows }, "m1", "2026-12-14T08:00:00.000Z");
+  const bar = { id: "s1", name: "My bar", calories: 210, protein: 20 };
+
+  it("reaches the other device with its foods, amounts and nutrients; an edit and a delete do too", async () => {
+    const remote = fakeRemote();
+    const c = clock();
+    const a = device(onboarded("maintain", { savedSnacks: [bar, bagel] }), remote, c);
+    await a.engine.start(USER, "a@b.c");
+    const b = device({}, remote, c);
+    await b.engine.start(USER, "a@b.c");
+    const onB = () => b.store.getState().savedSnacks;
+    expect(onB().find((s) => s.id === "m1")).toEqual(JSON.parse(JSON.stringify(bagel)));
+    expect(savedMeals(onB()).map((m) => m.name)).toEqual(["Smoked salmon bagel"]);
+
+    c.advance(1);
+    b.store.setState({ savedSnacks: onB().map((s) => (s.id === "m1" ? { ...s, name: "Deli bagel" } : s)) });
+    await b.engine.syncNow();
+    await a.engine.syncNow();
+    expect(a.store.getState().savedSnacks.map((s) => s.name).sort()).toEqual(["Deli bagel", "My bar"]);
+
+    c.advance(1);
+    a.store.setState({ savedSnacks: [bar] });
+    await a.engine.syncNow();
+    await b.engine.syncNow();
+    expect(onB()).toEqual([bar]);
+  });
+
+  it("is kept under the saved snacks' key, which devices on an older version pass on unchanged", () => {
+    const units = toUnits({ ...defaults(), savedSnacks: [bagel] } as never);
+    expect(units["savedSnack|m1"]).toEqual(bagel);
+    const back = fromUnits(units, defaults() as never, TODAY);
+    expect(toUnits({ ...defaults(), ...back } as never)["savedSnack|m1"]).toEqual(bagel);
   });
 });
