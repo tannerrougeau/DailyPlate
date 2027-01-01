@@ -21,6 +21,7 @@ import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
 import { describedMatch, describedOutcome, describedQueries, describedQuery, isUnready, mergeResults, readyFirst, refineDescribed } from "@/utils/describeMatch";
 import { addedFatLine, asksCookingFat, chooseSize, editedLine, isFarTooSmall, newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
 import { buildFoods, buildLabel, isCombined, offeredBuild, sandwichBuild, searchBuild } from "@/utils/sandwich";
+import { addedSauce, distinctChoices, everydayForms, knownPortions } from "@/utils/everydayForms";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -1515,13 +1516,13 @@ describe("Describe it, again and again (L10)", () => {
 
     it.each<[string, unknown[] | undefined]>([
       ["turkey bagel", [["bagel", 1, null], ["deli turkey", 2, "oz"], ["mayonnaise", 1, "tbsp"]]],
-      ["roast beef panini", [["white bread", 2, "slice"], ["deli roast beef", 2, "oz"], ["mayonnaise", 1, "tbsp"]]],
-      ["chicken wrap", [["flour tortilla", 1, null], ["grilled chicken", 4, "oz"]]],
-      ["steak sandwich on rye", [["rye bread", 2, "slice"], ["steak", 4, "oz"]]],
-      ["avocado toast", [["toast", 1, "slice"], ["avocado", 0.25, "cup"]]],
-      ["peanut butter toast", [["toast", 1, "slice"], ["peanut butter", 2, "tbsp"]]],
-      ["turkey sandwich with mustard", [["white bread", 2, "slice"], ["deli turkey", 2, "oz"], ["mustard", 1, "tbsp"]]],
-      ["ham sandwich without mayo", [["white bread", 2, "slice"], ["ham", 2, "oz"]]],
+      ["roast beef panini", [["sandwich bread", 2, "slice"], ["deli roast beef", 2, "oz"], ["mayonnaise", 1, "tbsp"]]],
+      ["chicken wrap", [["flour tortilla", 1, null], ["grilled chicken", 3, "oz"]]],
+      ["steak sandwich on rye", [["rye bread", 2, "slice"], ["steak", 3, "oz"]]],
+      ["avocado toast", [["toast", 1, "slice"], ["avocado", 3, "slice"]]],
+      ["peanut butter toast", [["toast", 1, "slice"], ["peanut butter", 1, "tbsp"]]],
+      ["turkey sandwich with mustard", [["sandwich bread", 2, "slice"], ["deli turkey", 2, "oz"], ["mustard", 1, "tbsp"]]],
+      ["ham sandwich without mayo", [["sandwich bread", 2, "slice"], ["ham", 2, "oz"]]],
       ["lox on a bagel", [["bagel", 1, null], ["smoked salmon", 2, "oz"], ["cream cheese", 2, "tbsp"]]],
       ["rice and beans", [["rice", 1, "cup"], ["beans", 0.25, "cup"]]],
       ...["bagel", "everything bagel", "egg bagel", "whole wheat toast", "french toast", "ice cream sandwich", "breakfast sandwich", "mac and cheese", "smoked salmon", "kodiak toast"].map((q): [string, undefined] => [q, undefined]),
@@ -1540,6 +1541,127 @@ describe("Describe it, again and again (L10)", () => {
       expect(isCombined(sandwichBuild("avocado toast")!, food("Avocado Toast Seasoning Blend", 0))).toBe(false);
       expect(isCombined(sandwichBuild("ham sandwich")!, food("Turkey and ham sandwich"))).toBe(false);
       expect(isCombined(sandwichBuild("avocado toast")!, food("Avocado Toast", 260))).toBe(true);
+    });
+  });
+
+  describe("S-027 (B1–B5, F6): a BBQ chicken restaurant sandwich with avocado, veggies and buttered bread", () => {
+    const text = "bbq chicken restaurant sandwich with avocado, veggies, and bread that was buttered";
+    const f = (name: string, amount: number | null = null, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
+    // The live AI's split (Jan 1, 2027).
+    const split = [f("barbecue chicken sandwich"), f("avocado"), f("vegetables"), f("buttered bread")];
+    /** The list, with a sandwich kept as one food built into its parts. */
+    const made = (t: string, foods: ReturnType<typeof f>[]) =>
+      refineDescribed(t, foods).flatMap((x) => {
+        const out = x.split ? describedOutcome(x, { local: [], remote: [] }) : null;
+        return out?.kind === "build" ? out.foods : [x];
+      });
+    const amounts = (t: string, foods: ReturnType<typeof f>[]) => made(t, foods).map((x) => [x.name, x.amount, x.unit]);
+    /** The row for a food, with USDA's everyday entries as what the search found. */
+    const rowFor = (x: ReturnType<typeof refineDescribed>[number], food = describedMatch(x, { local: [], remote: everydayForms(x.name).map((c) => c.food) })!) =>
+      withPortions(newLine("k", food, { ...x, typical: x.typical }), knownPortions(food) ?? []);
+    const SANDWICH = [
+      ["barbecue chicken", 4, "oz"],
+      ["avocado", 3, "slice"],
+      ["lettuce", 0.5, "cup"],
+      ["tomato", 2, "slice"],
+      ["onion", 2, "ring"],
+      ["sandwich bread", 2, "slice"],
+      ["butter", 1, "tbsp"],
+    ];
+
+    it.each([
+      ["as the live AI split it", split],
+      ["with the chicken on its own", [f("bbq chicken"), f("avocado", 1), f("veggies"), f("bread")]],
+      ["with the butter on its own", [...split.slice(0, 3), f("bread"), f("butter")]],
+    ])("B2, B3: a sandwich's amounts, %s, each marked to check", (_, foods) => {
+      const out = refineDescribed(text, foods);
+      expect(out.map((x) => [x.name.replace("bbq", "barbecue"), x.amount, x.unit])).toEqual(SANDWICH);
+      expect(out.every((x) => x.typical)).toBe(true);
+      expect(out.find((x) => x.name === "butter")!.offers).toEqual([1, 2]);
+    });
+
+    it("the rows: USDA's entries and weights, with one restaurant allowance of oil (F6)", () => {
+      const out = refineDescribed(text, split);
+      const rows = out.map((x) => rowFor(x));
+      expect(rows.map((l) => [l.food.name, kcal(l)])).toEqual([
+        ["Barbecue chicken", 189],
+        ["Avocado, raw", 72],
+        ["Lettuce, raw", 4],
+        ["Tomatoes, raw", 8],
+        ["Onions, raw", 4],
+        ["Bread, white", 150],
+        ["Butter", 104],
+      ]);
+      expect(rows.every((l) => l.typical)).toBe(true);
+      expect(out.map((x, i) => addedFat(x, rows[i]!.food)?.tbsp ?? 0)).toEqual([1, 0, 0, 0, 0, 0, 0]);
+      expect(rows.at(-1)!.offers).toEqual({ amounts: [1, 2], unit: "tbsp" });
+    });
+
+    it("B1: distinct chicken choices; repeats, whole sandwiches and chips aren't among them", () => {
+      const g = (name: string): FoodItem => ({ id: name, source: "usda", sourceId: name, name, servingLabel: "100 g", servingGrams: 100, calories: 180, protein: 25, generic: true });
+      const parts = ["back, meat only", "breast, meat only", "thigh, meat only", "wing, meat and skin"];
+      const found = [...parts.map((p) => g(`Chicken, broiler, rotisserie, BBQ, ${p}`)), g("Barbecue chicken sandwich, on white bun"), g("Barbecue Chicken Skin Chips"), g("Chicken Barbecue Sauce")];
+      expect(distinctChoices(f("bbq chicken"), found).map((c) => c.label).slice(0, 5)).toEqual(["BBQ chicken", "Pulled chicken breast", "Grilled chicken breast", "Rotisserie chicken breast", "Breaded chicken fillet"]);
+      expect(distinctChoices(f("bbq chicken"), found)).toHaveLength(6);
+      // Foods without a list of their own: one of each form.
+      const pork = ["Pork, loin, roasted", "Pork, shoulder, roasted", "Pork loin, cooked, roasted", "Pork, loin, fried"].map(g);
+      expect(distinctChoices(f("pork"), pork).map((c) => c.food.name)).toEqual(["Pork, loin, roasted", "Pork, shoulder, roasted", "Pork, loin, fried"]);
+    });
+
+    it("B1: every choice is at the dish's amount, also where USDA's only slice is huge", () => {
+      const bread = refineDescribed(text, split).find((x) => x.name === "sandwich bread")!;
+      for (const c of everydayForms("sandwich bread")) {
+        const k = kcal(rowFor(bread, c.food));
+        expect(k, c.label).toBeGreaterThan(120);
+        expect(k, c.label).toBeLessThan(220);
+      }
+    });
+
+    it("B3 wins over L10's general sizes in a sandwich; a bowl keeps L10's", () => {
+      const foods = [f("chicken"), f("avocado"), f("tomato"), f("onion")];
+      expect(amounts("chicken sandwich with avocado, tomato and onion", [f("chicken sandwich"), ...foods.slice(1)])).toEqual([["sandwich bread", 2, "slice"], ["grilled chicken", 3, "oz"], ["avocado", 3, "slice"], ["tomato", 2, "slice"], ["onion", 2, "ring"]]);
+      expect(amounts("bowl with chicken, avocado, tomato and onion", foods)).toEqual([["chicken", 4, "oz"], ["avocado", 0.25, "cup"], ["tomato", 0.25, "cup"], ["onion", 2, "tbsp"]]);
+    });
+
+    it("B3: 3 oz at home, a roll or wrap is one, two meats share, and amounts the user wrote are kept (P3)", () => {
+      const home = amounts("bbq chicken sandwich with veggies and american cheese", [f("bbq chicken sandwich"), f("veggies"), f("american cheese")]);
+      expect(home).toEqual([["sandwich bread", 2, "slice"], ["bbq chicken", 3, "oz"], ["lettuce", 0.5, "cup"], ["tomato", 2, "slice"], ["onion", 2, "ring"], ["american cheese", 1, "slice"]]);
+      expect(amounts("teriyaki chicken wrap with veggies", [f("teriyaki chicken wrap"), f("veggies")])[0]).toEqual(["flour tortilla", 1, null]);
+      expect(amounts("bbq chicken sandwich with avocado on the side", [f("bbq chicken sandwich"), f("avocado", 2, "slices")])[1]).toEqual(["avocado", 2, "slices"]);
+      expect(amounts("2 bbq chicken sandwiches with avocado", [f("bbq chicken sandwich", 2), f("avocado")])).toEqual([["sandwich bread", 4, "slice"], ["bbq chicken", 6, "oz"], ["avocado", 6, "slice"]]);
+      const shared = amounts("sandwich with bbq chicken, pulled pork and a coffee", [f("sandwich"), f("bbq chicken"), f("pulled pork"), f("coffee", 1)]);
+      expect(shared).toEqual([["sandwich bread", 2, "slice"], ["bbq chicken", 1.5, "oz"], ["pulled pork", 1.5, "oz"], ["coffee", 1, null]]);
+      const restaurant = buildFoods(sandwichBuild("chicken panini")!, { ...f("x"), restaurant: true });
+      expect(restaurant[1]).toMatchObject({ name: "grilled chicken", amount: 4, unit: "oz" });
+    });
+
+    it("B3: butter only when the bread is buttered", () => {
+      const butter = (t: string) => made(t, [f("bbq chicken sandwich"), f("avocado")]).some((x) => x.name === "butter");
+      for (const t of ["bread that was buttered", "buttered bread", "a toasted with butter bun", "buttery bread"]) expect(butter(`bbq chicken sandwich with avocado, ${t}`), t).toBe(true);
+      for (const t of ["bread", "unbuttered bread", "peanut butter", "butter lettuce"]) expect(butter(`bbq chicken sandwich with avocado, ${t}`), t).toBe(false);
+    });
+
+    it("B4: bread and cheese in a sandwich are the everyday kinds; rye only when named", () => {
+      expect(everydayForms("sandwich bread").slice(0, 2).map((c) => c.food.name)).toEqual(["Bread, white", "Bread, whole wheat"]);
+      expect(everydayForms("cheddar cheese").slice(0, 2).map((c) => c.label)).toEqual(["Cheddar", "American"]);
+      expect(searchBuild("ham and cheese sandwich")!.parts.map((p) => p.name)).toEqual(["sandwich bread", "ham", "cheddar cheese", "mayonnaise"]);
+      expect(amounts("bbq chicken sandwich with avocado and rye bread", [f("bbq chicken sandwich"), f("avocado"), f("rye bread")]).at(-1)).toEqual(["rye bread", 2, "slice"]);
+    });
+
+    it("B5: 2 tbsp of the sauce when the entry has none", () => {
+      const sauce = (name: string, entry: string, tbsp?: number) => {
+        const s = addedSauce({ name, sauce: tbsp }, { name: entry });
+        return s && [s.food.name, s.tbsp];
+      };
+      expect(sauce("bbq chicken", "Chicken, broilers or fryers, breast, meat only, cooked, grilled")).toEqual(["Barbecue sauce", 2]);
+      expect(sauce("bbq chicken", "Chicken, broiler, rotisserie, BBQ, breast, meat only")).toEqual(["Barbecue sauce", 2]);
+      expect(sauce("teriyaki chicken", "Chicken breast, grilled without sauce")).toEqual(["Teriyaki sauce", 2]);
+      expect(sauce("buffalo chicken", "Chicken fillet, breaded")).toEqual(["Buffalo sauce", 2]);
+      for (const has of ["Barbecue chicken", "Shredded Chicken In BBQ Sauce", "Chicken breast, grilled with sauce"]) expect(sauce("bbq chicken", has), has).toBeNull();
+      for (const other of ["chicken", "barbecue sauce", "bbq rub chicken"]) expect(sauce(other, "Chicken, grilled"), other).toBeNull();
+      // Listed by the user: counted once, 2 tbsp.
+      const out = refineDescribed("bbq chicken sandwich with avocado and bbq sauce", [f("bbq chicken sandwich"), f("avocado"), f("bbq sauce")]);
+      expect(out.map((x) => [x.name, x.amount, x.sauce])).toEqual([["bbq chicken", 3, 0], ["avocado", 3, undefined], ["bbq sauce", 2, undefined], ["sandwich bread", 2, undefined]]);
     });
   });
 

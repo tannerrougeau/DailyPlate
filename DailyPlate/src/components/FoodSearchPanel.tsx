@@ -27,6 +27,7 @@ export function FoodSearchPanel({
   noLabel,
   onBuild,
   first,
+  paged,
 }: {
   onPick: (food: FoodItem) => void;
   /** Add several foods at once: "Build it: Bagel + Smoked salmon + Cream cheese" (L10). Without it, no such row. */
@@ -41,6 +42,8 @@ export function FoodSearchPanel({
   noLabel?: boolean;
   /** Shown above the results for what's typed, before any search: the user's own saved meals (L9). */
   first?: (query: string) => ReactNode;
+  /** Results 5 at a time, with a way to hide them (B1). */
+  paged?: boolean;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -99,12 +102,15 @@ export function FoodSearchPanel({
       </form>
 
       {first?.(query)}
-      {outcome && <FoodResults query={searched} outcome={outcome} onPick={onPick} onBuild={onBuild} />}
+      {outcome && <FoodResults query={searched} outcome={outcome} onPick={onPick} onBuild={onBuild} key={searched} paged={paged} />}
 
       {!noLabel && <LabelEntry open={manualOpen} onToggle={() => setManualOpen((o) => !o)} onPick={onPick} className="mt-3 text-xs" />}
     </div>
   );
 }
+
+/** "More" opens 5 at a time (B1). */
+const PAGE = 5;
 
 /** A search's results: "Build it" first, then saved foods, USDA and Open Food Facts. */
 export function FoodResults({
@@ -113,18 +119,24 @@ export function FoodResults({
   onPick,
   onBuild,
   whileTyping,
+  paged,
   build = onBuild ? offeredBuild(query, outcome) : null,
 }: {
   query: string;
   outcome: FoodSearchOutcome;
   /** The words may be unfinished, so "No matches" isn't said. */
   whileTyping?: boolean;
+  paged?: boolean;
   build?: Build | null;
   onPick: (food: FoodItem) => void;
   onBuild?: (build: Build) => void;
 }) {
-  const usda = outcome.remote.filter((f) => f.source === "usda");
-  const off = outcome.remote.filter((f) => f.source === "off");
+  const [shown, setShown] = useState(PAGE);
+  const found = [...outcome.local, ...outcome.remote.filter((f) => f.source === "usda"), ...outcome.remote.filter((f) => f.source === "off")];
+  const visible = new Set(paged ? found.slice(0, shown) : found);
+  const local = outcome.local.filter((f) => visible.has(f));
+  const usda = outcome.remote.filter((f) => f.source === "usda" && visible.has(f));
+  const off = outcome.remote.filter((f) => f.source === "off" && visible.has(f));
   const nothing = !whileTyping && !build && outcome.local.length === 0 && outcome.remote.length === 0 && !outcome.offline && !outcome.failed;
   return (
     <>
@@ -132,9 +144,21 @@ export function FoodResults({
       {outcome.failed && <p className="mt-2 text-xs text-amber-800">{SEARCH_FAILED_MESSAGE}</p>}
       {nothing && <p className="mt-2 text-xs text-slate-500">No matches. Try other words, or enter it from the label.</p>}
       {build && <BuildRow build={build} onBuild={() => onBuild?.(build)} />}
-      <FoodGroup title="My foods" foods={outcome.local} onPick={onPick} />
+      <FoodGroup title="My foods" foods={local} onPick={onPick} />
       <FoodGroup title="USDA FoodData Central" foods={usda} onPick={onPick} />
       <FoodGroup title="Open Food Facts" foods={off} onPick={onPick} credit="Data: Open Food Facts" />
+      {paged && found.length > 0 && (
+        <div className="flex flex-wrap gap-x-4">
+          {found.length > shown && (
+            <button type="button" onClick={() => setShown((n) => n + PAGE)} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+              More
+            </button>
+          )}
+          <button type="button" aria-expanded={shown > 0} onClick={(e) => keepInPlace(e.currentTarget, () => setShown((n) => (n > 0 ? 0 : PAGE)))} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+            {shown > 0 ? "Hide results" : "Show results"}
+          </button>
+        </div>
+      )}
     </>
   );
 }

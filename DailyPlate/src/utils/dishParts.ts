@@ -45,7 +45,7 @@ const SMALL_WHOLE = /\b(olives?|(cherry|grape) tomato(es)?)$/i;
 const COUNT_UNIT = /^(whole|each|pieces?|small|medium|large|big|regular|servings?|portions?)?$/i;
 
 /** Whether the amount says how much of the part there was: "4 oz", "½ cup", "2 slices", "5 shrimp". */
-function isMeasured(food: Pick<DescribedFood, "name" | "amount" | "unit">, kind: PartKind): boolean {
+export function isMeasured(food: Pick<DescribedFood, "name" | "amount" | "unit">, kind: PartKind | null): boolean {
   if (food.amount == null) return false;
   const unit = (food.unit ?? "").trim();
   const itself = foodWords(unit).length > 0 && foodWords(unit).every((w) => foodWords(food.name).includes(w));

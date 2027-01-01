@@ -328,7 +328,7 @@ describe("L10: a dish with its parts listed is logged as the parts", () => {
     expect(others).toEqual([]);
     expect(describedOutcome(listed!, { local: [], remote: [] })).toMatchObject({
       kind: "build",
-      foods: [{ name: "white bread" }, { name: "grilled chicken" }, { name: "lettuce" }, { name: "mayonnaise" }],
+      foods: [{ name: "sandwich bread" }, { name: "grilled chicken" }, { name: "lettuce" }, { name: "mayonnaise" }],
     });
   });
 });

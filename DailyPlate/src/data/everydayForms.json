@@ -1,0 +1,2167 @@
+{
+  "forms": {
+    "barbecue chicken": [
+      {
+        "id": "2706434",
+        "label": "BBQ chicken"
+      },
+      {
+        "id": "171478",
+        "label": "Pulled chicken breast"
+      },
+      {
+        "id": "171534",
+        "label": "Grilled chicken breast"
+      },
+      {
+        "id": "2705964",
+        "label": "Rotisserie chicken breast"
+      },
+      {
+        "id": "2706089",
+        "label": "Breaded chicken fillet"
+      }
+    ],
+    "teriyaki chicken": [
+      {
+        "id": "2706433",
+        "label": "Teriyaki chicken"
+      },
+      {
+        "id": "171534",
+        "label": "Grilled chicken breast"
+      },
+      {
+        "id": "171478",
+        "label": "Pulled chicken breast"
+      },
+      {
+        "id": "2705964",
+        "label": "Rotisserie chicken breast"
+      },
+      {
+        "id": "2706089",
+        "label": "Breaded chicken fillet"
+      }
+    ],
+    "buffalo chicken": [
+      {
+        "id": "171534",
+        "label": "Grilled chicken breast"
+      },
+      {
+        "id": "171478",
+        "label": "Pulled chicken breast"
+      },
+      {
+        "id": "2706089",
+        "label": "Breaded chicken fillet"
+      },
+      {
+        "id": "2705964",
+        "label": "Rotisserie chicken breast"
+      }
+    ],
+    "sandwich bread": [
+      {
+        "id": "2707598",
+        "label": "White bread"
+      },
+      {
+        "id": "2707709",
+        "label": "Whole wheat bread"
+      },
+      {
+        "id": "2707777",
+        "label": "Multigrain bread"
+      },
+      {
+        "id": "172675",
+        "label": "Sourdough or French bread"
+      }
+    ],
+    "avocado": [
+      {
+        "id": "2709223",
+        "label": "Avocado"
+      },
+      {
+        "id": "2709307",
+        "label": "Guacamole"
+      },
+      {
+        "id": "171706",
+        "label": "California avocado"
+      },
+      {
+        "id": "171707",
+        "label": "Florida avocado"
+      }
+    ],
+    "lettuce": [
+      {
+        "id": "2709789",
+        "label": "Lettuce"
+      },
+      {
+        "id": "2709590",
+        "label": "Romaine"
+      },
+      {
+        "id": "2709614",
+        "label": "Spinach"
+      },
+      {
+        "id": "2709792",
+        "label": "Mixed greens"
+      },
+      {
+        "id": "2709791",
+        "label": "Arugula"
+      }
+    ],
+    "tomato": [
+      {
+        "id": "2709719",
+        "label": "Tomato"
+      },
+      {
+        "id": "1999634",
+        "label": "Roma tomato"
+      },
+      {
+        "id": "2709721",
+        "label": "Cooked tomato"
+      },
+      {
+        "id": "2709722",
+        "label": "Canned tomato"
+      }
+    ],
+    "onion": [
+      {
+        "id": "2709795",
+        "label": "Onion"
+      },
+      {
+        "id": "790577",
+        "label": "Red onion"
+      },
+      {
+        "id": "2709950",
+        "label": "Cooked onion"
+      },
+      {
+        "id": "2709794",
+        "label": "Green onion"
+      }
+    ],
+    "cheddar cheese": [
+      {
+        "id": "2705709",
+        "label": "Cheddar"
+      },
+      {
+        "id": "2705764",
+        "label": "American"
+      },
+      {
+        "id": "746767",
+        "label": "Swiss"
+      },
+      {
+        "id": "2705733",
+        "label": "Provolone"
+      }
+    ],
+    "butter": [
+      {
+        "id": "2710154",
+        "label": "Butter"
+      },
+      {
+        "id": "2710157",
+        "label": "Light butter"
+      },
+      {
+        "id": "2710156",
+        "label": "Tub butter"
+      },
+      {
+        "id": "2710158",
+        "label": "Margarine"
+      }
+    ],
+    "barbecue sauce": [
+      {
+        "id": "2709750",
+        "label": "BBQ sauce"
+      }
+    ],
+    "teriyaki sauce": [
+      {
+        "id": "2707445",
+        "label": "Teriyaki sauce"
+      }
+    ],
+    "buffalo sauce": [
+      {
+        "id": "2709751",
+        "label": "Buffalo sauce"
+      }
+    ]
+  },
+  "foods": {
+    "171478": {
+      "id": "usda:171478",
+      "name": "Chicken, broilers or fryers, breast, meat only, cooked, stewed",
+      "sourceName": "Chicken, broilers or fryers, breast, meat only, cooked, stewed",
+      "kcalPer100g": 151,
+      "dataset": "SR Legacy",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 151,
+      "protein": 29,
+      "carbs": 0,
+      "fat": 3,
+      "fiber": 0,
+      "micros": {
+        "calcium": 13,
+        "iron": 0.88,
+        "potassium": 187,
+        "magnesium": 24,
+        "zinc": 0.97,
+        "vitaminA": 6,
+        "vitaminC": 0,
+        "vitaminE": 0.27,
+        "vitaminK": 0.2,
+        "vitaminB12": 0.23,
+        "sodium": 63,
+        "saturatedFat": 0.85,
+        "vitaminD": 0.1,
+        "folate": 3,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "171478",
+      "generic": true
+    },
+    "171534": {
+      "id": "usda:171534",
+      "name": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
+      "sourceName": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled",
+      "kcalPer100g": 151,
+      "dataset": "SR Legacy",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 151,
+      "protein": 30.5,
+      "carbs": 0,
+      "fat": 3.2,
+      "fiber": 0,
+      "micros": {
+        "calcium": 5,
+        "iron": 0.45,
+        "potassium": 391,
+        "magnesium": 34,
+        "zinc": 0.9,
+        "vitaminA": 10,
+        "vitaminC": 0,
+        "vitaminD": 0,
+        "vitaminE": 0.54,
+        "vitaminK": 0,
+        "vitaminB12": 0.21,
+        "sodium": 52,
+        "saturatedFat": 0.992,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "171534",
+      "generic": true
+    },
+    "171706": {
+      "id": "usda:171706",
+      "name": "Avocados, raw, California",
+      "sourceName": "Avocados, raw, California",
+      "kcalPer100g": 167,
+      "dataset": "SR Legacy",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 167,
+      "protein": 2,
+      "carbs": 8.6,
+      "fat": 15.4,
+      "fiber": 6.8,
+      "micros": {
+        "calcium": 13,
+        "iron": 0.61,
+        "potassium": 507,
+        "magnesium": 29,
+        "zinc": 0.68,
+        "vitaminA": 7,
+        "vitaminC": 8.8,
+        "vitaminE": 1.97,
+        "vitaminK": 21,
+        "vitaminB12": 0,
+        "sodium": 8,
+        "saturatedFat": 2.126,
+        "vitaminD": 0,
+        "folate": 89
+      },
+      "source": "usda",
+      "sourceId": "171706",
+      "generic": true
+    },
+    "171707": {
+      "id": "usda:171707",
+      "name": "Avocados, raw, Florida",
+      "sourceName": "Avocados, raw, Florida",
+      "kcalPer100g": 120,
+      "dataset": "SR Legacy",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 120,
+      "protein": 2.2,
+      "carbs": 7.8,
+      "fat": 10.1,
+      "fiber": 5.6,
+      "micros": {
+        "calcium": 10,
+        "iron": 0.17,
+        "potassium": 351,
+        "magnesium": 24,
+        "zinc": 0.4,
+        "vitaminA": 7,
+        "vitaminC": 17.4,
+        "vitaminE": 2.66,
+        "vitaminB12": 0,
+        "sodium": 2,
+        "saturatedFat": 1.96,
+        "vitaminD": 0,
+        "folate": 35
+      },
+      "source": "usda",
+      "sourceId": "171707",
+      "generic": true
+    },
+    "172675": {
+      "id": "usda:172675",
+      "name": "Bread, french or vienna (includes sourdough)",
+      "sourceName": "Bread, french or vienna (includes sourdough)",
+      "kcalPer100g": 272,
+      "dataset": "SR Legacy",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 272,
+      "protein": 10.8,
+      "carbs": 51.9,
+      "fat": 2.4,
+      "fiber": 2.2,
+      "micros": {
+        "calcium": 52,
+        "iron": 3.91,
+        "potassium": 117,
+        "magnesium": 32,
+        "zinc": 1.04,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0.21,
+        "vitaminK": 0.7,
+        "vitaminB12": 0,
+        "sodium": 602,
+        "saturatedFat": 0.529,
+        "vitaminD": 0,
+        "folate": 170
+      },
+      "source": "usda",
+      "sourceId": "172675",
+      "generic": true
+    },
+    "746767": {
+      "id": "usda:746767",
+      "name": "Cheese, swiss",
+      "sourceName": "Cheese, swiss",
+      "kcalPer100g": 393,
+      "dataset": "Foundation",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 393,
+      "protein": 27,
+      "carbs": 1.4,
+      "fat": 31,
+      "micros": {
+        "calcium": 890,
+        "iron": 0.13,
+        "potassium": 71,
+        "magnesium": 33.4,
+        "zinc": 4.37,
+        "vitaminA": 292,
+        "vitaminC": 0,
+        "vitaminD": 0,
+        "vitaminE": 0.6,
+        "vitaminK": 1.4,
+        "vitaminB12": 3.02,
+        "folate": 9,
+        "sodium": 185,
+        "saturatedFat": 18.2,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "746767",
+      "generic": true
+    },
+    "790577": {
+      "id": "usda:790577",
+      "name": "Onions, red, raw",
+      "sourceName": "Onions, red, raw",
+      "kcalPer100g": 44,
+      "dataset": "Foundation",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 44,
+      "protein": 0.9,
+      "carbs": 9.9,
+      "fat": 0.1,
+      "fiber": 2.2,
+      "micros": {
+        "calcium": 17,
+        "iron": 0.24,
+        "potassium": 197,
+        "magnesium": 11.4,
+        "zinc": 0.17,
+        "vitaminC": 8.1,
+        "sodium": 1
+      },
+      "source": "usda",
+      "sourceId": "790577",
+      "generic": true
+    },
+    "1999634": {
+      "id": "usda:1999634",
+      "name": "Tomato, roma",
+      "sourceName": "Tomato, roma",
+      "kcalPer100g": 21.9574,
+      "dataset": "Foundation",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 22,
+      "protein": 0.7,
+      "carbs": 3.8,
+      "fat": 0.4,
+      "fiber": 0.9706,
+      "micros": {
+        "calcium": 9.963,
+        "iron": 0.1031,
+        "potassium": 192.8,
+        "magnesium": 8.089,
+        "zinc": 0.08245,
+        "vitaminA": 23.9,
+        "vitaminC": 17.75,
+        "sodium": 0,
+        "folate": 9.994
+      },
+      "source": "usda",
+      "sourceId": "1999634",
+      "generic": true
+    },
+    "2705709": {
+      "id": "usda:2705709",
+      "name": "Cheese, Cheddar",
+      "sourceName": "Cheese, Cheddar",
+      "kcalPer100g": 409,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 409,
+      "protein": 23.3,
+      "carbs": 2.4,
+      "fat": 34,
+      "fiber": 0,
+      "micros": {
+        "calcium": 707,
+        "iron": 0.16,
+        "potassium": 77,
+        "magnesium": 27,
+        "zinc": 3.67,
+        "vitaminA": 316,
+        "vitaminC": 0,
+        "vitaminE": 0.75,
+        "vitaminK": 2.4,
+        "vitaminB12": 1.06,
+        "sodium": 654,
+        "saturatedFat": 19.2,
+        "vitaminD": 0.6,
+        "folate": 21
+      },
+      "source": "usda",
+      "sourceId": "2705709",
+      "generic": true
+    },
+    "2705733": {
+      "id": "usda:2705733",
+      "name": "Cheese, Provolone",
+      "sourceName": "Cheese, Provolone",
+      "kcalPer100g": 357,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 357,
+      "protein": 23.4,
+      "carbs": 2.5,
+      "fat": 28.1,
+      "fiber": 0,
+      "micros": {
+        "calcium": 749,
+        "iron": 0,
+        "potassium": 95,
+        "magnesium": 30,
+        "zinc": 3.89,
+        "vitaminA": 200,
+        "vitaminC": 0,
+        "vitaminE": 0.23,
+        "vitaminK": 2.2,
+        "vitaminB12": 1.46,
+        "sodium": 601,
+        "saturatedFat": 16.2,
+        "vitaminD": 0,
+        "folate": 10
+      },
+      "source": "usda",
+      "sourceId": "2705733",
+      "generic": true
+    },
+    "2705764": {
+      "id": "usda:2705764",
+      "name": "Cheese, American",
+      "sourceName": "Cheese, American",
+      "kcalPer100g": 340,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 340,
+      "protein": 16.8,
+      "carbs": 7.2,
+      "fat": 27.2,
+      "fiber": 0,
+      "micros": {
+        "calcium": 1060,
+        "iron": 0.74,
+        "potassium": 207,
+        "magnesium": 30,
+        "zinc": 2.37,
+        "vitaminA": 262,
+        "vitaminC": 0,
+        "vitaminE": 0.82,
+        "vitaminK": 3.2,
+        "vitaminB12": 1.48,
+        "sodium": 1430,
+        "saturatedFat": 15.6,
+        "vitaminD": 6.5,
+        "folate": 13
+      },
+      "source": "usda",
+      "sourceId": "2705764",
+      "generic": true
+    },
+    "2705964": {
+      "id": "usda:2705964",
+      "name": "Chicken breast, rotisserie, skin not eaten",
+      "sourceName": "Chicken breast, rotisserie, skin not eaten",
+      "kcalPer100g": 144,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 144,
+      "protein": 28,
+      "carbs": 0,
+      "fat": 3.6,
+      "fiber": 0,
+      "micros": {
+        "calcium": 13,
+        "iron": 0.46,
+        "potassium": 284,
+        "magnesium": 25,
+        "zinc": 0.87,
+        "vitaminA": 5,
+        "vitaminC": 0,
+        "vitaminE": 0.32,
+        "vitaminK": 0,
+        "vitaminB12": 0.27,
+        "sodium": 328,
+        "saturatedFat": 0.863,
+        "vitaminD": 0,
+        "folate": 8,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "2705964",
+      "generic": true
+    },
+    "2706089": {
+      "id": "usda:2706089",
+      "name": "Chicken fillet, breaded",
+      "sourceName": "Chicken fillet, breaded",
+      "kcalPer100g": 240,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 240,
+      "protein": 14.6,
+      "carbs": 14.9,
+      "fat": 13.6,
+      "fiber": 1.7,
+      "micros": {
+        "calcium": 39,
+        "iron": 0.84,
+        "potassium": 281,
+        "magnesium": 29,
+        "zinc": 0.61,
+        "vitaminA": 7,
+        "vitaminC": 0.5,
+        "vitaminE": 2.22,
+        "vitaminK": 17.7,
+        "vitaminB12": 0.18,
+        "sodium": 527,
+        "saturatedFat": 2.44,
+        "vitaminD": 0.1,
+        "folate": 33
+      },
+      "source": "usda",
+      "sourceId": "2706089",
+      "generic": true
+    },
+    "2706433": {
+      "id": "usda:2706433",
+      "name": "Chicken or turkey with teriyaki",
+      "sourceName": "Chicken or turkey with teriyaki",
+      "kcalPer100g": 163,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 163,
+      "protein": 25.7,
+      "carbs": 1.6,
+      "fat": 6,
+      "fiber": 0,
+      "micros": {
+        "calcium": 16,
+        "iron": 0.86,
+        "potassium": 285,
+        "magnesium": 28,
+        "zinc": 1.52,
+        "vitaminA": 8,
+        "vitaminC": 0,
+        "vitaminD": 0,
+        "vitaminE": 0.39,
+        "vitaminK": 0,
+        "vitaminB12": 0.34,
+        "folate": 9,
+        "sodium": 723,
+        "saturatedFat": 1.48
+      },
+      "source": "usda",
+      "sourceId": "2706433",
+      "generic": true
+    },
+    "2706434": {
+      "id": "usda:2706434",
+      "name": "Barbecue chicken",
+      "sourceName": "Barbecue chicken",
+      "kcalPer100g": 167,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 167,
+      "protein": 19,
+      "carbs": 12.2,
+      "fat": 4.6,
+      "fiber": 0.3,
+      "micros": {
+        "calcium": 20,
+        "iron": 0.7,
+        "potassium": 265,
+        "magnesium": 20,
+        "zinc": 1.18,
+        "vitaminA": 9,
+        "vitaminC": 0.2,
+        "vitaminE": 0.53,
+        "vitaminK": 0.5,
+        "vitaminB12": 0.26,
+        "sodium": 550,
+        "saturatedFat": 1.12,
+        "vitaminD": 0,
+        "folate": 6
+      },
+      "source": "usda",
+      "sourceId": "2706434",
+      "generic": true
+    },
+    "2707445": {
+      "id": "usda:2707445",
+      "name": "Teriyaki sauce",
+      "sourceName": "Teriyaki sauce",
+      "kcalPer100g": 89,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 89,
+      "protein": 5.9,
+      "carbs": 15.6,
+      "fat": 0,
+      "fiber": 0.1,
+      "micros": {
+        "calcium": 25,
+        "iron": 1.7,
+        "potassium": 225,
+        "magnesium": 61,
+        "zinc": 0.1,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0,
+        "vitaminK": 0,
+        "vitaminB12": 0,
+        "sodium": 3830,
+        "saturatedFat": 0,
+        "vitaminD": 0,
+        "folate": 8
+      },
+      "source": "usda",
+      "sourceId": "2707445",
+      "generic": true
+    },
+    "2707598": {
+      "id": "usda:2707598",
+      "name": "Bread, white",
+      "sourceName": "Bread, white",
+      "kcalPer100g": 267,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 267,
+      "protein": 9.4,
+      "carbs": 49.2,
+      "fat": 3.6,
+      "fiber": 2.3,
+      "micros": {
+        "calcium": 211,
+        "iron": 3.36,
+        "potassium": 117,
+        "magnesium": 27,
+        "zinc": 0.88,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0.22,
+        "vitaminK": 0.2,
+        "vitaminB12": 0,
+        "sodium": 450,
+        "saturatedFat": 0.821,
+        "vitaminD": 0,
+        "folate": 171
+      },
+      "source": "usda",
+      "sourceId": "2707598",
+      "generic": true
+    },
+    "2707709": {
+      "id": "usda:2707709",
+      "name": "Bread, whole wheat",
+      "sourceName": "Bread, whole wheat",
+      "kcalPer100g": 254,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 254,
+      "protein": 12.3,
+      "carbs": 43.1,
+      "fat": 3.6,
+      "fiber": 6,
+      "micros": {
+        "calcium": 163,
+        "iron": 2.56,
+        "potassium": 250,
+        "magnesium": 77,
+        "zinc": 1.76,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0.54,
+        "vitaminK": 7.8,
+        "vitaminB12": 0,
+        "sodium": 430,
+        "saturatedFat": 0.732,
+        "vitaminD": 0,
+        "folate": 42
+      },
+      "source": "usda",
+      "sourceId": "2707709",
+      "generic": true
+    },
+    "2707777": {
+      "id": "usda:2707777",
+      "name": "Bread, multigrain",
+      "sourceName": "Bread, multigrain",
+      "kcalPer100g": 265,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 265,
+      "protein": 13.4,
+      "carbs": 43.3,
+      "fat": 4.2,
+      "fiber": 7.4,
+      "micros": {
+        "calcium": 103,
+        "iron": 2.5,
+        "potassium": 230,
+        "magnesium": 78,
+        "zinc": 1.7,
+        "vitaminA": 0,
+        "vitaminC": 0.1,
+        "vitaminE": 0.37,
+        "vitaminK": 1.4,
+        "vitaminB12": 0,
+        "sodium": 360,
+        "saturatedFat": 0.872,
+        "vitaminD": 0,
+        "folate": 75
+      },
+      "source": "usda",
+      "sourceId": "2707777",
+      "generic": true
+    },
+    "2709223": {
+      "id": "usda:2709223",
+      "name": "Avocado, raw",
+      "sourceName": "Avocado, raw",
+      "kcalPer100g": 160,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 160,
+      "protein": 2,
+      "carbs": 8.5,
+      "fat": 14.7,
+      "fiber": 6.7,
+      "micros": {
+        "calcium": 12,
+        "iron": 0.55,
+        "potassium": 485,
+        "magnesium": 29,
+        "zinc": 0.64,
+        "vitaminA": 7,
+        "vitaminC": 10,
+        "vitaminE": 2.07,
+        "vitaminK": 21,
+        "vitaminB12": 0,
+        "sodium": 7,
+        "saturatedFat": 2.13,
+        "vitaminD": 0,
+        "folate": 81
+      },
+      "source": "usda",
+      "sourceId": "2709223",
+      "generic": true
+    },
+    "2709307": {
+      "id": "usda:2709307",
+      "name": "Guacamole",
+      "sourceName": "Guacamole, NFS",
+      "kcalPer100g": 155,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 155,
+      "protein": 2,
+      "carbs": 8.5,
+      "fat": 14.2,
+      "fiber": 6.5,
+      "micros": {
+        "calcium": 12,
+        "iron": 0.54,
+        "potassium": 472,
+        "magnesium": 28,
+        "zinc": 0.62,
+        "vitaminA": 7,
+        "vitaminC": 10.2,
+        "vitaminD": 0,
+        "vitaminE": 2,
+        "vitaminK": 20.3,
+        "vitaminB12": 0,
+        "folate": 79,
+        "sodium": 344,
+        "saturatedFat": 2.06
+      },
+      "source": "usda",
+      "sourceId": "2709307",
+      "generic": true
+    },
+    "2709590": {
+      "id": "usda:2709590",
+      "name": "Romaine lettuce, raw",
+      "sourceName": "Romaine lettuce, raw",
+      "kcalPer100g": 21,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 21,
+      "protein": 1,
+      "carbs": 4.1,
+      "fat": 0.1,
+      "fiber": 1.8,
+      "micros": {
+        "calcium": 28,
+        "iron": 0.27,
+        "potassium": 260,
+        "magnesium": 12,
+        "zinc": 0.25,
+        "vitaminA": 436,
+        "vitaminC": 4.6,
+        "vitaminE": 0.14,
+        "vitaminK": 83.4,
+        "vitaminB12": 0,
+        "sodium": 23,
+        "saturatedFat": 0.039,
+        "vitaminD": 0,
+        "folate": 50
+      },
+      "source": "usda",
+      "sourceId": "2709590",
+      "generic": true
+    },
+    "2709614": {
+      "id": "usda:2709614",
+      "name": "Spinach, raw",
+      "sourceName": "Spinach, raw",
+      "kcalPer100g": 27,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 27,
+      "protein": 2.9,
+      "carbs": 2.4,
+      "fat": 0.6,
+      "fiber": 1.6,
+      "micros": {
+        "calcium": 68,
+        "iron": 1.26,
+        "potassium": 582,
+        "magnesium": 93,
+        "zinc": 0.45,
+        "vitaminA": 283,
+        "vitaminC": 26.5,
+        "vitaminE": 2.03,
+        "vitaminK": 483,
+        "vitaminB12": 0,
+        "sodium": 111,
+        "saturatedFat": 0.063,
+        "vitaminD": 0,
+        "folate": 116
+      },
+      "source": "usda",
+      "sourceId": "2709614",
+      "generic": true
+    },
+    "2709719": {
+      "id": "usda:2709719",
+      "name": "Tomatoes, raw",
+      "sourceName": "Tomatoes, raw",
+      "kcalPer100g": 20,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 20,
+      "protein": 0.8,
+      "carbs": 4,
+      "fat": 0.3,
+      "fiber": 1.2,
+      "micros": {
+        "calcium": 10,
+        "iron": 0.22,
+        "potassium": 226,
+        "magnesium": 10,
+        "zinc": 0.15,
+        "vitaminA": 32,
+        "vitaminC": 16.3,
+        "vitaminE": 0.58,
+        "vitaminK": 7.5,
+        "vitaminB12": 0,
+        "sodium": 4,
+        "saturatedFat": 0.028,
+        "vitaminD": 0,
+        "folate": 13
+      },
+      "source": "usda",
+      "sourceId": "2709719",
+      "generic": true
+    },
+    "2709721": {
+      "id": "usda:2709721",
+      "name": "Tomatoes, fresh, cooked",
+      "sourceName": "Tomatoes, fresh, cooked",
+      "kcalPer100g": 50,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 50,
+      "protein": 1.1,
+      "carbs": 4.7,
+      "fat": 3.4,
+      "fiber": 1.5,
+      "micros": {
+        "calcium": 13,
+        "iron": 0.33,
+        "potassium": 287,
+        "magnesium": 13,
+        "zinc": 0.21,
+        "vitaminA": 62,
+        "vitaminC": 15.8,
+        "vitaminE": 1.13,
+        "vitaminK": 12.2,
+        "vitaminB12": 0,
+        "sodium": 157,
+        "saturatedFat": 0.867,
+        "vitaminD": 0,
+        "folate": 13
+      },
+      "source": "usda",
+      "sourceId": "2709721",
+      "generic": true
+    },
+    "2709722": {
+      "id": "usda:2709722",
+      "name": "Tomatoes, canned, cooked",
+      "sourceName": "Tomatoes, canned, cooked",
+      "kcalPer100g": 43,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 43,
+      "protein": 0.8,
+      "carbs": 3.2,
+      "fat": 3,
+      "fiber": 1.8,
+      "micros": {
+        "calcium": 29,
+        "iron": 0.56,
+        "potassium": 193,
+        "magnesium": 10,
+        "zinc": 0.12,
+        "vitaminA": 31,
+        "vitaminC": 12.2,
+        "vitaminE": 0.96,
+        "vitaminK": 4.6,
+        "vitaminB12": 0,
+        "sodium": 130,
+        "saturatedFat": 0.701,
+        "vitaminD": 0,
+        "folate": 7
+      },
+      "source": "usda",
+      "sourceId": "2709722",
+      "generic": true
+    },
+    "2709750": {
+      "id": "usda:2709750",
+      "name": "Barbecue sauce",
+      "sourceName": "Barbecue sauce",
+      "kcalPer100g": 172,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 172,
+      "protein": 0.8,
+      "carbs": 40.8,
+      "fat": 0.6,
+      "fiber": 0.9,
+      "micros": {
+        "calcium": 33,
+        "iron": 0.64,
+        "potassium": 232,
+        "magnesium": 13,
+        "zinc": 0.17,
+        "vitaminA": 11,
+        "vitaminC": 0.6,
+        "vitaminE": 0.8,
+        "vitaminK": 1.8,
+        "vitaminB12": 0,
+        "sodium": 1030,
+        "saturatedFat": 0.045,
+        "vitaminD": 0,
+        "folate": 2
+      },
+      "source": "usda",
+      "sourceId": "2709750",
+      "generic": true
+    },
+    "2709751": {
+      "id": "usda:2709751",
+      "name": "Buffalo sauce",
+      "sourceName": "Buffalo sauce",
+      "kcalPer100g": 11,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 11,
+      "protein": 1.2,
+      "carbs": 0.8,
+      "fat": 0.7,
+      "fiber": 0.6,
+      "micros": {
+        "calcium": 14,
+        "iron": 1.09,
+        "potassium": 120,
+        "magnesium": 11,
+        "zinc": 0.15,
+        "vitaminA": 77,
+        "vitaminC": 4.2,
+        "vitaminE": 0.01,
+        "vitaminK": 0.2,
+        "vitaminB12": 0,
+        "sodium": 2920,
+        "saturatedFat": 0.1,
+        "vitaminD": 0,
+        "folate": 2
+      },
+      "source": "usda",
+      "sourceId": "2709751",
+      "generic": true
+    },
+    "2709789": {
+      "id": "usda:2709789",
+      "name": "Lettuce, raw",
+      "sourceName": "Lettuce, raw",
+      "kcalPer100g": 20,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 20,
+      "protein": 0.9,
+      "carbs": 3.7,
+      "fat": 0.1,
+      "fiber": 1.3,
+      "micros": {
+        "calcium": 31,
+        "iron": 0.26,
+        "potassium": 249,
+        "magnesium": 11,
+        "zinc": 0.26,
+        "vitaminA": 302,
+        "vitaminC": 8,
+        "vitaminE": 0.17,
+        "vitaminK": 73.9,
+        "vitaminB12": 0,
+        "sodium": 23,
+        "saturatedFat": 0.026,
+        "vitaminD": 0,
+        "folate": 38
+      },
+      "source": "usda",
+      "sourceId": "2709789",
+      "generic": true
+    },
+    "2709791": {
+      "id": "usda:2709791",
+      "name": "Lettuce, arugula, raw",
+      "sourceName": "Lettuce, arugula, raw",
+      "kcalPer100g": 25,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 25,
+      "protein": 2.6,
+      "carbs": 3.7,
+      "fat": 0.7,
+      "fiber": 1.6,
+      "micros": {
+        "calcium": 160,
+        "iron": 1.46,
+        "potassium": 369,
+        "magnesium": 47,
+        "zinc": 0.47,
+        "vitaminA": 119,
+        "vitaminC": 15,
+        "vitaminE": 0.43,
+        "vitaminK": 109,
+        "vitaminB12": 0,
+        "sodium": 27,
+        "saturatedFat": 0.086,
+        "vitaminD": 0,
+        "folate": 97
+      },
+      "source": "usda",
+      "sourceId": "2709791",
+      "generic": true
+    },
+    "2709792": {
+      "id": "usda:2709792",
+      "name": "Mixed salad greens, raw",
+      "sourceName": "Mixed salad greens, raw",
+      "kcalPer100g": 21,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 21,
+      "protein": 1.3,
+      "carbs": 3.4,
+      "fat": 0.2,
+      "fiber": 1.4,
+      "micros": {
+        "calcium": 39,
+        "iron": 0.46,
+        "potassium": 316,
+        "magnesium": 27,
+        "zinc": 0.3,
+        "vitaminA": 298,
+        "vitaminC": 11.7,
+        "vitaminE": 0.54,
+        "vitaminK": 156,
+        "vitaminB12": 0,
+        "sodium": 41,
+        "saturatedFat": 0.034,
+        "vitaminD": 0,
+        "folate": 54
+      },
+      "source": "usda",
+      "sourceId": "2709792",
+      "generic": true
+    },
+    "2709794": {
+      "id": "usda:2709794",
+      "name": "Onions, green, raw",
+      "sourceName": "Onions, green, raw",
+      "kcalPer100g": 32,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 32,
+      "protein": 1.8,
+      "carbs": 7.3,
+      "fat": 0.2,
+      "fiber": 2.6,
+      "micros": {
+        "calcium": 72,
+        "iron": 1.48,
+        "potassium": 276,
+        "magnesium": 20,
+        "zinc": 0.39,
+        "vitaminA": 50,
+        "vitaminC": 18.8,
+        "vitaminE": 0.55,
+        "vitaminK": 207,
+        "vitaminB12": 0,
+        "sodium": 16,
+        "saturatedFat": 0.032,
+        "vitaminD": 0,
+        "folate": 64
+      },
+      "source": "usda",
+      "sourceId": "2709794",
+      "generic": true
+    },
+    "2709795": {
+      "id": "usda:2709795",
+      "name": "Onions, raw",
+      "sourceName": "Onions, raw",
+      "kcalPer100g": 38,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 38,
+      "protein": 0.9,
+      "carbs": 8.5,
+      "fat": 0.1,
+      "fiber": 1.7,
+      "micros": {
+        "calcium": 17,
+        "iron": 0.24,
+        "potassium": 171,
+        "magnesium": 9,
+        "zinc": 0.17,
+        "vitaminA": 0,
+        "vitaminC": 8.2,
+        "vitaminE": 0.02,
+        "vitaminK": 0.4,
+        "vitaminB12": 0,
+        "sodium": 1,
+        "saturatedFat": 0.042,
+        "vitaminD": 0,
+        "folate": 19
+      },
+      "source": "usda",
+      "sourceId": "2709795",
+      "generic": true
+    },
+    "2709950": {
+      "id": "usda:2709950",
+      "name": "Onions, cooked, no added fat",
+      "sourceName": "Onions, cooked, no added fat",
+      "kcalPer100g": 47,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 47,
+      "protein": 1.3,
+      "carbs": 11,
+      "fat": 0.1,
+      "fiber": 2,
+      "micros": {
+        "calcium": 27,
+        "iron": 0.25,
+        "potassium": 171,
+        "magnesium": 12,
+        "zinc": 0.2,
+        "vitaminA": 0,
+        "vitaminC": 7.4,
+        "vitaminE": 0.02,
+        "vitaminK": 0.5,
+        "vitaminB12": 0,
+        "sodium": 141,
+        "saturatedFat": 0.049,
+        "vitaminD": 0,
+        "folate": 19
+      },
+      "source": "usda",
+      "sourceId": "2709950",
+      "generic": true
+    },
+    "2710154": {
+      "id": "usda:2710154",
+      "name": "Butter",
+      "sourceName": "Butter, NFS",
+      "kcalPer100g": 743,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 743,
+      "protein": 0.9,
+      "carbs": 0.1,
+      "fat": 82.2,
+      "fiber": 0,
+      "micros": {
+        "calcium": 21,
+        "iron": 0.06,
+        "potassium": 23,
+        "magnesium": 2,
+        "zinc": 0.07,
+        "vitaminA": 758,
+        "vitaminC": 0,
+        "vitaminE": 0,
+        "vitaminK": 7,
+        "vitaminB12": 0,
+        "sodium": 524,
+        "saturatedFat": 45.6,
+        "vitaminD": 0.4,
+        "folate": 5
+      },
+      "source": "usda",
+      "sourceId": "2710154",
+      "generic": true
+    },
+    "2710156": {
+      "id": "usda:2710156",
+      "name": "Butter, tub",
+      "sourceName": "Butter, tub",
+      "kcalPer100g": 731,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 731,
+      "protein": 0.5,
+      "carbs": 0,
+      "fat": 78.3,
+      "fiber": 0,
+      "micros": {
+        "calcium": 23,
+        "iron": 0.05,
+        "potassium": 41,
+        "magnesium": 1,
+        "zinc": 0.05,
+        "vitaminA": 683,
+        "vitaminC": 0,
+        "vitaminE": 1.37,
+        "vitaminK": 4.6,
+        "vitaminB12": 0.07,
+        "sodium": 583,
+        "saturatedFat": 45.4,
+        "vitaminD": 0,
+        "folate": 4
+      },
+      "source": "usda",
+      "sourceId": "2710156",
+      "generic": true
+    },
+    "2710157": {
+      "id": "usda:2710157",
+      "name": "Butter, light",
+      "sourceName": "Butter, light",
+      "kcalPer100g": 499,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 499,
+      "protein": 3.3,
+      "carbs": 0,
+      "fat": 55.1,
+      "fiber": 0,
+      "micros": {
+        "calcium": 48,
+        "iron": 1.09,
+        "potassium": 71,
+        "magnesium": 5,
+        "zinc": 0.26,
+        "vitaminA": 465,
+        "vitaminC": 0,
+        "vitaminE": 1.58,
+        "vitaminK": 4.8,
+        "vitaminB12": 0.13,
+        "sodium": 450,
+        "saturatedFat": 34.3,
+        "vitaminD": 0,
+        "folate": 1,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "2710157",
+      "generic": true
+    },
+    "2710158": {
+      "id": "usda:2710158",
+      "name": "Margarine",
+      "sourceName": "Margarine, NFS",
+      "kcalPer100g": 579,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 579,
+      "protein": 0.2,
+      "carbs": 0.8,
+      "fat": 65,
+      "fiber": 0,
+      "micros": {
+        "calcium": 16,
+        "iron": 0.02,
+        "potassium": 27,
+        "magnesium": 2,
+        "zinc": 0,
+        "vitaminA": 819,
+        "vitaminC": 0.1,
+        "vitaminE": 18.1,
+        "vitaminK": 99.2,
+        "vitaminB12": 0.02,
+        "sodium": 694,
+        "saturatedFat": 12.9,
+        "vitaminD": 3.7,
+        "folate": 1,
+        "addedSugar": 0
+      },
+      "source": "usda",
+      "sourceId": "2710158",
+      "generic": true
+    }
+  },
+  "portions": {
+    "171478": [
+      {
+        "label": "1 cup, chopped or diced",
+        "grams": 140
+      },
+      {
+        "label": "0.5 breast, bone and skin removed",
+        "grams": 95
+      },
+      {
+        "label": "1 unit (yield from 1 lb ready-to-cook chicken)",
+        "grams": 57
+      }
+    ],
+    "171534": [
+      {
+        "label": "3 oz",
+        "grams": 85
+      },
+      {
+        "label": "1 piece",
+        "grams": 196
+      }
+    ],
+    "171706": [
+      {
+        "label": "1 fruit, without skin and seed",
+        "grams": 136
+      },
+      {
+        "label": "1 cup, pureed",
+        "grams": 230
+      },
+      {
+        "label": "1 NLEA serving",
+        "grams": 50
+      }
+    ],
+    "171707": [
+      {
+        "label": "1 fruit without skin and seeds",
+        "grams": 304
+      },
+      {
+        "label": "1 NLEA Serving",
+        "grams": 50
+      },
+      {
+        "label": "1 cup, pureed",
+        "grams": 230
+      }
+    ],
+    "172675": [
+      {
+        "label": "1 oz",
+        "grams": 28.4
+      },
+      {
+        "label": "1 slice",
+        "grams": 139
+      }
+    ],
+    "746767": [
+      {
+        "label": "1 regular",
+        "grams": 21.9
+      },
+      {
+        "label": "1 thin",
+        "grams": 10.9
+      },
+      {
+        "label": "1 RACC",
+        "grams": 30
+      }
+    ],
+    "790577": [
+      {
+        "label": "1 Edible",
+        "grams": 197
+      },
+      {
+        "label": "1 RACC",
+        "grams": 85
+      }
+    ],
+    "1999634": [
+      {
+        "label": "1 RACC",
+        "grams": 85
+      }
+    ],
+    "2705709": [
+      {
+        "label": "1 slice",
+        "grams": 21
+      },
+      {
+        "label": "1 cup, diced",
+        "grams": 132
+      },
+      {
+        "label": "1 cup, shredded",
+        "grams": 113
+      },
+      {
+        "label": "1 cup, NFS",
+        "grams": 113
+      },
+      {
+        "label": "1 cup, melted",
+        "grams": 244
+      },
+      {
+        "label": "1 cup, cubed",
+        "grams": 132
+      },
+      {
+        "label": "1 cracker-size slice",
+        "grams": 9
+      },
+      {
+        "label": "1 stick",
+        "grams": 28.4
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 17
+      }
+    ],
+    "2705733": [
+      {
+        "label": "1 cubic inch",
+        "grams": 17
+      },
+      {
+        "label": "1 slice",
+        "grams": 21
+      },
+      {
+        "label": "1 cup, diced",
+        "grams": 132
+      },
+      {
+        "label": "1 cracker-size slice",
+        "grams": 9
+      }
+    ],
+    "2705764": [
+      {
+        "label": "1 cup, NFS",
+        "grams": 113
+      },
+      {
+        "label": "1 cup, shredded",
+        "grams": 113
+      },
+      {
+        "label": "1 slice",
+        "grams": 21
+      },
+      {
+        "label": "1 cup, diced",
+        "grams": 140
+      },
+      {
+        "label": "1 cracker-size slice",
+        "grams": 9
+      },
+      {
+        "label": "1 cup, melted",
+        "grams": 244
+      },
+      {
+        "label": "1 stick",
+        "grams": 28.4
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 17.5
+      },
+      {
+        "label": "1 cup, cubed",
+        "grams": 132
+      }
+    ],
+    "2705964": [
+      {
+        "label": "1 oz, cooked",
+        "grams": 28.4
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 85
+      },
+      {
+        "label": "1 medium slice",
+        "grams": 60
+      },
+      {
+        "label": "1 breast",
+        "grams": 120
+      },
+      {
+        "label": "1 small or thin slice",
+        "grams": 30
+      },
+      {
+        "label": "1 breast quarter (yield after cooking, bone removed)",
+        "grams": 155
+      },
+      {
+        "label": "1 cup, cooked, diced",
+        "grams": 135
+      }
+    ],
+    "2706089": [
+      {
+        "label": "1 cubic inch",
+        "grams": 17
+      },
+      {
+        "label": "1 fillet",
+        "grams": 120
+      }
+    ],
+    "2706433": [
+      {
+        "label": "1 chicken leg with sauce",
+        "grams": 145
+      },
+      {
+        "label": "1 chicken drumstick with sauce",
+        "grams": 70
+      },
+      {
+        "label": "1 chicken wing with sauce",
+        "grams": 47
+      },
+      {
+        "label": "1 cup",
+        "grams": 244
+      },
+      {
+        "label": "1/2 chicken breast with sauce",
+        "grams": 128
+      },
+      {
+        "label": "1 chicken thigh with sauce",
+        "grams": 76
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 18
+      }
+    ],
+    "2706434": [
+      {
+        "label": "1 cup",
+        "grams": 240
+      }
+    ],
+    "2707445": [
+      {
+        "label": "1 tablespoon",
+        "grams": 16
+      },
+      {
+        "label": "1 individual packet",
+        "grams": 9
+      }
+    ],
+    "2707598": [
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 24
+      },
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      },
+      {
+        "label": "1 cup",
+        "grams": 40
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 13
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 28
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 2.8
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      }
+    ],
+    "2707709": [
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 3.2
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 36
+      },
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 24
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 16
+      }
+    ],
+    "2707777": [
+      {
+        "label": "1 medium or regular slice",
+        "grams": 36
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 16
+      },
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      },
+      {
+        "label": "1 sandwich thin",
+        "grams": 42
+      },
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 24
+      }
+    ],
+    "2709223": [
+      {
+        "label": "1 cup, mashed or pureed",
+        "grams": 230
+      },
+      {
+        "label": "1 slice",
+        "grams": 15
+      },
+      {
+        "label": "1 cup",
+        "grams": 150
+      },
+      {
+        "label": "1 fruit",
+        "grams": 150
+      }
+    ],
+    "2709307": [
+      {
+        "label": "1 tablespoon",
+        "grams": 15
+      },
+      {
+        "label": "1 individual container",
+        "grams": 70
+      }
+    ],
+    "2709590": [
+      {
+        "label": "1 cup",
+        "grams": 35
+      },
+      {
+        "label": "Guideline amount in salad",
+        "grams": 70
+      },
+      {
+        "label": "1 head",
+        "grams": 376
+      },
+      {
+        "label": "1 leaf",
+        "grams": 13
+      }
+    ],
+    "2709614": [
+      {
+        "label": "1 leaf",
+        "grams": 10
+      },
+      {
+        "label": "Guideline amount in salad",
+        "grams": 50
+      },
+      {
+        "label": "1 cup",
+        "grams": 25
+      }
+    ],
+    "2709719": [
+      {
+        "label": "1 slice",
+        "grams": 20
+      },
+      {
+        "label": "1 cherry",
+        "grams": 17
+      },
+      {
+        "label": "1 whole",
+        "grams": 125
+      },
+      {
+        "label": "1 plum tomato",
+        "grams": 60
+      },
+      {
+        "label": "1 cup",
+        "grams": 180
+      },
+      {
+        "label": "1 Italian tomato",
+        "grams": 60
+      },
+      {
+        "label": "1 grape tomato",
+        "grams": 8
+      }
+    ],
+    "2709721": [
+      {
+        "label": "1 whole",
+        "grams": 110
+      },
+      {
+        "label": "1 cup",
+        "grams": 240
+      }
+    ],
+    "2709722": [
+      {
+        "label": "1 cup",
+        "grams": 240
+      },
+      {
+        "label": "1 whole",
+        "grams": 110
+      }
+    ],
+    "2709750": [
+      {
+        "label": "1 packet",
+        "grams": 9
+      },
+      {
+        "label": "Guideline amount on large sandwich",
+        "grams": 34
+      },
+      {
+        "label": "1 dipping-size container",
+        "grams": 28
+      },
+      {
+        "label": "1 tablespoon",
+        "grams": 17
+      },
+      {
+        "label": "Guideline amount on regular sandwich",
+        "grams": 17
+      },
+      {
+        "label": "1 cup",
+        "grams": 272
+      }
+    ],
+    "2709751": [
+      {
+        "label": "1 tablespoon",
+        "grams": 16
+      },
+      {
+        "label": "1 dipping-size container",
+        "grams": 28
+      }
+    ],
+    "2709789": [
+      {
+        "label": "1 leaf",
+        "grams": 8
+      },
+      {
+        "label": "1 head",
+        "grams": 539
+      },
+      {
+        "label": "Guideline amount in salad",
+        "grams": 70
+      },
+      {
+        "label": "1 cup",
+        "grams": 35
+      }
+    ],
+    "2709791": [
+      {
+        "label": "1 leaf",
+        "grams": 2
+      },
+      {
+        "label": "Guideline amount in salad",
+        "grams": 40
+      },
+      {
+        "label": "1 cup",
+        "grams": 20
+      }
+    ],
+    "2709792": [
+      {
+        "label": "1 cup",
+        "grams": 35
+      },
+      {
+        "label": "Guideline amount in salad",
+        "grams": 70
+      }
+    ],
+    "2709794": [
+      {
+        "label": "1 cup",
+        "grams": 100
+      },
+      {
+        "label": "1 whole",
+        "grams": 15
+      }
+    ],
+    "2709795": [
+      {
+        "label": "1 cup",
+        "grams": 160
+      },
+      {
+        "label": "1 whole",
+        "grams": 148
+      },
+      {
+        "label": "1 slice",
+        "grams": 15
+      },
+      {
+        "label": "1 ring",
+        "grams": 5
+      }
+    ],
+    "2709950": [
+      {
+        "label": "1 cup",
+        "grams": 210
+      },
+      {
+        "label": "1 whole",
+        "grams": 148
+      },
+      {
+        "label": "1 slice",
+        "grams": 15
+      }
+    ],
+    "2710154": [
+      {
+        "label": "Guideline amount on regular sandwich",
+        "grams": 14
+      },
+      {
+        "label": "1 individual container",
+        "grams": 5
+      },
+      {
+        "label": "1 pat",
+        "grams": 7
+      },
+      {
+        "label": "Guideline amount on large sandwich",
+        "grams": 28
+      },
+      {
+        "label": "1 cup",
+        "grams": 224
+      },
+      {
+        "label": "Guideline amount per slice of bread/roll",
+        "grams": 7
+      },
+      {
+        "label": "1 tablespoon",
+        "grams": 14
+      }
+    ],
+    "2710156": [
+      {
+        "label": "1 pat",
+        "grams": 7
+      },
+      {
+        "label": "1 individual container",
+        "grams": 5
+      },
+      {
+        "label": "Guideline amount per slice of bread/roll",
+        "grams": 7
+      },
+      {
+        "label": "Guideline amount on regular sandwich",
+        "grams": 14
+      },
+      {
+        "label": "1 cup",
+        "grams": 224
+      },
+      {
+        "label": "Guideline amount on large sandwich",
+        "grams": 28
+      },
+      {
+        "label": "1 tablespoon",
+        "grams": 14
+      }
+    ],
+    "2710157": [
+      {
+        "label": "Guideline amount on large sandwich",
+        "grams": 28
+      },
+      {
+        "label": "1 individual container",
+        "grams": 5
+      },
+      {
+        "label": "Guideline amount per slice of bread/roll",
+        "grams": 7
+      },
+      {
+        "label": "1 tablespoon",
+        "grams": 14
+      },
+      {
+        "label": "1 cup",
+        "grams": 224
+      },
+      {
+        "label": "1 pat",
+        "grams": 7
+      },
+      {
+        "label": "Guideline amount on regular sandwich",
+        "grams": 14
+      }
+    ],
+    "2710158": [
+      {
+        "label": "Guideline amount on large sandwich",
+        "grams": 28
+      },
+      {
+        "label": "1 individual container",
+        "grams": 5
+      },
+      {
+        "label": "Guideline amount on regular sandwich",
+        "grams": 14
+      },
+      {
+        "label": "1 pat",
+        "grams": 7
+      },
+      {
+        "label": "1 tablespoon",
+        "grams": 14
+      },
+      {
+        "label": "1 cup",
+        "grams": 224
+      },
+      {
+        "label": "Guideline amount per slice of bread/roll",
+        "grams": 7
+      }
+    ]
+  }
+}

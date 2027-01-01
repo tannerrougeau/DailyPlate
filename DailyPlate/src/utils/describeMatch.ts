@@ -7,12 +7,13 @@ import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
 import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
 import { sizeParts } from "@/utils/dishParts";
+import { everydayForms, isSauceFor, SAUCE_TBSP, sauceOf, withoutSauce } from "@/utils/everydayForms";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { nearProtein } from "@/utils/proteinAsk";
 import { dishWords, fitsDish, isChain, isRestaurantFood, plainDishName, restaurantFirst, restaurantName, saysRestaurant, type FatWord } from "@/utils/restaurant";
 import { isIngredientItself } from "@/utils/plainIngredients";
-import { buildFoods, isCombined, joinSandwiches, sandwichBuild, type Build } from "@/utils/sandwich";
+import { buildFoods, isCombined, joinSandwiches, namedFillings, SANDWICH_BREAD_NAME, SANDWICH_DISH, sandwichBuild, sandwichFoods, type Build } from "@/utils/sandwich";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
 /** Words for a plain food's state, not for another food. "fried", "salad" and "cake" are left out on purpose. */
@@ -134,6 +135,10 @@ export type CheckedFood = DescribedFood & {
   entry?: string;
   /** A sandwich the AI returned as its parts: only a combined entry of USDA's own is used for it. */
   split?: boolean;
+  /** Other amounts to tap, in `unit`: 1 or 2 tbsp of butter on buttered bread (B3). */
+  offers?: number[];
+  /** Tablespoons of sauce a sauced protein gets when its entry has none (B5); 0 when the sauce is listed itself. */
+  sauce?: number;
 };
 type Asked = Pick<CheckedFood, "name" | "brand" | "proteinGrams" | "restaurant" | "entry">;
 
@@ -180,21 +185,27 @@ function withDishWords(text: string, foods: DescribedFood[]): CheckedFood[] {
 }
 
 /** What joins a dish to its parts: "with", "containing", "poke bowl: tuna, rice", "poke bowl (tuna, rice)", "bowl from a restaurant with rice". */
-const PARTS_FOLLOW = new RegExp(`${DISH.source}(?:\\s+(?:from|at)(?:\\s+(?!with\\b)[\\w'’-]+){1,4})?(?:\\s+(?:with|w/|made with|topped with|containing|(?:that )?ha[ds])(?=\\s)|\\s*[:(]|\\s+[-–—]\\s)`, "i");
+const PARTS_FOLLOW = new RegExp(`(?:${DISH.source}|\\bpaninis?\\b)(?:\\s+(?:from|at)(?:\\s+(?!with\\b)[\\w'’-]+){1,4})?(?:\\s+(?:with|w/|made with|topped with|containing|(?:that )?ha[ds])(?=\\s)|\\s+on(?= (?:an? )?(?:buttered|toasted))|\\s*[:(]|\\s+[-–—]\\s)`, "i");
+/** Had with a sandwich, not in it. */
+const DRINK_OR_SIDE = /\b(fries|chips|soup|coffee|tea|soda|coke|juice|milk|water)$/i;
 /** After this it's no longer the dish: "poke bowl with tuna and rice, plus an apple". */
 const PARTS_END = /[;\n)]|\.(?!\d)|\b(?:plus|then|also|on the side|a (?:side|glass|bottle) of)\b/i;
 
 /** The words listed as a dish's parts, and the rest of the description; null when no dish lists any of `foods`. */
-function dishParts(text: string, foods: DescribedFood[]): { dish: string; parts: string[]; rest: string[] } | null {
+function dishParts(text: string, foods: DescribedFood[]): { dish: string; sandwich: string | null; words: string; parts: string[]; rest: string[] } | null {
   const m = PARTS_FOLLOW.exec(text);
   if (!m) return null;
   const after = text.slice(m.index + m[0].length);
   const end = after.search(PARTS_END);
-  const parts = foodWords(end < 0 ? after : after.slice(0, end));
+  const list = end < 0 ? after : after.slice(0, end);
+  const parts = foodWords(list);
   // "Chicken sandwich (large) and fries" and "a sandwich with a side of fries" list no parts.
   if (!foods.some((f) => foodWords(f.name).some((w) => parts.includes(w)))) return null;
+  const dish = text.slice(0, m.index).split(/[;.\n]|\b(?:and|plus|then)\b/i).at(-1)!;
   return {
-    dish: text.slice(0, m.index).split(/[;.\n]|\b(?:and|plus|then)\b/i).at(-1)!,
+    dish,
+    sandwich: SANDWICH_DISH.exec(m[0])?.[0] ?? null,
+    words: `${dish} ${m[0]} ${list}`,
     parts,
     rest: foodWords(`${text.slice(0, m.index)} ${end < 0 ? "" : after.slice(end)}`),
   };
@@ -215,37 +226,53 @@ export function refineDescribed(text: string, split: DescribedFood[]): CheckedFo
   const listed = foods.some((f) => f.split) ? null : dishParts(text, foods);
   /** The dish's own food: "chicken" of a chicken burrito bowl. */
   const ownFood = new Set<CheckedFood>();
+  /** "2 BBQ chicken sandwiches with avocado". */
+  let times = 1;
   if (listed && out.length > 1) {
     out = out.flatMap((f, i) => {
-      if (!new RegExp(DISH.source, "i").test(f.name)) return [f];
-      const own = f.name.replace(DISH, " ").replace(/\b(burrito|taco|sandwich)\b/gi, " ").replace(/\s+/g, " ").trim();
+      if (!new RegExp(`${DISH.source}|\\bpaninis?\\b`, "i").test(f.name)) return [f];
+      if (listed.sandwich && SANDWICH_DISH.test(f.name) && (f.amount ?? 1) >= 2) times = f.amount!;
+      const own = f.name.replace(DISH, " ").replace(/\b(burrito|taco|sandwich|paninis?)\b/gi, " ").replace(/\s+/g, " ").trim();
       const others = out.filter((_, j) => j !== i).flatMap((o) => foodWords(o.name));
       const ownWords = foodWords(own);
       if (ownWords.length === 0 || ownWords.every((w) => others.includes(w))) return [];
-      const part: CheckedFood = { ...f, name: own, amount: null, unit: null };
-      ownFood.add(part);
-      return [part];
+      const names = (listed.sandwich && namedFillings(own)) || [own];
+      const fillings = names.map((name): CheckedFood => ({ ...f, name, amount: null, unit: null }));
+      fillings.forEach((part) => ownFood.add(part));
+      return fillings;
     });
   }
   const isPart = (f: CheckedFood) => {
     if (!listed || foods.length < 2) return false;
     const words = foodWords(f.name);
-    return ownFood.has(f) || words.some((w) => listed.parts.includes(w)) || !words.some((w) => listed.rest.includes(w));
+    // "BBQ chicken" the AI took out of "a BBQ chicken sandwich with avocado".
+    const inName = listed.sandwich && !DRINK_OR_SIDE.test(f.name) && words.every((w) => foodWords(listed.dish.split(",").at(-1)!).includes(w));
+    return ownFood.has(f) || inName || words.some((w) => listed.parts.includes(w)) || !words.some((w) => listed.rest.includes(w));
   };
-  const parts = out.filter(isPart);
+  let parts = out.filter(isPart);
   const size = listed ? dishWords(listed.dish, ["dish"])[0]!.size : undefined;
-  const shares = new Map(sizeParts(parts).map((share, i) => [parts[i]!, share] as const));
+  let shares = new Map(sizeParts(parts).map((share, i) => [parts[i]!, share] as const));
+  if (listed?.sandwich && parts.length > 0) {
+    // A sandwich's own portions come before the general ones (B3).
+    const made: CheckedFood[] = sandwichFoods(parts, { dish: listed.sandwich, words: listed.words, restaurant: parts.some((p) => p.restaurant), times });
+    const at = out.indexOf(parts[0]!);
+    const others = (foods: CheckedFood[]) => foods.filter((f) => !parts.includes(f));
+    out = [...others(out.slice(0, at)), ...made, ...others(out.slice(at))];
+    parts = made;
+    shares = new Map();
+  }
   const said = [...text.toLowerCase().matchAll(VAGUE)].map((m) => ({
     times: m[1] ? (NUMBER_WORDS[m[1]] ?? Number(m[1])) : 1,
     word: m[2]!,
     of: ofFood(m[3]!),
   }));
   const sized = [...text.toLowerCase().matchAll(SIZED_SERVING)].map((m) => ofFood(m[1]!));
-  return out.map((f) => {
+  const sizedFoods = out.map((f): CheckedFood => {
     const share = shares.get(f);
     // "A large burrito bowl with chicken and rice": every part is larger.
     const dishSize = parts.includes(f) ? size : undefined;
     const withShare: CheckedFood = { ...f, ...share, ...(dishSize && !f.size ? { size: dishSize } : {}), ...(parts.includes(f) && f.restaurant ? { part: true } : {}) };
+    if (f.typical) return withShare;
     const name0 = foodWords(f.name);
     if (sized.some((of) => of.some((w) => name0.includes(w)))) return { ...f, amount: null, unit: null, typical: true };
     if (/^rolls?$/i.test(f.unit ?? "") && ROLLED.test(f.name)) return { ...f, name: `${f.name} roll`, unit: null };
@@ -269,6 +296,16 @@ export function refineDescribed(text: string, split: DescribedFood[]): CheckedFo
     const v = VAGUE_AMOUNTS[hit.word]!;
     return { ...f, amount: hit.times * v.amount, unit: v.unit, typical: true };
   });
+  return withSauces(sizedFoods, times);
+}
+
+/** B5: how much sauce "BBQ chicken" gets; none when the sauce is listed as a food of its own. */
+function withSauces(foods: CheckedFood[], times = 1): CheckedFood[] {
+  return foods.map((f) => {
+    if (!sauceOf(f.name) || f.brand?.trim()) return f;
+    if (foods.some((o) => isSauceFor(f.name, o.name))) return { ...f, sauce: 0 };
+    return times > 1 ? { ...f, sauce: SAUCE_TBSP * times } : f;
+  });
 }
 
 /**
@@ -282,6 +319,9 @@ export function describedQueries(item: Asked): string[] {
     return [q, `fast foods ${dish}`, `restaurant ${dish}`];
   }
   if (item.brand?.trim() || item.proteinGrams || commonFormIds(q).length > 0) return [q];
+  // USDA has few sauced meats: the plain one is found too, and its sauce added (B5).
+  if (sauceOf(q)) return [q, withoutSauce(q)];
+  if (q === SANDWICH_BREAD_NAME) return ["bread"];
   const words = foodWords(q);
   if (!words.some((w) => COOKED.has(w))) return [q];
   const rest = q.replace(COOKED_WORDS, " ").replace(/\s+/g, " ").trim();
@@ -307,7 +347,7 @@ export function isPlainMatch(query: string, name: string): boolean {
 
 /** The food to use, or null for "Not sure: pick one". */
 export function describedMatch(
-  item: Asked & Pick<DescribedFood, "confidence">,
+  item: Asked & Pick<DescribedFood, "confidence"> & { typical?: boolean },
   results: { local: FoodItem[]; remote: FoodItem[] },
 ): FoodItem | null {
   if (item.confidence < FOOD_ITEM_MIN_CONFIDENCE) return null;
@@ -334,6 +374,10 @@ export function describedMatch(
     if (exact) return exact;
     if (entries.some((f) => fitsDish(item.name, f)) && new RegExp(`${DISH.source}|\\b(burgers?|paninis?)\\b`, "i").test(item.name)) return null;
   }
+  // B4: the everyday form of a food that has a list of them. A sandwich's parts are sure to be those; the search has
+  // no "sandwich bread", and few sauced meats.
+  const everyday = everydayForms(item.name)[0]?.food;
+  if (everyday && (item.typical || item.name === SANDWICH_BREAD_NAME || sauceOf(item.name) || results.remote.some((f) => f.id === everyday.id))) return everyday;
   const forms = commonFormIds(item.name);
   const form = results.remote.find((f) => f.source === "usda" && forms.includes(f.sourceId));
   if (form) return form;
@@ -341,11 +385,12 @@ export function describedMatch(
   // Cooking fat counted once (L10): an entry that says it has none, then a cooked SR Legacy or Foundation entry
   // (USDA's survey entries for cooked meat and fish include fat), then the search's first.
   const cookedAsked = foodWords(item.name).some((w) => COOKED.has(w));
+  const sauced = sauceOf(item.name);
   return (
     plain.find((f) => NO_FAT_ADDED.test(f.name)) ??
     (cookedAsked ? plain.find((f) => /SR Legacy|Foundation/.test(f.dataset ?? "") && !/\braw\b/i.test(f.name)) : undefined) ??
     plain[0] ??
-    null
+    (sauced ? describedMatch({ ...item, name: withoutSauce(item.name) }, results) : null)
   );
 }
 
@@ -364,5 +409,5 @@ export function describedOutcome(item: CheckedFood, results: { local: FoodItem[]
   // A sandwich-style name: entries with everything in it, or its parts. Never just the bread.
   const whole = offered.filter((f) => isCombined(build, f) || (item.restaurant && fitsDish(item.name, f)));
   const own = item.split ? whole.filter((f) => f.generic) : whole;
-  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: buildFoods(build, item) };
+  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: withSauces(buildFoods(build, item), item.amount ?? 1) };
 }
