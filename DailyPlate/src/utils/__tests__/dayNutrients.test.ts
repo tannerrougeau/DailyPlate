@@ -11,7 +11,6 @@ import { mealFoodParts } from "@/utils/mealNutrients";
 import { dayNutrients, nutrientNumbers, nutrientStatus, partialText, type NutrientRow } from "@/utils/dayNutrients";
 import { mealFoodNutrition } from "@/utils/mealPortions";
 import { foodLogForServings, foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
-import { notableMicronutrients } from "@/utils/micronutrients";
 import { MICROS, nutrientLimit, vitaminMineralTarget } from "@/utils/nutrientTargets";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 
@@ -184,12 +183,5 @@ describe("N1, P6: wording", () => {
     expect(html.match(/<li/g)).toHaveLength(20);
     expect(html).toContain("higher target is used");
     expect(html).not.toMatch(/\b(good|bad|poor|great|too much|too little|healthy)\b|(red|green|emerald|rose|amber)-\d/i);
-  });
-});
-
-describe("Recipe details use the same USDA data (P1)", () => {
-  it("matches Day details for the same meal", () => {
-    const hit = notableMicronutrients(meal(banana)).find((h) => h.id === "potassium")!;
-    expect(hit.amountLabel).toBe(`~${Math.round(day({ meals: [meal(banana)] })("potassium").planned)} mg`);
   });
 });

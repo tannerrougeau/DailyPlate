@@ -17,7 +17,6 @@ import {
   batchServings,
   estimatedBatchCookedGrams,
   isPackagedRecipe,
-  mealFoodNutrition,
   mealPortionLines,
   servingSummary,
 } from "@/utils/mealPortions";
@@ -25,13 +24,10 @@ import { prepTips, stepsWithAmounts } from "@/utils/prepSteps";
 import { sideLabel, sideLines } from "@/utils/mealSides";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { NutritionDetails } from "@/components/NutritionDetails";
-import { MicronutrientDetails } from "@/components/MicronutrientDetails";
-import { notableMicronutrients } from "@/utils/micronutrients";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { profileAvoidLists, visibleVariationLabels } from "@/utils/variationPrefs";
 import { useAppStore } from "@/store/useAppStore";
 import { batchPrepFor } from "@/utils/batchPrep";
-import { resolveBeverage } from "@/utils/beverages";
 import type { CarbVariationId, FatVariationId, PlannedMeal, Recipe } from "@/types";
 import type { DailyTargets } from "@/types";
 import type { UserProfile } from "@/types/profile";
@@ -137,38 +133,6 @@ export function RecipeDetailsBody({
   const instructions = batchLines ? stepsWithAmounts(baseInstructions, batchLines) : baseInstructions;
   const tips = batchLines ? prepTips(batchLines) : [];
   const serveLine = formatHouseholdServesLine(profile, countsOverride);
-  const portioned = previewMeal ? mealFoodNutrition(previewMeal) : null;
-  const foodScale =
-    portioned && macros.calories > 0 ? portioned.calories / macros.calories : mealScale;
-  const micros = notableMicronutrients(
-    previewMeal ?? {
-      slot: "dinner",
-      recipe,
-      scale: foodScale,
-      selectedVariationId: selectedId,
-      selectedCarbVariationId: selectedCarbId,
-      selectedFatVariationId: selectedFatId,
-    },
-  );
-  const drink = meal ? resolveBeverage(meal.beverageId) : null;
-  const food = portioned
-    ? {
-        calories: Math.round(portioned.calories),
-        protein: Math.round(portioned.protein),
-        carbs: Math.round(portioned.carbs),
-        fat: Math.round(portioned.fat),
-        fiber: Math.round(portioned.fiber),
-      }
-    : {
-        calories: Math.round(macros.calories * mealScale),
-        protein: Math.round(macros.protein * mealScale),
-        carbs: Math.round(macros.carbs * mealScale),
-        fat: Math.round(macros.fat * mealScale),
-        fiber: Math.round(recipeFiberGrams(recipe, selectedId, selectedCarbId, selectedFatId) * mealScale),
-      };
-  const drinkAdds =
-    drink != null &&
-    (drink.calories > 0 || drink.protein > 0 || drink.carbs > 0 || drink.fat > 0 || drink.fiber > 0);
   const serving = previewMeal ? servingSummary(previewMeal, householdMult) : null;
   const canWeigh =
     previewMeal != null && dateKey != null && serving?.grams != null && !isPackagedRecipe(recipe);
@@ -275,31 +239,16 @@ export function RecipeDetailsBody({
       )}
 
 
-      {display.nutritionDetails && (
-      <NutritionDetails
-        calories={food.calories + (drinkAdds && drink ? drink.calories : 0)}
-        protein={food.protein + (drinkAdds && drink ? drink.protein : 0)}
-        carbs={food.carbs + (drinkAdds && drink ? drink.carbs : 0)}
-        fat={food.fat + (drinkAdds && drink ? drink.fat : 0)}
-        fiber={food.fiber + (drinkAdds && drink ? drink.fiber : 0)}
-        parts={
-          drinkAdds && drink
-            ? [
-                { label: "Meal", ...food },
-                {
-                  label: drink.label,
-                  calories: drink.calories,
-                  protein: drink.protein,
-                  carbs: drink.carbs,
-                  fat: drink.fat,
-                  fiber: drink.fiber,
-                },
-              ]
-            : undefined
-        }
-      />
+      {/* A meal card shows its own macros; a recipe's page has no other place for them. Micronutrients: Day details (N1). */}
+      {!meal && display.nutritionDetails && (
+        <NutritionDetails
+          calories={Math.round(macros.calories * mealScale)}
+          protein={Math.round(macros.protein * mealScale)}
+          carbs={Math.round(macros.carbs * mealScale)}
+          fat={Math.round(macros.fat * mealScale)}
+          fiber={Math.round(recipeFiberGrams(recipe, selectedId, selectedCarbId, selectedFatId) * mealScale)}
+        />
       )}
-      {display.micronutrients && <MicronutrientDetails items={micros} />}
 
       {serving && (
         <p className="mt-3 text-sm font-semibold text-slate-800">{serving.text}</p>

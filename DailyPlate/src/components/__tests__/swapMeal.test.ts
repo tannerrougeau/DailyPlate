@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { BoxMatches } from "@/components/MealBuilder";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { MealCard } from "@/components/MealCard";
+import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { TodayMealRow } from "@/components/TodayMealRow";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
@@ -92,6 +93,28 @@ describe("Item 70: Swap does it all", () => {
     const found = searchSwapRecipes(library, planned, "chicken").map((r) => r.mealSlots.includes("breakfast"));
     expect(found).toContain(false);
     expect(found).toEqual([...found].sort((a, b) => Number(b) - Number(a)));
+  });
+});
+
+describe("Item 77: cleaner meal cards", () => {
+  const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("under the buttons: calories, protein, carbs, fat and fiber, of what was eaten once it's logged", () => {
+    expect(text(row())).toMatch(/Swap .*Calories \d+ Protein \d+g Carbs \d+g Fat \d+g Fiber \d+g/);
+    expect(text(row(eaten, bar))).toContain("Calories 190 Protein 10g Carbs 23g Fat 8g Fiber 0g");
+  });
+
+  it("Recipe/Prep details has ingredients, serving and steps, without macros or micronutrients", () => {
+    const details = (meal?: typeof planned) =>
+      text(renderToStaticMarkup(createElement(RecipeDetailsBody, { recipe: planned.recipe, variationId: planned.selectedVariationId, meal, dateKey: meal && TODAY })));
+    const card = details(planned);
+    expect(card).toContain("Ingredients");
+    expect(card).toContain("Your serving");
+    expect(card).toContain(planned.recipe.ingredients[0]!.name.split(" ")[0]);
+    expect(card).not.toMatch(/Macronutrients|Micronutrients/);
+    // A recipe's page in Recipes has no row of its own, so it keeps its macros.
+    expect(details()).toContain("Macronutrients");
+    expect(details()).not.toContain("Micronutrients");
   });
 });
 
