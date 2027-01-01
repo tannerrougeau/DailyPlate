@@ -33,9 +33,12 @@ function ThinBar({
 export function TodayProgressCard({
   targets,
   eaten,
+  planned,
 }: {
   targets: DailyTargets;
   eaten: DailyTargets;
+  /** Meals not marked yet (D11), so what's left isn't read as missing (D7). */
+  planned?: { meals: string; calories: number };
 }) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
@@ -82,6 +85,11 @@ export function TodayProgressCard({
         <p className="mt-0.5 text-center text-xs tabular-nums text-slate-400">
           {kcalEaten.toLocaleString()} / {kcalTarget.toLocaleString()}
         </p>
+        {planned && planned.calories > 0 && (
+          <p className="mt-0.5 text-center text-xs tabular-nums text-slate-500">
+            Still planned: {planned.meals}, {Math.round(planned.calories).toLocaleString()} kcal
+          </p>
+        )}
         <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
           <div
             className="h-full rounded-full bg-[#2563EB]"

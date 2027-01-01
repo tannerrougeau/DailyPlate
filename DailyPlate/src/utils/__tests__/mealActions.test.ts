@@ -73,11 +73,18 @@ describe("Swap: describing what you're having (store)", () => {
       .filter((m) => m.slot !== except)
       .reduce((a, m) => a + (m.portion?.target.calories ?? 0), 0);
 
-  it("replaces the planned recipe, logs it, and the rest of the day re-sizes around it; Undo puts it back", () => {
+  /** Yes to the D7 offer: the rest of the day is re-balanced around what was eaten. */
+  const sayYes = async (today: string) => {
+    const { previewRebalance } = await import("@/store/useAppStore");
+    for (const t of previewRebalance(store.useAppStore.getState(), today, day()).targets) store.useAppStore.getState().setRebalance(today, t, true);
+  };
+
+  it("replaces the planned recipe and logs it; the rest of the day re-sizes only with a Yes; Undo puts it back", async () => {
     const { useAppStore } = store;
     const today = useAppStore.getState().todayDateKey;
     expect(useAppStore.getState().generateDay(today).ok).toBe(true);
     const planned = day().find((m) => m.slot === "breakfast")!;
+    const open = openKcal("breakfast");
     const kcal = useAppStore.getState().targets.calories;
 
     const previous = useAppStore.getState().ateSomethingElse(today, "breakfast", eggsAndToast(today))!;
@@ -86,7 +93,9 @@ describe("Swap: describing what you're having (store)", () => {
     expect(now.recipe.name).toBe("Eggs and toast");
     expect(isEatenInstead(now.recipe)).toBe(true);
     expect(useAppStore.getState().mealTracking[today]!.breakfast).toMatchObject({ calories: 420, note: "Eggs and toast" });
-    // D1: lunch and dinner share what's left after 420 kcal.
+    // D7: nothing else changes until a Yes; then lunch and dinner share what's left after 420 kcal (D1).
+    expect(openKcal("breakfast")).toBe(open);
+    await sayYes(today);
     expect(openKcal("breakfast")).toBe(kcal - 420);
 
     useAppStore.getState().restoreDay(today, previous.meals, previous.tracking);
@@ -123,16 +132,17 @@ describe("Swap: describing what you're having (store)", () => {
     expect(useAppStore.getState().ateSomethingElse("2000-01-01", "breakfast", eggsAndToast("2000-01-01"))).toBeNull();
   });
 
-  it("D1: a meal logged as something else counts at what was eaten, not the plan", () => {
+  it("D1, D7: with a Yes, a meal logged as something else counts at what was eaten, not the plan", async () => {
     const { useAppStore } = store;
     const today = useAppStore.getState().todayDateKey;
     expect(useAppStore.getState().generateDay(today).ok).toBe(true);
     const kcal = useAppStore.getState().targets.calories;
     useAppStore.getState().setMealTracking(today, "breakfast", { ...eggsAndToast(today), calories: 300, source: "manual" });
+    await sayYes(today);
     expect(openKcal("breakfast")).toBe(kcal - 300);
   });
 
-  it("D1: the planned meal at 1½ servings counts as 1½", () => {
+  it("D1, D7: with a Yes, the planned meal at 1½ servings counts as 1½", async () => {
     const { useAppStore } = store;
     const today = useAppStore.getState().todayDateKey;
     expect(useAppStore.getState().generateDay(today).ok).toBe(true);
@@ -140,6 +150,7 @@ describe("Swap: describing what you're having (store)", () => {
     const breakfast = day().find((m) => m.slot === "breakfast")!;
     const eaten = Math.round(mealFoodNutrition(breakfast).calories) * 1.5;
     useAppStore.getState().setMealTracking(today, "breakfast", foodLogForServings(today, breakfast, 1.5));
+    await sayYes(today);
     // The open meals share what's left after 1½ times the meal as it was planned (±1 for rounding).
     expect(Math.abs(openKcal("breakfast") - (kcal - eaten))).toBeLessThanOrEqual(1);
   });

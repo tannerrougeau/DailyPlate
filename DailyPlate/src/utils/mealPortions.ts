@@ -496,12 +496,19 @@ export function estimatedBatchCookedGrams(meal: PlannedMeal, householdMult = 1):
   return cookedWeightOfLines(lines, true);
 }
 
-/** Short notice when the meal is outside the fit range and the user has not kept it. */
-export function fitNotice(meal: PlannedMeal): string | null {
+/**
+ * Short notice when the meal is outside the fit range and the user has not kept it. On Today, `dayGap` is what the day
+ * is missing once the meals still planned are counted (D7): the meal is only under or over when the day is, and by no
+ * more than that.
+ */
+export function fitNotice(meal: PlannedMeal, dayGap?: number): string | null {
   const p = meal.portion;
   if (!p || p.fits || meal.kept || isPackagedRecipe(meal.recipe)) return null;
-  const gap = Math.round(Math.abs(p.kcalGap) / 10) * 10;
   const tolerance = fitKcalTolerance(p.target);
+  const off = Math.abs(p.kcalGap) > tolerance;
+  // dayGap is above 0 when the day is under; kcalGap is below 0 when the meal is.
+  if (off && dayGap != null && (Math.abs(dayGap) <= tolerance || dayGap > 0 !== p.kcalGap < 0)) return null;
+  const gap = Math.round(Math.min(Math.abs(p.kcalGap), Math.abs(dayGap != null && off ? dayGap : p.kcalGap)) / 10) * 10;
   if (p.kcalGap < 0 && Math.abs(p.kcalGap) > tolerance) {
     return `This meal is about ${gap} kcal under your target.`;
   }
