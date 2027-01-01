@@ -106,13 +106,13 @@ describe("Item 64: Describe it comes first", () => {
     expect(html).not.toContain("<textarea");
   });
 
-  it("a bought meal still opens on its quick estimate (F6)", () => {
+  it("a bought meal opens on Describe it, with no quick estimate (F6)", () => {
     const meal: PlannedMeal = { slot: "lunch", recipe: recipeLibrary.find((r) => r.mealSlots.includes("lunch"))! } as PlannedMeal;
     const html = renderToStaticMarkup(
-      createElement(LogSomethingElseSheet, { dateKey: "2026-12-23", meal, bought: true, onClose: () => {}, onSave: () => {} }),
+      createElement(LogSomethingElseSheet, { dateKey: "2026-12-23", meal, onClose: () => {}, onSave: () => {} }),
     );
-    expect(html).toContain("Estimate</button>");
-    expect(html).toContain("Where&#x27;s it from?");
+    expect(html).toContain("<textarea");
+    expect(html).not.toMatch(/Estimate<|Where&#x27;s it from/);
   });
 
   it("the menus that open the sheet no longer promise a quick estimate", () => {

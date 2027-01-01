@@ -1616,6 +1616,32 @@ describe("Describe it, again and again (L10)", () => {
       expect(fat("restaurant bbq chicken with peanut butter", [f("bbq chicken"), f("peanut butter")])).toBeGreaterThan(0);
     });
 
+    it.each([
+      ["as one food", [f("steak"), f("buttered toast")]],
+      ["with the butter on its own", [f("steak"), f("toast"), f("butter")]],
+      ["with the butter left out", [f("steak"), f("toast")]],
+    ])("F6: restaurant steak and buttered toast, %s: the steak keeps its oil, the toast gets only butter", (_, foods) => {
+      const g = (name: string): FoodItem => ({ id: name, source: "usda", sourceId: name, name, servingLabel: "100 g", servingGrams: 100, calories: 200, protein: 20, generic: true });
+      const out = refineDescribed("restaurant steak and buttered toast", foods);
+      expect(out.map((x) => x.name)).toEqual(["steak", "toast", "butter"]);
+      expect(out[2]).toMatchObject({ amount: 1, unit: "tbsp", typical: true, offers: [1, 2] });
+      const entries = ["Beef, steak, grilled", "Bread, white, toasted", "Butter"];
+      expect(out.map((x, i) => addedFat(x, g(entries[i]!)))).toEqual([{ tbsp: 1, why: "restaurant" }, null, null]);
+    });
+
+    it.each<[string, string[], string[]]>([
+      ["buttered toast and a restaurant steak", ["buttered toast", "steak"], []],
+      ["restaurant steak, toast and butter", ["steak", "toast", "butter"], []],
+      ["restaurant steak with butter and toast", ["steak", "butter", "toast"], ["steak"]],
+      ["restaurant salmon, cooked in butter", ["salmon", "butter"], ["salmon"]],
+      ["restaurant steak with mushrooms in butter", ["steak", "mushrooms", "butter"], ["steak", "mushrooms"]],
+      ["restaurant salmon and chicken with olive oil", ["salmon", "chicken", "olive oil"], ["chicken"]],
+      ["restaurant chicken sandwich with avocado and butter; shrimp from a restaurant", ["chicken sandwich", "avocado", "butter", "shrimp"], ["grilled chicken"]],
+      ["restaurant steak in oil", ["steak"], []],
+    ])("F6: %s: the fat replaces the oil of %s only", (t, names, want) => {
+      expect(refineDescribed(t, names.map((n) => f(n))).filter((x) => x.fatNamed).map((x) => x.name)).toEqual(want);
+    });
+
     it("B3: deli meat is 3 oz at a restaurant, 2 oz at home; thick spreads 2 tbsp, thin ones 1", () => {
       const foods = [f("turkey"), f("hummus"), f("mustard"), f("bread")];
       const rest = [["hummus", 2, "tbsp"], ["mustard", 1, "tbsp"], ["sandwich bread", 2, "slice"]];

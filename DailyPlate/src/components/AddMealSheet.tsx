@@ -142,7 +142,7 @@ export function AddMealSheet({
                   >
                     ← Back to Describe it
                   </button>
-                  <QuickEstimatePanel home onLog={(e) => finish(estimateEntry(dateKey, logSlot, e))} />
+                  <QuickEstimatePanel onLog={(e) => finish(estimateEntry(dateKey, logSlot, e))} />
                 </div>
               )}
               {/* Hidden, not removed, during a scan or estimate: the foods already added stay in the list. */}
@@ -155,7 +155,7 @@ export function AddMealSheet({
                   readyToType
                   scan={<ScanButton onPhoto={setScanFile} />}
                   otherWays={() => (
-                    // L9. Bought meals have their own quick estimate (F6).
+                    // L9: for home-cooked meals only.
                     <button
                       type="button"
                       onClick={() => setEstimating(true)}

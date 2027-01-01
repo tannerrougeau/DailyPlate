@@ -12,26 +12,21 @@ import { isBeverageRecipe } from "@/utils/beverages";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { foodLogFromRecipe, foodLogManual } from "@/utils/mealTracking";
 import { recipeMatchesSearch } from "@/utils/recipeProteinSource";
-import { QuickEstimatePanel } from "@/components/QuickEstimatePanel";
-import { estimateEntry } from "@/utils/quickEstimate";
 
+/** "Log what you got" on a bought meal (F6): opens on Describe it. */
 export function LogSomethingElseSheet({
   dateKey,
   meal,
   onClose,
   onSave,
-  bought,
 }: {
   dateKey: string;
   meal: PlannedMeal;
   onClose: () => void;
   onSave: (entry: MealTrackingEntry) => void;
-  /** A bought meal ("Log what you got"): no planned recipe to compare a scan with. */
-  bought?: boolean;
 }) {
   useOverlayBack(true, onClose);
-  // F6: a bought meal starts on the quick estimate.
-  const [tab, setTab] = useState<"estimate" | "foods" | "recipe" | "amounts">(bought ? "estimate" : "foods");
+  const [tab, setTab] = useState<"foods" | "recipe" | "amounts">("foods");
   const [creating, setCreating] = useState(false);
   const [scanFile, setScanFile] = useState<File | null>(null);
   /** A scan adds its foods to the list. */
@@ -91,7 +86,6 @@ export function LogSomethingElseSheet({
             <h2 id="something-else-title" className="mt-0.5 text-lg font-bold text-slate-900">
               Log what you ate
             </h2>
-            {!bought && <p className="mt-0.5 text-xs text-slate-400">Instead of {meal.recipe.name}</p>}
           </div>
           <button
             type="button"
@@ -123,11 +117,10 @@ export function LogSomethingElseSheet({
         <div className="px-4 pt-3">
           <ScanButton onPhoto={setScanFile} />
         </div>
-        <div className={`grid ${bought ? "grid-cols-4" : "grid-cols-3"} gap-1 px-4 pt-3`}>
+        <div className="grid grid-cols-3 gap-1 px-4 pt-3">
           {(
             [
-              ...(bought ? ([["estimate", "Estimate"]] as const) : []),
-              ["foods", "Foods"],
+              ["foods", "Describe it"],
               ["recipe", "A recipe"],
               ["amounts", "Amounts"],
             ] as const
@@ -155,13 +148,10 @@ export function LogSomethingElseSheet({
             target={meal.portion?.target ?? null}
             forLabel={`for ${SLOT_LABELS[meal.slot].toLowerCase()}`}
             onLog={logAndClose}
+            readyToType
           />
         </div>
-        {tab === "foods" ? null : tab === "estimate" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
-            <QuickEstimatePanel onLog={(e) => logAndClose(estimateEntry(dateKey, meal.slot, e))} />
-          </div>
-        ) : tab === "recipe" && creating ? (
+        {tab === "foods" ? null : tab === "recipe" && creating ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">
             <button type="button" onClick={() => setCreating(false)} className="mb-2 min-h-[40px] text-sm font-semibold text-[#2563EB]">
               ← Back to recipes

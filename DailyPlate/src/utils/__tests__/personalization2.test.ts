@@ -121,7 +121,7 @@ describe("bought meals", () => {
     expect(names.length).toBeGreaterThan(0);
   });
 
-  it("'Buy today' changes one date only; 'Cook this instead' switches back for that date", () => {
+  it("an older one-day 'buy' mark counts for its date only; 'Cook this instead' switches back for that date", () => {
     let o = withSlotSourceOverride({}, "2026-11-24", "dinner", "buy", "2026-11-23");
     expect(effectiveMealSource(profile, o, "2026-11-24", "dinner")).toBe("buy");
     expect(effectiveMealSource(profile, o, "2026-11-25", "dinner")).toBe("cook");

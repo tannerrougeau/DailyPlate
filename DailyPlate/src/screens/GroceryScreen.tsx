@@ -125,7 +125,7 @@ export function GroceryScreen() {
   const items = useMemo(() => {
     const countedBatches = new Set<string>();
     const lists = groceryDateKeys.map((key) => {
-      // Bought meals (usual setting or "Buy today") add nothing to the list.
+      // Bought meals (usual setting, or an older one-day mark) add nothing to the list.
       // No past days; today only counts meals not yet marked eaten.
       const dayMeals = mealsForDateKey(key, dailyPlans, plannedMeals, todayDateKey);
       const dayTracking = mealTracking[key];

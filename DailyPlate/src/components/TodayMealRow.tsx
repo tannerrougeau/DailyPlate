@@ -140,10 +140,12 @@ export function TodayMealRow({
   const setSlotSourceOverride = useAppStore((s) => s.setSlotSourceOverride);
   const usualSource = isSourceSlot(slot) ? (userProfile?.mealSources?.[slot] ?? "cook") : "cook";
   const bought = isBoughtMeal(userProfile, slotSourceOverrides, dateKey, slot);
-  /** One-day change; clears the override when it matches the usual setting. */
-  const setSourceToday = (source: "buy" | "cook") => {
+  /** Cook a bought meal, this day only. A meal marked as bought for the day in an older version just loses the mark. */
+  const cookToday = () => {
     if (!isSourceSlot(slot)) return;
-    setSlotSourceOverride(dateKey, slot, source === usualSource ? null : source);
+    const before = slotSourceOverrides[dateKey]?.[slot] ?? null;
+    setSlotSourceOverride(dateKey, slot, usualSource === "cook" ? null : "cook");
+    onSized?.(`Cooking ${slot} today`, () => setSlotSourceOverride(dateKey, slot, before));
   };
 
   const householdCounts =
@@ -186,7 +188,7 @@ export function TodayMealRow({
         target={meal.portion?.target ?? { calories: macros.calories, protein: macros.protein }}
         trackingEntry={trackingEntry}
         onLog={onLog}
-        onCookInstead={() => setSourceToday("cook")}
+        onCookInstead={cookToday}
       />
     );
   }
@@ -526,7 +528,6 @@ export function TodayMealRow({
                 : { label: "Swap", hint: actions.pickRecipe ? "Describe what you're having, or pick a recipe" : "Describe what you're having" }
             }
             onSwap={() => setSwapOpen(true)}
-            onBuyToday={isSourceSlot(slot) ? () => setSourceToday("buy") : undefined}
             daySize={meal.daySize}
             onDaySize={canSizeToday ? chooseDaySize : undefined}
             onAddToMeal={canSizeToday ? () => setAddOpen(true) : undefined}
@@ -563,14 +564,13 @@ export function TodayMealRow({
   );
 }
 
-function TodayLogMenu({
+export function TodayLogMenu({
   mealName,
   onClose,
   onSkip,
   onAdjust,
   swapLabel,
   onSwap,
-  onBuyToday,
   onAddToMeal,
   daySize,
   onDaySize,
@@ -586,8 +586,6 @@ function TodayLogMenu({
   onAdjust: () => void;
   swapLabel: { label: string; hint: string };
   onSwap: () => void;
-  /** "Buy today": this meal is bought for one day; its usual setting doesn't change. */
-  onBuyToday?: () => void;
 }) {
   useOverlayBack(true, onClose);
   function run(action: () => void) {
@@ -629,13 +627,6 @@ function TodayLogMenu({
           <LogAction label="Skipped" hint="Don't count this meal" onClick={() => run(onSkip)} />
           <LogAction label="Adjust servings" hint="½, 1, 1½ or 2 servings, or grams eaten" onClick={() => run(onAdjust)} />
           <LogAction label={swapLabel.label} hint={swapLabel.hint} onClick={() => run(onSwap)} />
-          {onBuyToday && (
-            <LogAction
-              label="Buy today"
-              hint="Show a target to buy for, just for today"
-              onClick={() => run(onBuyToday)}
-            />
-          )}
           {onAddToMeal && (
             <LogAction label="Add to this meal" hint="Extra vegetables, fruit, sauce" onClick={() => run(onAddToMeal)} />
           )}

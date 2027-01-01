@@ -1,7 +1,7 @@
 import type { DailyTargets, MealSlotId, PlannedMeal } from "@/types";
 import type { MealSource, MealSourceSlot, UserProfile } from "@/types/profile";
 
-/** One-day changes by date: "Buy today" or "Cook this instead". The usual setting stays. */
+/** One-day changes by date: "Cook this instead", and "buy" marks from before Item 81, when a card could make them. The usual setting stays. */
 export type SlotSourceOverrides = Record<string, Partial<Record<MealSourceSlot, "buy" | "cook">>>;
 
 const KEEP_DAYS = 14;

@@ -734,7 +734,7 @@ export interface AppState {
   questionSkipStreak: number;
   /** When the last "next best step" suggestion was queued (at most one a week). */
   lastNextStepAt: string | null;
-  /** One-day changes: "Buy today" / "Cook this instead", by date and meal. */
+  /** One-day changes by date and meal: "Cook this instead", and older "buy" marks. */
   slotSourceOverrides: SlotSourceOverrides;
   /** Every applied display or plan change, restorable from Settings. */
   checkpoints: Checkpoint[];
@@ -879,7 +879,7 @@ export interface AppState {
   resumeQuestions: () => void;
   /** True when questions and suggestions may be shown (not Basic mode, not paused). */
   questionsAllowedNow: () => boolean;
-  /** "Buy today" / "Cook this instead" for one date; null clears it. */
+  /** "Cook this instead" for one date; null clears it. "buy" only puts an older mark back (Undo). */
   setSlotSourceOverride: (dateKey: string, slot: MealSourceSlot, source: "buy" | "cook" | null) => void;
   setDisplayPref: (element: DisplayElement, on: boolean) => void;
   /** A plan setting changed in Settings (F3 auto sides…), saved as a checkpoint so it can be undone. */

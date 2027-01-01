@@ -9,7 +9,7 @@ import { fitLine, proteinTopUp } from "@/utils/foodSearch";
 
 /**
  * A meal the user buys: a target instead of a recipe, a guided pick, and "Log what you got"
- * (food search). After logging: the fit line and at most one simple add. "Cook this instead"
+ * (Describe it). After logging: the fit line and at most one simple add. "Cook this instead"
  * switches back to the planned recipe for this day only.
  */
 export function BoughtMealCard({
@@ -95,7 +95,6 @@ export function BoughtMealCard({
         <LogSomethingElseSheet
           dateKey={dateKey}
           meal={meal}
-          bought
           onClose={() => setSearchOpen(false)}
           onSave={onLog}
         />
