@@ -34,12 +34,12 @@ describe("Item 77: tracking-only meals (L9)", () => {
     expect(panel.indexOf("{first?.(query)}")).toBeLessThan(panel.indexOf("{outcome && <FoodResults"));
   });
 
-  it("Save as a recipe stays off, and offers both choices once it's on", () => {
+  it("Save this meal stays off, and asks one question once it's on", () => {
     expect(builder).toContain("const [saveRecipe, setSaveRecipe] = useState(false);");
     expect(builder).toContain("{saveRecipe && <PlanOrTrack");
     const html = renderToStaticMarkup(createElement(PlanOrTrack, { trackOnly: true, onChange: nothing }));
-    expect(html).toMatch(/aria-pressed="false"[^>]*>Can be planned/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>For tracking only/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>My recipe \(can be planned\)/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Restaurant \(for tracking\)/);
   });
 
   it("Recipes shows them under My meals, tagged, and only when there are some", () => {

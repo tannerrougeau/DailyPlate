@@ -56,11 +56,18 @@ export function addedSauce(said: { name: string; sauce?: number }, entry: Pick<F
 
 /** The list a food's choices come from: "bbq chicken breast" → "barbecue chicken". */
 function formsKey(name: string): string {
+  const bread = /^(?:toasted )?(sourdough|ciabatta|pumpernickel|rye)(?: bread)?$/i.exec(name.trim());
+  if (bread) return `${bread[1]!.toLowerCase()} bread`;
   const sauce = sauceOf(name);
   return sauce && /^chicken( breast)?$/i.test(withoutSauce(name)) ? `${sauce} chicken` : queryKey(name);
 }
 /** The everyday forms of a food, most usual first; none for foods without a list. */
 export const everydayForms = (name: string): FoodChoice[] => (FORMS[formsKey(name)] ?? []).map(({ id, label }) => ({ food: FOODS[id]!, label, usual: true }));
+/** B1: a bread named by its kind ("sourdough"): the choices are its slice sizes, not other breads. */
+export const isNamedBread = (name: string): boolean => {
+  const key = formsKey(name);
+  return key.endsWith(" bread") && key !== "sandwich bread" && key in FORMS;
+};
 /** USDA's portions for a listed food, known without a lookup. */
 export const knownPortions = (food: Pick<FoodItem, "source" | "sourceId">): FoodPortion[] | null => (food.source === "usda" ? (PORTIONS[food.sourceId] ?? null) : null);
 

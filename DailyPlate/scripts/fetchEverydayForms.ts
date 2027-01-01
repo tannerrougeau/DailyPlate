@@ -18,6 +18,10 @@ const PULLED: Form = [171478, "Pulled chicken breast"];
 const ROTISSERIE: Form = [2705964, "Rotisserie chicken breast"];
 const BREADED: Form = [2706089, "Breaded chicken fillet"];
 
+const SOURDOUGH = 172675;
+/** USDA weighs only one 139 g slice of its bread that "includes sourdough"; its survey entry for the same bread has small, medium and large ones. */
+const PORTIONS_OF: Record<number, number> = { [SOURDOUGH]: 2707610 };
+
 /** Query key (singular, lower case) → choices. */
 const FORMS: Record<string, Form[]> = {
   // USDA's "Barbecue chicken" is 70% chicken and 30% barbecue sauce, the teriyaki one 90% and 10%: both have their sauce.
@@ -25,7 +29,17 @@ const FORMS: Record<string, Form[]> = {
   "teriyaki chicken": [[2706433, "Teriyaki chicken"], GRILLED, PULLED, ROTISSERIE, BREADED],
   // USDA has buffalo wings but no buffalo chicken.
   "buffalo chicken": [GRILLED, PULLED, BREADED, ROTISSERIE],
-  "sandwich bread": [[2707598, "White bread"], [2707709, "Whole wheat bread"], [2707777, "Multigrain bread"], [172675, "Sourdough or French bread"]],
+  "sandwich bread": [[2707598, "White bread"], [2707709, "Whole wheat bread"], [2707777, "Multigrain bread"], [SOURDOUGH, "Sourdough or French bread"]],
+  // Named breads (B1): only that form, in USDA's slice sizes. USDA's ciabatta is its Italian bread.
+  "sourdough bread": [[SOURDOUGH, "Sourdough"]],
+  "french bread": [[SOURDOUGH, "French bread"]],
+  "ciabatta bread": [[2707614, "Ciabatta"]],
+  "italian bread": [[2707614, "Italian bread"]],
+  "rye bread": [[2707755, "Rye bread"]],
+  "pumpernickel bread": [[2707760, "Pumpernickel"]],
+  "white bread": [[2707598, "White bread"]],
+  "whole wheat bread": [[2707709, "Whole wheat bread"]],
+  "multigrain bread": [[2707777, "Multigrain bread"]],
   avocado: [[2709223, "Avocado"], [2709307, "Guacamole"], [171706, "California avocado"], [171707, "Florida avocado"]],
   lettuce: [[2709789, "Lettuce"], [2709590, "Romaine"], [2709614, "Spinach"], [2709792, "Mixed greens"], [2709791, "Arugula"]],
   tomato: [[2709719, "Tomato"], [1999634, "Roma tomato"], [2709721, "Cooked tomato"], [2709722, "Canned tomato"]],
@@ -55,7 +69,7 @@ async function main() {
     if (!food) throw new Error(`USDA food ${id} has no calories or protein`);
     const { fiber, micros } = usdaMicros(raw.foodNutrients);
     foods[String(id)] = { ...food, fiber: food.fiber ?? fiber ?? undefined, micros: { ...food.micros, ...micros } };
-    portions[String(id)] = await usdaPortions(String(id), key);
+    portions[String(id)] = await usdaPortions(String(PORTIONS_OF[id] ?? id), key);
     console.log(`${id} ${food.name} ${food.calories}`);
     await sleep(150);
   }

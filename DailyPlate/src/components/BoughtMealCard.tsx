@@ -1,3 +1,4 @@
+import { MealParts } from "@/components/MealParts";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { LogSomethingElseSheet } from "@/components/LogSomethingElseSheet";
@@ -46,6 +47,7 @@ export function BoughtMealCard({
             {trackingEntry?.note || "Logged"} ·{" "}
             {noNutrition ? "No calories found." : `${Math.round(eaten.calories)} kcal · ${Math.round(eaten.protein)} g protein`}
           </p>
+          <MealParts foods={trackingEntry?.foods} />
           {noNutrition ? (
             <button type="button" onClick={() => setSearchOpen(true)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">
               Fix it

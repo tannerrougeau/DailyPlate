@@ -80,6 +80,60 @@
         "label": "Sourdough or French bread"
       }
     ],
+    "sourdough bread": [
+      {
+        "id": "172675",
+        "label": "Sourdough"
+      }
+    ],
+    "french bread": [
+      {
+        "id": "172675",
+        "label": "French bread"
+      }
+    ],
+    "ciabatta bread": [
+      {
+        "id": "2707614",
+        "label": "Ciabatta"
+      }
+    ],
+    "italian bread": [
+      {
+        "id": "2707614",
+        "label": "Italian bread"
+      }
+    ],
+    "rye bread": [
+      {
+        "id": "2707755",
+        "label": "Rye bread"
+      }
+    ],
+    "pumpernickel bread": [
+      {
+        "id": "2707760",
+        "label": "Pumpernickel"
+      }
+    ],
+    "white bread": [
+      {
+        "id": "2707598",
+        "label": "White bread"
+      }
+    ],
+    "whole wheat bread": [
+      {
+        "id": "2707709",
+        "label": "Whole wheat bread"
+      }
+    ],
+    "multigrain bread": [
+      {
+        "id": "2707777",
+        "label": "Multigrain bread"
+      }
+    ],
     "avocado": [
       {
         "id": "2709223",
@@ -762,6 +816,39 @@
       "sourceId": "2707598",
       "generic": true
     },
+    "2707614": {
+      "id": "usda:2707614",
+      "name": "Bread, Italian, Grecian, Armenian",
+      "sourceName": "Bread, Italian, Grecian, Armenian",
+      "kcalPer100g": 259,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 259,
+      "protein": 9.5,
+      "carbs": 48.1,
+      "fat": 2.7,
+      "fiber": 2.1,
+      "micros": {
+        "calcium": 105,
+        "iron": 3.45,
+        "potassium": 124,
+        "magnesium": 26,
+        "zinc": 0.79,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0.29,
+        "vitaminK": 3,
+        "vitaminB12": 0,
+        "sodium": 618,
+        "saturatedFat": 0.544,
+        "vitaminD": 0,
+        "folate": 161
+      },
+      "source": "usda",
+      "sourceId": "2707614",
+      "generic": true
+    },
     "2707709": {
       "id": "usda:2707709",
       "name": "Bread, whole wheat",
@@ -793,6 +880,72 @@
       },
       "source": "usda",
       "sourceId": "2707709",
+      "generic": true
+    },
+    "2707755": {
+      "id": "usda:2707755",
+      "name": "Bread, rye",
+      "sourceName": "Bread, rye",
+      "kcalPer100g": 259,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 259,
+      "protein": 8.5,
+      "carbs": 48.3,
+      "fat": 3.3,
+      "fiber": 5.8,
+      "micros": {
+        "calcium": 73,
+        "iron": 2.83,
+        "potassium": 166,
+        "magnesium": 40,
+        "zinc": 1.14,
+        "vitaminA": 0,
+        "vitaminC": 0.4,
+        "vitaminE": 0.33,
+        "vitaminK": 1.2,
+        "vitaminB12": 0,
+        "sodium": 570,
+        "saturatedFat": 0.626,
+        "vitaminD": 0,
+        "folate": 151
+      },
+      "source": "usda",
+      "sourceId": "2707755",
+      "generic": true
+    },
+    "2707760": {
+      "id": "usda:2707760",
+      "name": "Bread, pumpernickel",
+      "sourceName": "Bread, pumpernickel",
+      "kcalPer100g": 250,
+      "dataset": "Survey (FNDDS)",
+      "servingLabel": "100 g",
+      "servingGrams": 100,
+      "calories": 250,
+      "protein": 8.7,
+      "carbs": 47.5,
+      "fat": 3.1,
+      "fiber": 6.5,
+      "micros": {
+        "calcium": 68,
+        "iron": 2.87,
+        "potassium": 208,
+        "magnesium": 54,
+        "zinc": 1.48,
+        "vitaminA": 0,
+        "vitaminC": 0,
+        "vitaminE": 0.42,
+        "vitaminK": 0.8,
+        "vitaminB12": 0,
+        "sodium": 596,
+        "saturatedFat": 0.437,
+        "vitaminD": 0,
+        "folate": 134
+      },
+      "source": "usda",
+      "sourceId": "2707760",
       "generic": true
     },
     "2707777": {
@@ -1513,12 +1666,52 @@
     ],
     "172675": [
       {
-        "label": "1 oz",
-        "grams": 28.4
+        "label": "1 slice, snack-size",
+        "grams": 10
       },
       {
-        "label": "1 slice",
-        "grams": 139
+        "label": "1 mini baguette (about 9\" long)",
+        "grams": 152
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 64
+      },
+      {
+        "label": "1 baguette (about 22\" long)",
+        "grams": 324
+      },
+      {
+        "label": "1 individual loaf",
+        "grams": 82
+      },
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 32
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 31
+      },
+      {
+        "label": "1 loaf (14\" long)",
+        "grams": 470
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 96
+      },
+      {
+        "label": "1 slice, Vienna bread",
+        "grams": 28
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 3.7
+      },
+      {
+        "label": "1 cup, NFS",
+        "grams": 45
       }
     ],
     "746767": [
@@ -1761,6 +1954,40 @@
         "grams": 43
       }
     ],
+    "2707614": [
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 24
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 14
+      },
+      {
+        "label": "1 loaf (10-3/4\" long)",
+        "grams": 454
+      },
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      },
+      {
+        "label": "1 cubic inch",
+        "grams": 2.6
+      },
+      {
+        "label": "1 individual loaf",
+        "grams": 82
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 31
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      }
+    ],
     "2707709": [
       {
         "label": "1 slice, snack-size",
@@ -1785,6 +2012,50 @@
       {
         "label": "1 slice, crust not eaten",
         "grams": 16
+      }
+    ],
+    "2707755": [
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 25
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 32
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      },
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 15
+      },
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      }
+    ],
+    "2707760": [
+      {
+        "label": "1 slice, crust not eaten",
+        "grams": 15
+      },
+      {
+        "label": "1 small or thin/very thin slice",
+        "grams": 25
+      },
+      {
+        "label": "1 slice, snack-size",
+        "grams": 10
+      },
+      {
+        "label": "1 large or thick slice",
+        "grams": 43
+      },
+      {
+        "label": "1 medium or regular slice",
+        "grams": 32
       }
     ],
     "2707777": [

@@ -10,6 +10,7 @@ import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
+import { MealParts } from "@/components/MealParts";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
@@ -264,6 +265,7 @@ export function TodayMealRow({
             >
               {mealDisplayName(meal)}
             </span>
+            {trackingEntry?.status === "custom" && <MealParts foods={trackingEntry.foods} />}
             {freezer && <span className="mt-0.5 block text-xs font-medium text-sky-800">{FREEZE_NOTE}</span>}
             <span className="mt-0.5 block text-xs tabular-nums text-slate-500">
               {noNutrition ? "No calories found." : `${kcal} kcal · ${protein}g protein`}
