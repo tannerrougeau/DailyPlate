@@ -280,7 +280,7 @@ type Whole = { amount: number | null; unit: string | null; size?: "small" | "lar
 
 /** The dish whose listed parts get a sandwich's portions (B2, B3). */
 export const SANDWICH_DISH = /\b(sandwich(?:es)?|wraps?|subs?|hoagies?|paninis?)\b/i;
-const BREAD_FOOD = /\b(bread|toast|buns?|rolls?|baguettes?|ciabattas?|focaccia|croissants?|brioche|pitas?|naan|bagels?|tortillas?|wraps?|sourdough|rye)$/i;
+export const BREAD_FOOD = /\b(bread|toast|buns?|rolls?|baguettes?|ciabattas?|focaccia|croissants?|brioche|pitas?|naan|bagels?|tortillas?|wraps?|sourdough|rye)$/i;
 /** "Buttered bread", "bread that was buttered", "toasted with butter"; not buttered noodles or peanut butter. */
 const BUTTERED =
   /(?<!\b(?:not|no) )\bbuttered\b(?! (?:noodles?|corn|pasta|popcorn|rice|peas|potato(?:es)?|veg\w*))|\b(?:toasted|grilled) (?:with|in) butter\b|\bbuttery (?:\w+ )?(?:bread|toast|buns?|rolls?)\b|\b(?:bread|toast|bun|roll)s? (?:with|and) butter\b/i;

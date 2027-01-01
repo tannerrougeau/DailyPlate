@@ -72,7 +72,7 @@ export function pickNextStep(input: {
   todayKey: string;
   targets: Pick<DailyTargets, "calories" | "protein">;
   profile: UserProfile;
-  /** Lunch was bought on that date (usual setting or "Buy today"). */
+  /** Lunch was bought on that date (usual setting, or an older one-day mark). */
   boughtLunch?: (dateKey: string) => boolean;
   /** The user said No to the easier version of this meal. */
   declinedEasier?: (slot: MealSourceSlot) => boolean;

@@ -7,7 +7,7 @@ import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { MealCard } from "@/components/MealCard";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
-import { TodayMealRow } from "@/components/TodayMealRow";
+import { TodayLogMenu, TodayMealRow } from "@/components/TodayMealRow";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { useAppStore } from "@/store/useAppStore";
 import type { MealTrackingEntry, Recipe } from "@/types";
@@ -206,6 +206,18 @@ describe("Item 70: eaten meals show what was logged (S-019)", () => {
     const kcal = /(\d+) kcal · \d+g protein/.exec(row())![1];
     expect(Number(kcal)).toBeGreaterThan(0);
     expect(row(planned, foodLogForServings(TODAY, planned, 0))).toContain(`${kcal} kcal`);
+  });
+});
+
+describe("Item 81 (F6): no one-day buy option", () => {
+  it("isn't in a meal card's menu, whatever the menu offers", () => {
+    const none = () => {};
+    const menu = renderToStaticMarkup(
+      createElement(TodayLogMenu, { mealName: "Chili", onClose: none, onSkip: none, onAdjust: none, swapLabel: { label: "Swap", hint: "" }, onSwap: none, onAddToMeal: none, onDaySize: none }),
+    );
+    expect(menu).toContain("Adjust servings");
+    for (const html of [menu, row()]) expect(html).not.toMatch(/buy/i);
+    expect(readFileSync(new URL("../TodayMealRow.tsx", import.meta.url), "utf8")).not.toMatch(/Buy today|onBuyToday/);
   });
 });
 

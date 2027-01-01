@@ -5,16 +5,12 @@ import {
   HOME_OIL_CHOICES,
   HOME_PLACE,
   mainsFor,
-  OIL_NOTE,
-  PLACES,
   portionLabel,
-  RESTAURANT_ENTRY_NOTE,
   SAUCES,
   SIDES,
   SIZES,
   type Estimate,
   type EstimatePick,
-  type EstimatePlace,
   type EstimateSize,
   type HomeOil,
 } from "@/utils/quickEstimate";
@@ -26,50 +22,24 @@ const chip = (on: boolean) =>
 
 const amountText = (n: number) => (n === 0.5 ? "½" : n === 1.5 ? "1½" : String(n));
 
-/**
- * F6 / L9 quick estimate: place → main item (amount and size) → sides → sauces → result.
- * `home` fixes the place to home-cooked (L9).
- */
-export function QuickEstimatePanel({ home, onLog }: { home?: boolean; onLog: (e: Estimate) => void }) {
-  const [place, setPlace] = useState<EstimatePlace | null>(home ? HOME_PLACE.id : null);
+/** L9 quick estimate of a home-cooked meal: main item (amount and size) → sides → sauces → result. */
+export function QuickEstimatePanel({ onLog }: { onLog: (e: Estimate) => void }) {
   const [mainId, setMainId] = useState<string | null>(null);
   const [times, setTimes] = useState(1);
   const [size, setSize] = useState<EstimateSize>("regular");
   const [sides, setSides] = useState<EstimatePick[]>([]);
   const [sauces, setSauces] = useState<EstimatePick[]>([]);
-  // L9: home-cooked asks; nothing is assumed.
+  // L9 asks; nothing is assumed.
   const [homeOil, setHomeOil] = useState<HomeOil | null>(null);
-  const mains = useMemo(() => (place ? mainsFor(place) : []), [place]);
+  const mains = useMemo(() => mainsFor(HOME_PLACE.id), []);
   const main = mains.find((m) => m.id === mainId) ?? null;
-  const result = place
-    ? estimate({ place, main: mainId ? { id: mainId, times } : null, size, sides, sauces, homeOil: homeOil ?? "none" })
-    : null;
+  const result = estimate({ place: HOME_PLACE.id, main: mainId ? { id: mainId, times } : null, size, sides, sauces, homeOil: homeOil ?? "none" });
 
   const toggle = (list: EstimatePick[], set: (l: EstimatePick[]) => void, id: string) =>
     set(list.some((p) => p.id === id) ? list.filter((p) => p.id !== id) : [...list, { id, times: 1 }]);
 
-  if (!place) {
-    return (
-      <div className="space-y-2">
-        <p className="text-sm font-semibold text-slate-800">Where's it from?</p>
-        <div className="flex flex-wrap gap-2">
-          {PLACES.map((p) => (
-            <button key={p.id} type="button" className={chip(false)} onClick={() => setPlace(p.id)}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
-      {!home && (
-        <button type="button" onClick={() => { setPlace(null); setMainId(null); }} className="text-sm font-semibold text-[#2563EB]">
-          ← {PLACES.find((p) => p.id === place)?.label}
-        </button>
-      )}
       <section className="space-y-2">
         <p className="text-sm font-semibold text-slate-800">Main item</p>
         <div className="flex flex-wrap gap-2">
@@ -129,24 +99,20 @@ export function QuickEstimatePanel({ home, onLog }: { home?: boolean; onLog: (e:
           <p className="text-xs text-slate-600">
             {Math.round(result.carbs)} g carbs · {Math.round(result.fat)} g fat · from USDA entries
           </p>
-          {!home && result.oil > 0 && <p className="text-xs text-slate-600">{OIL_NOTE}</p>}
-          {!home && result.fatIncluded && <p className="text-xs text-slate-600">{RESTAURANT_ENTRY_NOTE}</p>}
-          {home && (
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-slate-800">Cooked with oil or butter?</p>
-              <div className="flex flex-wrap gap-2">
-                {HOME_OIL_CHOICES.map((c) => (
-                  <button key={c.id} type="button" className={chip(homeOil === c.id)} onClick={() => setHomeOil(c.id)}>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-              {result.oil > 0 && <p className="text-xs text-slate-600">Includes about {Math.round(result.oil / 5) * 5} kcal of oil or butter.</p>}
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-800">Cooked with oil or butter?</p>
+            <div className="flex flex-wrap gap-2">
+              {HOME_OIL_CHOICES.map((c) => (
+                <button key={c.id} type="button" className={chip(homeOil === c.id)} onClick={() => setHomeOil(c.id)}>
+                  {c.label}
+                </button>
+              ))}
             </div>
-          )}
+            {result.oil > 0 && <p className="text-xs text-slate-600">Includes about {Math.round(result.oil / 5) * 5} kcal of oil or butter.</p>}
+          </div>
           <button
             type="button"
-            disabled={home && homeOil == null}
+            disabled={homeOil == null}
             onClick={() => onLog(result)}
             className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-50"
           >

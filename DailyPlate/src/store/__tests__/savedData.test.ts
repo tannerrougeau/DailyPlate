@@ -83,6 +83,8 @@ const legacyState = {
         { ...legacyMeal("lunch", "Teriyaki Turkey Rice Bowls"), mealPrep: { batchId: "b1", portionsCooked: 2, portionIndex: 2 } },
       ],
     },
+    // "Buy today" from before Item 81.
+    slotSourceOverrides: { [today]: { dinner: "buy" } },
     lockedDays: [],
     lockedMeals: [],
     mealTracking: {
@@ -128,6 +130,23 @@ describe("loading saved data from before item 23", () => {
   it("re-split the stored targets with the corrected carb/fat split", () => {
     const t = useAppStore.getState().targets;
     expect((t.fat * 9) / t.calories).toBeLessThan(0.4);
+  });
+
+  it("a meal marked as bought for one day still loads and shows as bought (Item 81)", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TodayMealRow } = await import("@/components/TodayMealRow");
+    const { isBoughtMeal } = await import("@/utils/boughtMeals");
+    const s = useAppStore.getState();
+    expect(s.slotSourceOverrides).toEqual({ [today]: { dinner: "buy" } });
+    expect(isBoughtMeal(s.userProfile, s.slotSourceOverrides, today, "dinner")).toBe(true);
+    // Static rendering reads the store's initial state.
+    Object.assign(useAppStore.getInitialState(), { slotSourceOverrides: s.slotSourceOverrides, userProfile: s.userProfile });
+    const html = (slot: string) =>
+      renderToStaticMarkup(createElement(TodayMealRow, { meal: slotOn(today, slot), dateKey: today, expanded: false, upNext: false, onToggleExpand: () => {}, onLog: () => {} }));
+    expect(html("dinner")).toContain("Buying dinner? Aim for about");
+    expect(html("dinner")).toContain("Log what you got");
+    expect(html("lunch")).not.toContain("Buying");
   });
 
   it("does not touch past days", () => {

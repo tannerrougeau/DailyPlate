@@ -196,7 +196,7 @@ describe("dropping a meal (store)", () => {
   });
 });
 
-describe("Buy today (store)", () => {
+describe("One-day buy and cook marks (store)", () => {
   it("a one-day override, cleared again by Cook this instead", () => {
     useAppStore.getState().setSlotSourceOverride("2026-11-24", "dinner", "buy");
     expect(useAppStore.getState().slotSourceOverrides).toEqual({ "2026-11-24": { dinner: "buy" } });
