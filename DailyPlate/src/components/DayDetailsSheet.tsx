@@ -1,7 +1,9 @@
-import { X } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, X } from "lucide-react";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import type { BiologicalSex } from "@/types/profile";
-import { nutrientNumbers, partialText, type NutrientRow } from "@/utils/dayNutrients";
+import { mealAmountText, nutrientNumbers, partialText, type MealDetail, type NutrientRow } from "@/utils/dayNutrients";
+import { keepInPlace } from "@/utils/scrollAnchor";
 
 const GROUPS: { title: string; ids: NutrientRow["id"][] }[] = [
   { title: "Calories and macros", ids: ["calories", "protein", "carbs", "fat", "fiber"] },
@@ -43,8 +45,57 @@ function NutrientItem({ row }: { row: NutrientRow }) {
   );
 }
 
-/** N1: how today's food compares with personal nutrient targets. */
-export function DayDetailsSheet({ rows, sex, onClose }: { rows: NutrientRow[]; sex: BiologicalSex; onClose: () => void }) {
+const MAIN = GROUPS[0]!.ids;
+const MORE = GROUPS.slice(1).flatMap((g) => g.ids);
+
+/** One meal: planned and eaten side by side. The bold column is the one that counts in the day's totals. */
+export function MealNutrients({ meal, rows, startOpen = false }: { meal: MealDetail; rows: NutrientRow[]; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const counts = { planned: meal.state === "planned", eaten: meal.state === "eaten" };
+  const cell = (on: boolean) => `py-1 pl-2 text-right ${on ? "font-semibold text-slate-900" : "text-slate-500"}`;
+  return (
+    <section aria-label={`${meal.label}: ${meal.name}`} className="rounded-2xl border border-slate-200 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{meal.label}</p>
+      <h4 className="break-words text-sm font-bold text-slate-900">{meal.name}</h4>
+      {meal.insteadOf && <p className="text-xs text-slate-500">Instead of {meal.insteadOf}</p>}
+      <table className="mt-1 w-full table-fixed text-xs tabular-nums">
+        <thead>
+          <tr className="text-slate-500">
+            <th scope="col" className="w-2/5 py-1 text-left font-medium">
+              <span className="sr-only">Nutrient</span>
+            </th>
+            <th scope="col" className="py-1 pl-2 text-right font-medium">Planned</th>
+            <th scope="col" className="py-1 pl-2 text-right font-medium">{meal.state === "skipped" ? "Skipped" : "Eaten"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...MAIN, ...(open ? MORE : [])].map((id) => {
+            const row = rows.find((r) => r.id === id)!;
+            return (
+              <tr key={id} className="border-t border-slate-100">
+                <th scope="row" className="py-1 text-left font-medium text-slate-700">{row.label}</th>
+                <td className={cell(counts.planned)}>{mealAmountText(id, row.unit, meal.planned?.[id])}</td>
+                <td className={cell(counts.eaten)}>{mealAmountText(id, row.unit, meal.eaten?.[id])}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={(e) => keepInPlace(e.currentTarget, () => setOpen((v) => !v))}
+        className="mt-1 flex min-h-[40px] w-full items-center justify-between text-left text-sm font-semibold text-[#2563EB]"
+      >
+        {open ? "Hide vitamins, minerals and limits" : "Vitamins, minerals and limits"}
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+    </section>
+  );
+}
+
+/** N1: each of today's meals, planned and eaten, then how the day compares with personal nutrient targets. */
+export function DayDetailsSheet({ meals, rows, sex, onClose }: { meals: MealDetail[]; rows: NutrientRow[]; sex: BiologicalSex; onClose: () => void }) {
   useOverlayBack(true, onClose);
   return (
     <div className="fixed inset-0 z-[92] flex items-end justify-center sm:items-center">
@@ -58,17 +109,6 @@ export function DayDetailsSheet({ rows, sex, onClose }: { rows: NutrientRow[]; s
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <div>
             <h2 id="day-details-title" className="text-lg font-bold text-slate-900">Day details</h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-4 rounded-sm bg-[#2563EB]" aria-hidden /> So far
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-4 rounded-sm bg-blue-300" aria-hidden /> Still planned
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-3 w-0.5 bg-slate-700" aria-hidden /> Target or limit
-              </span>
-            </p>
           </div>
           <button
             type="button"
@@ -80,9 +120,30 @@ export function DayDetailsSheet({ rows, sex, onClose }: { rows: NutrientRow[]; s
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {meals.length > 0 && (
+            <div className="space-y-2 pt-4">
+              <h3 className="text-base font-bold text-slate-900">Meals</h3>
+              <p className="text-xs text-slate-500">Bold counts toward the day. – means not reported or nothing to show; + means some of the food doesn&apos;t report it.</p>
+              {meals.map((m) => (
+                <MealNutrients key={m.key} meal={m} rows={rows} />
+              ))}
+            </div>
+          )}
+          <h3 className="pt-6 text-base font-bold text-slate-900">Day's totals</h3>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-4 rounded-sm bg-[#2563EB]" aria-hidden /> So far
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-4 rounded-sm bg-blue-300" aria-hidden /> Still planned
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-3 w-0.5 bg-slate-700" aria-hidden /> Target or limit
+            </span>
+          </p>
           {GROUPS.map((g) => (
             <section key={g.title} aria-label={g.title} className="pt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">{g.title}</h3>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">{g.title}</h4>
               <ul className="divide-y divide-slate-100">
                 {g.ids.map((id) => {
                   const row = rows.find((r) => r.id === id);

@@ -16,7 +16,7 @@ import { TodayHouseholdSheet } from "@/components/TodayHouseholdSheet";
 import { TodayMealRow, UndoToast } from "@/components/TodayMealRow";
 import { DayDetailsSheet } from "@/components/DayDetailsSheet";
 import { findRecipe } from "@/recipes/recipePool";
-import { dayNutrients } from "@/utils/dayNutrients";
+import { dayDetails } from "@/utils/dayNutrients";
 import { TodayProgressCard } from "@/components/TodayProgressCard";
 import { TodayMessage } from "@/components/TodayMessage";
 import { isMessageClosed } from "@/utils/closedMessages";
@@ -740,7 +740,7 @@ export function TodayScreen() {
       )}
       {detailsOpen && userProfile && (
         <DayDetailsSheet
-          rows={dayNutrients({
+          {...dayDetails({
             meals: sortedMeals,
             tracking: dayTracking,
             snackLogs: todaySnacks,
