@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { DayDetailsSheet, MealNutrients } from "@/components/DayDetailsSheet";
 import ingredients from "@/data/ingredients.json";
 import nutrients from "@/data/nutrients.json";
-import estimates from "@/data/quickEstimates.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import { mealFoodParts } from "@/utils/mealNutrients";
@@ -55,11 +54,8 @@ describe("N1: targets", () => {
 
 describe("N1: USDA data (P1)", () => {
   const data = nutrients as Record<string, Record<string, number>>;
-  it("every ingredient and quick estimate with a USDA number has an entry", () => {
-    const ids = [...ingredients, ...estimates].flatMap((f) => {
-      const x = f as { fdcId?: number | null; parts?: { fdcId: number }[] };
-      return [x.fdcId, ...(x.parts ?? []).map((p) => p.fdcId)];
-    });
+  it("every ingredient with a USDA number has an entry", () => {
+    const ids = ingredients.map((f) => (f as { fdcId?: number | null }).fdcId);
     expect(ids.filter((id) => id != null && !data[String(id)])).toEqual([]);
   });
   it("only known nutrients, never negative", () => {

@@ -12,7 +12,7 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { nearProtein } from "@/utils/proteinAsk";
 import { dishWords, fitsDish, isChain, isRestaurantFood, plainDishName, restaurantFirst, restaurantName, saysRestaurant, type FatWord } from "@/utils/restaurant";
-import { withDishFat, withNamedFats } from "@/utils/namedFat";
+import { withCookingFats, withDishFat, withNamedFats } from "@/utils/namedFat";
 import { isIngredientItself } from "@/utils/plainIngredients";
 import { buildFoods, isCombined, joinSandwiches, namedFillings, SANDWICH_BREAD_NAME, SANDWICH_DISH, sandwichBuild, sandwichFoods, type Build } from "@/utils/sandwich";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
@@ -223,7 +223,7 @@ function dishParts(text: string, foods: DescribedFood[]): { dish: string; sandwi
  * - "a handful of almonds", "a splash of milk": the AI drops these words, so they're read from the text.
  */
 export function refineDescribed(text: string, split: DescribedFood[]): CheckedFood[] {
-  const foods: CheckedFood[] = joinSandwiches(text, split);
+  const foods: CheckedFood[] = joinSandwiches(text, withCookingFats(text, split));
   let out: CheckedFood[] = withProtein(text, withDishWords(text, foods));
   // A sandwich joined again already has the foods listed with it.
   const listed = foods.some((f) => f.split) ? null : dishParts(text, foods);

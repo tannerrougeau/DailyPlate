@@ -60,6 +60,16 @@ const legacyProfile = {
   minimumProteinGrams: 155,
 };
 
+/** A log from Add meal's quick estimate, as it was saved before Item 82. */
+const oldEstimate = {
+  status: "custom", note: "Pad thai with chicken", loggedAt: "2026-12-20T23:00:00.000Z", date: yesterday, slot: "dinner", source: "estimate", portionMultiplier: 1,
+  calories: 427, protein: 16, carbs: 29, fat: 29, fiber: 2, micros: { sodium: 768.27, saturatedFat: 4.46435 }, microGaps: { addedSugar: 308 },
+  foods: [
+    { name: "Pad thai with chicken", amount: 1, unit: "cup", source: "usda", sourceId: "2708806", grams: 200, calories: 308, protein: 16.3, carbs: 28.8, fat: 15, fiber: 2.4, micros: { sodium: 768, saturatedFat: 2.6 } },
+    { name: "Cooking oil", amount: 1, unit: "tbsp", source: "usda", sourceId: "171413", grams: 13.5, calories: 119.3, protein: 0, carbs: 0, fat: 13.5, fiber: 0, micros: { sodium: 0.27, saturatedFat: 1.86 } },
+  ],
+};
+
 const legacyState = {
   state: {
     onboardingComplete: true,
@@ -88,6 +98,7 @@ const legacyState = {
     lockedDays: [],
     lockedMeals: [],
     mealTracking: {
+      [yesterday]: { dinner: oldEstimate },
       [today]: {
         breakfast: { status: "all", loggedAt: new Date().toISOString(), calories: 600, protein: 40, carbs: 20, fat: 38 },
       },
@@ -147,6 +158,14 @@ describe("loading saved data from before item 23", () => {
     expect(html("dinner")).toContain("Buying dinner? Aim for about");
     expect(html("dinner")).toContain("Log what you got");
     expect(html("lunch")).not.toContain("Buying");
+  });
+
+  it("an old quick-estimate log still loads, as it was saved (Item 82)", async () => {
+    const { sumTrackedMacros, trackingLabel } = await import("@/utils/mealTracking");
+    const day = useAppStore.getState().mealTracking[yesterday]!;
+    expect(day.dinner).toEqual(oldEstimate);
+    expect(trackingLabel(day.dinner!)).toBe("Pad thai with chicken");
+    expect(sumTrackedMacros(mealsOn(yesterday), day).eaten).toMatchObject({ calories: 427, protein: 16 });
   });
 
   it("does not touch past days", () => {

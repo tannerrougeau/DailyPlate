@@ -3,6 +3,7 @@ import { commonFormItems, normalizeUsda, rankAndDedupe, searchUsda, setOffRetryM
 import type { DescribedFood } from "@/server/describe/types";
 import type { DayMealTracking, PlannedMeal } from "@/types";
 import { addedMealEntry, linesTotal, recipeFromAddedMeal, roleOfFood } from "@/utils/addedMeal";
+import { addedFat } from "@/utils/restaurant";
 import { describedMatch, describedOutcome, describedQueries, describedQuery, isPlainMatch, mergeResults, refineDescribed } from "@/utils/describeMatch";
 import { queryKey } from "@/utils/foodWords";
 import commonForms from "@/data/commonForms.json";
@@ -12,7 +13,7 @@ import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { groceryMealsForDay } from "@/utils/grocery";
 import { mealFoodNutrition, mealPortionLines, sizeMealToTarget } from "@/utils/mealPortions";
 import { foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
-import { oilAllowance } from "@/utils/quickEstimate";
+import { oilAllowance } from "@/utils/cookingOil";
 import {
   asksCookingFat,
   isCookedMeatOrFish,
@@ -237,13 +238,14 @@ describe("Item 57: Describe it, matching", () => {
 });
 
 describe("L10: cooking fat is counted once", () => {
+  const item = (name: string): DescribedFood => ({ name, brand: null, amount: null, unit: null, confidence: 0.9 });
   const sizedFoods = (ls: BuilderLine[]) => sizedAll(ls).map((l) => l.food);
   it("listed oil is the fat; no question then", () => {
     expect(asksCookingFat(sizedFoods(breakfast()))).toBe(false);
     const butter = usda(3, "Butter, salted", 717, 0.9, 0.1, 81);
     expect(asksCookingFat([scrambled, butter])).toBe(false);
   });
-  it("a cooked food with no oil or butter listed asks 'Cooked with oil or butter?'", () => {
+  it("a cooked food with no oil or butter listed shows Cooked with (L9)", () => {
     expect(asksCookingFat(sizedFoods(breakfast().slice(0, 2)))).toBe(true);
     expect(asksCookingFat([salmon])).toBe(true);
   });
@@ -264,7 +266,37 @@ describe("L10: cooking fat is counted once", () => {
     expect(meal.filter((l) => l.food.name === "Oil or butter")).toHaveLength(1);
     expect(linesTotal(meal).calories - linesTotal(foods).calories).toBeCloseTo(cookingFatLine("tbsp")!.food.calories, 0);
   });
-  it("None adds nothing; 1 tsp and 1 tbsp add the quick estimate's oil (L9)", () => {
+  it("Item 82: chicken and rice show it, set to None; 1 tbsp adds about 120 kcal", () => {
+    const foods = refineDescribed("chicken and rice", [item("chicken"), item("rice")]);
+    expect(foods.map((f) => f.name)).toEqual(["chicken", "rice"]);
+    const lines = [{ food: commonFormItems("chicken")[0]!, servings: 1 }, sizedLine(line(rice, RICE, { amount: 1, unit: "cup" }))!];
+    expect(asksCookingFat(lines.map((l) => l.food))).toBe(true);
+    const kcal = (fat: "none" | "tbsp") => linesTotal([...lines, ...[cookingFatLine(fat)].flatMap((l) => l ?? [])]).calories;
+    expect(kcal("none")).toBe(linesTotal(lines).calories);
+    expect(Math.abs(kcal("tbsp") - kcal("none") - 120)).toBeLessThan(3);
+    // USDA's plain entries count too; what's cooked in water doesn't.
+    for (const name of ["Fish", "Turkey", "Potato"]) expect(asksCookingFat([{ name }]), name).toBe(true);
+    for (const name of ["Broccoli, raw", "Cereals, oats, unenriched, cooked with water, without salt"]) expect(asksCookingFat([{ name }]), name).toBe(false);
+  });
+  it.each([
+    ["in the food's name", ["chicken cooked in butter"]],
+    ["left out", ["chicken"]],
+    ["listed", ["chicken", "butter"]],
+  ])("Item 82: chicken cooked in butter, with the butter %s: butter is in the list, so nothing is asked", (_, names) => {
+    const foods = refineDescribed("chicken cooked in butter", names.map((n) => item(n)));
+    expect(foods.map((f) => [f.name, f.amount, f.unit])).toEqual([["chicken", null, null], ["butter", 1, "tbsp"]]);
+    expect(asksCookingFat([commonFormItems("chicken")[0]!, { name: "Butter" }])).toBe(false);
+  });
+  it("Item 82: an amount of the fat is kept, frying isn't counted twice, and food packed in oil isn't cooked in it", () => {
+    const list = (t: string, names: string[]) => refineDescribed(t, names.map((n) => item(n)));
+    const eggs = list("eggs fried in 2 tsp olive oil and toast", ["fried eggs", "toast"]);
+    expect(eggs.map((f) => [f.name, f.amount, f.unit])).toEqual([["fried eggs", null, null], ["olive oil", 2, "tsp"], ["toast", null, null]]);
+    const tofu = list("tofu fried in oil", ["tofu fried in oil"]);
+    expect(tofu.map((f) => f.name)).toEqual(["fried tofu", "oil"]);
+    expect(addedFat(tofu[0]!, { name: "Tofu", generic: true })).toBeNull();
+    for (const t of ["tuna in oil", "chicken cooked with no butter", "chicken cooked in butter sauce"]) expect(list(t, [t.split(" ")[0]!]), t).toHaveLength(1);
+  });
+  it("None adds nothing; 1 tsp and 1 tbsp add that much oil, about 40 and 120 kcal (L9)", () => {
     expect(cookingFatLine("none")).toBeNull();
     expect(cookingFatLine("tbsp")!.food.calories).toBe(Math.round(oilAllowance("tbsp").calories));
     expect(cookingFatLine("tsp")!.food.calories).toBe(Math.round(oilAllowance("tsp").calories));

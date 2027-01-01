@@ -12,7 +12,6 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { recipeFromEaten } from "@/utils/mealActions";
 import { cookingFatLine, newLine, savedFood, scannedLine, sizedLine, toBase, withPortions } from "@/utils/mealBuilder";
 import { foodLogForServings, foodLogFromRecipe } from "@/utils/mealTracking";
-import { ESTIMATE_ITEMS, estimate, estimateEntry, itemParts } from "@/utils/quickEstimate";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 import { labelFood, labelForm } from "@/utils/scan/scanFlow";
 import { commonSnackItems, recentSnacks, snackItemFood, snackItemFromRecipe, snackItemFromSaved, snackLogEntry } from "@/utils/snackItems";
@@ -156,23 +155,6 @@ describe("labels", () => {
   });
   it("units", () => {
     expect([toMicroUnit("vitaminD", 400, "IU"), toMicroUnit("vitaminA", 400, "IU"), toMicroUnit("sodium", 0.5, "g"), toMicroUnit("saturatedFat", 500, "mg"), toMicroUnit("folate", 0.2, "mg")]).toEqual([10, null, 500, 0.5, 200]);
-  });
-});
-
-describe("quick estimates", () => {
-  it("every item reports sodium and saturated fat, and a combo's parts add up", () => {
-    for (const i of ESTIMATE_ITEMS) {
-      const parts = itemParts(i, 1);
-      for (const p of parts) expect([i.id, p.micros.sodium != null, p.micros.saturatedFat != null]).toEqual([i.id, true, true]);
-      expect(parts.reduce((a, p) => a + p.kcal, 0)).toBeCloseTo((i.per100g.calories * i.portion.grams) / 100, 5);
-      if (i.parts) expect(i.parts.reduce((a, p) => a + p.portion.grams * p.times, 0)).toBeCloseTo(i.portion.grams, 0);
-    }
-  });
-  it("amount, size, side and oil all count", () => {
-    const e = (extra = {}) => estimateEntry(DATE, "lunch", estimate({ place: "home", main: { id: "hamburger", times: 1 }, size: "regular", sides: [], sauces: [], homeOil: "none", ...extra })!);
-    expect(e().micros!.sodium).toBeGreaterThan(200);
-    expect(e({ main: { id: "hamburger", times: 2 }, size: "large" }).micros!.sodium! / e().micros!.sodium!).toBeCloseTo(3, 3);
-    expect(e({ homeOil: "tbsp" }).micros!.saturatedFat! - e().micros!.saturatedFat!).toBeCloseTo(1.86, 1);
   });
 });
 

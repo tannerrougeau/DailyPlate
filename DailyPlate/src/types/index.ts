@@ -235,7 +235,7 @@ export type MealTrackingStatus = "all" | "half" | "extra" | "skipped" | "custom"
  * portionMultiplier: 0 skipped, 0.5 half, 1 eaten, 1.5 extra. Manual and scan use 1.
  * calories/protein/carbs/fat/fiber: logged amounts, already multiplied.
  */
-/** "estimate": F6/L9 quick estimate. */
+/** "estimate": the quick estimate, in logs from before Item 82. */
 export type FoodLogSource = "recipe" | "manual" | "scan" | "estimate";
 
 /** One food in a log, at the amount eaten. A value its source doesn't report is absent. */
