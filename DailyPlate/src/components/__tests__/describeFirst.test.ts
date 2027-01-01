@@ -125,7 +125,7 @@ describe("Item 64: Describe it comes first", () => {
 
   it("describing again adds to the list and leaves the box empty and ready (S-017)", () => {
     const src = readFileSync(new URL("../MealBuilder.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/async function addDescribed[\s\S]*?setRows\(\(rs\) => \[\s*\.\.\.rs,\s*\.\.\.added\.map/);
+    expect(src).toMatch(/async function addDescribed[\s\S]*?addItems\(refineDescribed\(text, split\)\)[\s\S]*?: \[\.\.\.rs, \.\.\.placed\]/);
     expect(src).toContain('setText((t) => (t === text ? "" : t))');
   });
 

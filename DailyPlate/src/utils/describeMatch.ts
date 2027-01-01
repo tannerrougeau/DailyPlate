@@ -12,12 +12,13 @@ import { foodWords } from "@/utils/foodWords";
 import { nearProtein } from "@/utils/proteinAsk";
 import { dishWords, fitsDish, isChain, isRestaurantFood, plainDishName, restaurantFirst, restaurantName, saysRestaurant, type FatWord } from "@/utils/restaurant";
 import { isIngredientItself } from "@/utils/plainIngredients";
+import { buildFoods, isCombined, joinSandwiches, sandwichBuild, type Build } from "@/utils/sandwich";
 import { FOOD_ITEM_MIN_CONFIDENCE, itemQuery } from "@/utils/scan/scanFlow";
 
 /** Words for a plain food's state, not for another food. "fried", "salad" and "cake" are left out on purpose. */
 const PLAIN_WORDS = new Set(
   foodWords(
-    "whole cooked raw fresh fish fillet filet nfs plain baked broiled or roasted dry heat boneless skinless atlantic pacific farmed wild mixed species",
+    "whole cooked raw fresh fish fillet filet nfs plain regular baked broiled or roasted dry heat boneless skinless atlantic pacific farmed wild mixed species",
   ),
 );
 
@@ -129,8 +130,12 @@ export type CheckedFood = DescribedFood & {
   fat?: FatWord;
   /** The foods listed as parts of one dish: they share one allowance of added fat. */
   part?: boolean;
+  /** USDA's entry for a sandwich's part, when its name alone doesn't say so. */
+  entry?: string;
+  /** A sandwich the AI returned as its parts: only a combined entry of USDA's own is used for it. */
+  split?: boolean;
 };
-type Asked = Pick<CheckedFood, "name" | "brand" | "proteinGrams" | "restaurant">;
+type Asked = Pick<CheckedFood, "name" | "brand" | "proteinGrams" | "restaurant" | "entry">;
 
 /** "42 g protein shake", "two 30-gram protein bars": how many, the grams, and the product's word. */
 const PROTEIN_PRODUCT = /(?:\b(\d+|a|an|one|two|three)\s+)?\b(\d+(?:\.\d+)?)\s*-?\s*(?:g|gr|grams?)\b\s*-?\s*(?:of\s+)?protein\s+([a-z]+)/gi;
@@ -197,14 +202,17 @@ function dishParts(text: string, foods: DescribedFood[]): { dish: string; parts:
 
 /**
  * After the AI's split, before matching (L10):
+ * - a sandwich the AI took apart is one food again, to be built with its bread and spread (see describedOutcome);
  * - a dish with its parts listed is logged as the parts: the dish row becomes its own food ("chicken"), or goes, and
  *   each part is its share of one serving;
  * - "42 g protein shake" is one shake with that much protein;
  * - "a handful of almonds", "a splash of milk": the AI drops these words, so they're read from the text.
  */
-export function refineDescribed(text: string, foods: DescribedFood[]): CheckedFood[] {
+export function refineDescribed(text: string, split: DescribedFood[]): CheckedFood[] {
+  const foods: CheckedFood[] = joinSandwiches(text, split);
   let out: CheckedFood[] = withProtein(text, withDishWords(text, foods));
-  const listed = dishParts(text, foods);
+  // A sandwich joined again already has the foods listed with it.
+  const listed = foods.some((f) => f.split) ? null : dishParts(text, foods);
   /** The dish's own food: "chicken" of a chicken burrito bowl. */
   const ownFood = new Set<CheckedFood>();
   if (listed && out.length > 1) {
@@ -317,6 +325,8 @@ export function describedMatch(
   }
   const saved = results.local.find((f) => isPlainMatch(item.name, f.name) && !isUnaskedSalt(item.name, f));
   if (saved) return saved;
+  const entry = item.entry && results.remote.find((f) => f.source === "usda" && f.sourceId === item.entry);
+  if (entry) return entry;
   if (item.restaurant) {
     // F6: restaurant entries first. A dish without an exact one is offered as choices, not logged as home-style.
     const entries = restaurantFirst(item.name, results.remote).filter(isRestaurantFood);
@@ -337,4 +347,22 @@ export function describedMatch(
     plain[0] ??
     null
   );
+}
+
+/** What a described food's search comes to: the entry, the parts to log instead (L10), or choices for the user. */
+export type DescribedOutcome =
+  | { kind: "match"; food: FoodItem }
+  | { kind: "build"; foods: CheckedFood[] }
+  | { kind: "choices"; results: FoodItem[]; build: Build | null };
+
+export function describedOutcome(item: CheckedFood, results: { local: FoodItem[]; remote: FoodItem[] }): DescribedOutcome {
+  const build = item.brand?.trim() ? null : sandwichBuild(item.name);
+  const match = item.split ? null : describedMatch(item, results);
+  if (match) return { kind: "match", food: match };
+  const offered = readyFirst(item, [...results.local, ...results.remote]);
+  if (!build) return { kind: "choices", results: offered, build };
+  // A sandwich-style name: entries with everything in it, or its parts. Never just the bread.
+  const whole = offered.filter((f) => isCombined(build, f) || (item.restaurant && fitsDish(item.name, f)));
+  const own = item.split ? whole.filter((f) => f.generic) : whole;
+  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: buildFoods(build, item) };
 }
