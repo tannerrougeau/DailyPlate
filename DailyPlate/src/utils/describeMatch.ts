@@ -6,6 +6,7 @@
 import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
 import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
+import { dishName, hasLeftOut, isLeftOut, leftOut, withoutLeftOut, type LeftOut } from "@/utils/describedDish";
 import { sizeParts } from "@/utils/dishParts";
 import { everydayForms, isSauceFor, SAUCE_TBSP, sauceOf, withoutSauce } from "@/utils/everydayForms";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -140,6 +141,10 @@ export type CheckedFood = DescribedFood & {
   offers?: number[];
   /** Tablespoons of sauce a sauced protein gets when its entry has none (B5); 0 when the sauce is listed itself. */
   sauce?: number;
+  /** B6: the dish it's a part of ("Sandwich", "Burrito Bowl"). */
+  dish?: string;
+  /** The foods the description leaves out ("no cheese"), for the parts a sandwich is built from. */
+  leftOut?: LeftOut;
   /** Butter or oil was named with its dish, so a restaurant's added fat isn't added (F6). */
   fatNamed?: boolean;
 };
@@ -195,7 +200,7 @@ const DRINK_OR_SIDE = /\b(fries|chips|soup|coffee|tea|soda|coke|juice|milk|water
 const PARTS_END = /[;\n)]|\.(?!\d)|\b(?:plus|then|also|on the side|a (?:side|glass|bottle) of)\b/i;
 
 /** The words listed as a dish's parts, and the rest of the description; null when no dish lists any of `foods`. */
-function dishParts(text: string, foods: DescribedFood[]): { dish: string; sandwich: string | null; words: string; parts: string[]; rest: string[] } | null {
+function dishParts(text: string, foods: DescribedFood[]): { dish: string; kind: string; sandwich: string | null; words: string; parts: string[]; rest: string[] } | null {
   const m = PARTS_FOLLOW.exec(text);
   if (!m) return null;
   const after = text.slice(m.index + m[0].length);
@@ -207,6 +212,7 @@ function dishParts(text: string, foods: DescribedFood[]): { dish: string; sandwi
   const dish = text.slice(0, m.index).split(/[;.\n]|\b(?:and|plus|then)\b/i).at(-1)!;
   return {
     dish,
+    kind: new RegExp(`${DISH.source}|\\bpaninis?\\b`, "i").exec(m[0])![0],
     sandwich: SANDWICH_DISH.exec(m[0])?.[0] ?? null,
     words: `${dish} ${m[0]} ${list}`,
     parts,
@@ -223,6 +229,17 @@ function dishParts(text: string, foods: DescribedFood[]): { dish: string; sandwi
  * - "a handful of almonds", "a splash of milk": the AI drops these words, so they're read from the text.
  */
 export function refineDescribed(text: string, split: DescribedFood[]): CheckedFood[] {
+  const left = leftOut(text);
+  if (!left) return refine(text, split);
+  const named = split
+    .map((f) => ({ ...f, name: withoutLeftOut(f.name) }))
+    .filter((f) => f.name !== "" && !/^(no|without) [^,]+$/i.test(f.name) && !isLeftOut(f.name, left));
+  return refine(withoutLeftOut(text), named)
+    .filter((f) => f.split || !isLeftOut(f.name, left))
+    .map((f) => ({ ...f, leftOut: left }));
+}
+
+function refine(text: string, split: DescribedFood[]): CheckedFood[] {
   const foods: CheckedFood[] = joinSandwiches(text, withCookingFats(text, split));
   let out: CheckedFood[] = withProtein(text, withDishWords(text, foods));
   // A sandwich joined again already has the foods listed with it.
@@ -299,7 +316,9 @@ export function refineDescribed(text: string, split: DescribedFood[]): CheckedFo
     const v = VAGUE_AMOUNTS[hit.word]!;
     return { ...f, amount: hit.times * v.amount, unit: v.unit, typical: true };
   });
-  const dish = withSauces(sizedFoods, times);
+  // B6: two or more parts are one meal, named after the dish.
+  const ofDish = listed && parts.length > 1 ? dishName(listed.kind, listed.dish) : null;
+  const dish = withSauces(sizedFoods, times).map((f, i) => (ofDish && parts.includes(out[i]!) ? { ...f, dish: ofDish } : f));
   return withNamedFats(text, dish, dish.filter((_, i) => parts.includes(out[i]!)));
 }
 
@@ -406,6 +425,11 @@ export type DescribedOutcome =
 
 export function describedOutcome(item: CheckedFood, results: { local: FoodItem[]; remote: FoodItem[] }): DescribedOutcome {
   const build = item.brand?.trim() ? null : sandwichBuild(item.name);
+  const { leftOut: left } = item;
+  if (left) {
+    const fits = (f: FoodItem) => !hasLeftOut(f.name, item.name, left);
+    results = { local: results.local.filter(fits), remote: results.remote.filter(fits) };
+  }
   const match = item.split ? null : describedMatch(item, results);
   if (match) return { kind: "match", food: match };
   const offered = readyFirst(item, [...results.local, ...results.remote]);
@@ -413,5 +437,5 @@ export function describedOutcome(item: CheckedFood, results: { local: FoodItem[]
   // A sandwich-style name: entries with everything in it, or its parts. Never just the bread.
   const whole = offered.filter((f) => isCombined(build, f) || (item.restaurant && fitsDish(item.name, f)));
   const own = item.split ? whole.filter((f) => f.generic) : whole;
-  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: withDishFat(withSauces(buildFoods(build, item), item.amount ?? 1)).map((f) => (item.fatNamed && f.restaurant ? { ...f, fatNamed: true } : f)) };
+  return own.length > 0 ? { kind: "choices", results: own, build } : { kind: "build", foods: withDishFat(withSauces(buildFoods(build, item), item.amount ?? 1)).filter((f) => !item.leftOut || !isLeftOut(f.name, item.leftOut)).map((f) => (item.fatNamed && f.restaurant ? { ...f, fatNamed: true } : f)) };
 }

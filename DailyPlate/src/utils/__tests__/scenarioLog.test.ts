@@ -1285,7 +1285,7 @@ describe("Describe it, again and again (L10)", () => {
     it("amounts that are written stay; two proteins share one serving; foods with their own size are left alone", () => {
       const f = (name: string, amount: number | null = null, unit: string | null = null) => ({ name, brand: null, amount, unit, confidence: 0.9 });
       const said = [f("salmon", 6, "oz"), f("cucumber", 0.5, "cup"), f("tomato", 2, "slice"), f("shrimp", 5), f("olives", 8), f("egg", 1), f("tortilla", 1)];
-      expect(refineDescribed("poke bowl: 6 oz salmon, 1/2 cup cucumber, 2 slices tomato, 5 shrimp, 8 olives, an egg, a tortilla", [f("poke bowl"), ...said])).toEqual(said);
+      expect(refineDescribed("poke bowl: 6 oz salmon, 1/2 cup cucumber, 2 slices tomato, 5 shrimp, 8 olives, an egg, a tortilla", [f("poke bowl"), ...said])).toEqual(said.map((x) => ({ ...x, dish: "Poke Bowl" })));
       expect(refineDescribed("poke bowl (tuna, salmon, rice)", [f("poke bowl"), f("tuna"), f("salmon"), f("rice")])).toMatchObject([
         { amount: 2, unit: "oz" }, { amount: 2, unit: "oz" }, { amount: 1, unit: "cup" },
       ]);

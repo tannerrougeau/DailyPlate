@@ -269,7 +269,7 @@ function settleAmount(line: BuilderLine): BuilderLine {
   if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
   const byWeight = line.wanted?.grams && line.units.some((o) => o.unit === "g") ? { amount: line.wanted.grams, unit: "g" } : null;
-  const resolved = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
+  const resolved = line.wanted ? dishSlice(line.wanted, wanted.units, resolveAmount(wanted.food, wanted.units, line.wanted)) : null;
   // USDA's only "slice" of French bread is 139 g: a typical amount that weighs far more than it should goes by weight.
   const each = resolved && line.wanted?.typical ? wanted.units.find((o) => o.unit === resolved.unit) : undefined;
   const tooBig = byWeight && each?.grams != null && isCount(each) && each.grams * resolved!.amount > byWeight.amount * 2.5;
@@ -278,6 +278,17 @@ function settleAmount(line: BuilderLine): BuilderLine {
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;
   return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
+}
+
+/** B1: a medium slice of sourdough is twice a sandwich's usual one (B3), so there the size nearest the usual is picked. */
+function dishSlice(wanted: WantedAmount, units: UnitOption[], resolved: { amount: number; unit: string } | null) {
+  const gramsOf = (unit: string) => units.find((o) => o.unit === unit)?.grams ?? 0;
+  const sizes = sliceSizes(units);
+  if (!resolved || !wanted.typical || !wanted.grams || wanted.size || !sizes.some((s) => s.unit === resolved.unit)) return resolved;
+  const each = wanted.grams / resolved.amount;
+  if (gramsOf(resolved.unit) <= each * 2) return resolved;
+  const unit = sizes.reduce((a, b) => (Math.abs(gramsOf(b.unit) - each) < Math.abs(gramsOf(a.unit) - each) ? b : a)).unit;
+  return { amount: resolved.amount, unit };
 }
 
 const ROLL_PIECES = 8;
@@ -420,6 +431,17 @@ export function changeUnit(line: BuilderLine, unit: string): BuilderLine {
   const amount =
     unit === "g" ? Math.max(1, Math.round(v)) : unit === "oz" ? Math.max(0.1, Math.round(v * 10) / 10) : Math.max(0.5, Math.round(v * 2) / 2);
   return { ...line, unit, amount: String(amount) };
+}
+
+/** USDA's small, medium and large slices of a bread, smallest first. */
+export function sliceSizes(units: UnitOption[]): { label: string; unit: string }[] {
+  return units
+    .flatMap((o) => {
+      const size = /^(small|medium|large)\b.*\bslice$/i.exec(o.unit)?.[1];
+      return size && o.grams ? [{ label: `${size.charAt(0).toUpperCase()}${size.slice(1).toLowerCase()} slices`, unit: o.unit, grams: o.grams }] : [];
+    })
+    .sort((a, b) => a.grams - b.grams)
+    .map(({ label, unit }) => ({ label, unit }));
 }
 
 /** The row as eaten, or null while it's loading or has no amount. */

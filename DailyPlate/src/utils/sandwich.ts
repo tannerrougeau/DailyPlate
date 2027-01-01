@@ -7,6 +7,7 @@ import { isMeasured, partKind, sizeParts } from "@/utils/dishParts";
 import { sauceOf } from "@/utils/everydayForms";
 import type { FoodSearchOutcome } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
+import { dishName } from "@/utils/describedDish";
 import { foodWords } from "@/utils/foodWords";
 import { BUTTER_TBSP, SANDWICH_BREAD, SANDWICH_CHEESE, SANDWICH_DELI, SANDWICH_PROTEIN, sandwichPortion, THICK_SPREAD_TBSP } from "@/utils/sandwichPortions";
 
@@ -121,7 +122,7 @@ function fillingsIn(text: string): { said: string; food: Filling }[] | null {
 // ---------- Names ----------
 
 const BREAD = "bagels?|sandwich(?:es)?|wraps?|toasts?|paninis?|panini sandwich(?:es)?";
-const GRAIN = "whole wheat|wheat|white|rye|sourdough|multigrain|pumpernickel";
+const GRAIN = "whole wheat|wheat|white|rye|sourdough|ciabatta|multigrain|pumpernickel";
 /** Toppings of the bread itself, which USDA doesn't tell apart. */
 const PLAIN_BREAD = "plain|everything|sesame(?: seed)?|poppy(?: seed)?|onion";
 const NAME = new RegExp(`^(?:(.+?) )??(?:(${GRAIN}) |(?:${PLAIN_BREAD}) )?(${BREAD})(?: on (${GRAIN})(?: bread| toast)?)?(?: with (.+))?$`);
@@ -152,7 +153,7 @@ function breadPart(kind: BreadKind, grain: string | undefined): BuildPart {
   if (kind === "wrap") return { name: wheat === "whole wheat" ? "whole wheat tortilla" : "flour tortilla", amount: 1, unit: null };
   if (kind === "toast") return { name: wheat ? `toasted ${wheat} bread` : "toast", amount: 1, unit: "slice" };
   // B4: "bread" in a sandwich is sandwich bread, white first and wheat among its choices.
-  return { name: wheat ? `${wheat} bread` : SANDWICH_BREAD_NAME, amount: 2, unit: "slice" };
+  return { name: wheat ? `${wheat} bread` : SANDWICH_BREAD_NAME, ...SANDWICH_BREAD };
 }
 
 /** The parts of a sandwich-style name; null when it isn't one or has a word that isn't a known filling. */
@@ -267,6 +268,7 @@ export function buildFoods(build: Build, whole: Partial<Whole> = {}) {
     unit: p.unit,
     confidence: 1,
     typical: true,
+    ...(build.bread ? { dish: dishName(build.bread) } : {}),
     ...(p.grams ? { grams: round(p.grams * times) } : {}),
     ...(p.entry ? { entry: p.entry } : {}),
     ...(whole.size ? { size: whole.size } : {}),
@@ -296,7 +298,7 @@ function breadOf(named: string | null, dish: string): Pick<SandwichFood, "name" 
   if (/^(hamburger )?buns?$/.test(name)) return { name: "hamburger bun", entry: "2707657", grams: 50, ...one };
   if (/^(white )?rolls?$/.test(name)) return { name: "white roll", entry: "2707654", grams: 50, ...one };
   if (/^(sandwich )?(bread|toast)?$/.test(name)) return { name: SANDWICH_BREAD_NAME, ...SANDWICH_BREAD };
-  if (/\b(bread|toast|sourdough|rye)$/.test(name)) return { name: `${name.replace(/ ?(bread|toast)$/, "").replace(/^wheat$/, "whole wheat")} bread`, ...SANDWICH_BREAD };
+  if (/\b(bread|toast|sourdough|rye|ciabatta|pumpernickel)$/.test(name)) return { name: `${name.replace(/ ?(bread|toast)$/, "").replace(/^wheat$/, "whole wheat")} bread`, ...SANDWICH_BREAD };
   return { name, ...one };
 }
 
@@ -394,8 +396,10 @@ export function joinSandwiches<T extends DescribedFood>(text: string, foods: T[]
   let out: (T & { split?: boolean })[] = foods;
   for (const name of namesIn(text)) {
     const words = foodWords(name);
-    const isBread = (f: T) => new RegExp(`\\b(${BREAD}|bread|tortilla)$`, "i").test(f.name.trim());
-    const mine = out.filter((f) => !f.brand && !f.split && foodWords(f.name).length > 0 && foodWords(f.name).every((w) => words.includes(w)));
+    const isBread = (f: T) => new RegExp(`\\b(${BREAD}|bread|tortilla|${GRAIN})$`, "i").test(f.name.trim());
+    // "Sourdough bread" is the sourdough of "turkey sourdough sandwich".
+    const own = (f: T) => foodWords(f.name.trim().replace(new RegExp(`^(${GRAIN}) bread$`, "i"), "$1"));
+    const mine = out.filter((f) => !f.brand && !f.split && own(f).length > 0 && own(f).every((w) => words.includes(w)));
     const bread = mine.find(isBread);
     if (!bread || mine.length < 2 || mine.some((f) => f !== bread && (f.unit || (f.amount ?? 1) > 1))) continue;
     // Foods it would leave out ("… and bread that was buttered") are its parts too: see sandwichFoods.
