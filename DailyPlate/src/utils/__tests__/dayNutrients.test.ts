@@ -1,16 +1,17 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DayDetailsSheet } from "@/components/DayDetailsSheet";
+import { DayDetailsSheet, MealNutrients } from "@/components/DayDetailsSheet";
 import ingredients from "@/data/ingredients.json";
 import nutrients from "@/data/nutrients.json";
 import estimates from "@/data/quickEstimates.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import { mealFoodParts } from "@/utils/mealNutrients";
-import { dayNutrients, nutrientNumbers, nutrientStatus, partialText, type NutrientRow } from "@/utils/dayNutrients";
+import { dayDetails, dayNutrients, mealAmountText, nutrientNumbers, nutrientStatus, partialText, type NutrientRow } from "@/utils/dayNutrients";
 import { mealFoodNutrition } from "@/utils/mealPortions";
 import { foodLogForServings, foodLogFromRecipe, sumTrackedMacros } from "@/utils/mealTracking";
+import { recipeFromEaten } from "@/utils/mealActions";
 import { MICROS, nutrientLimit, vitaminMineralTarget } from "@/utils/nutrientTargets";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 
@@ -178,10 +179,68 @@ describe("N1, P6: wording", () => {
     expect(nutrientNumbers({ ...r, id: "sodium", logged: 2345.6, planned: 0, target: 2300, limit: true })).toBe("2,346 mg so far · 2,300 mg limit");
   });
   it("the sheet shows all 20 rows, with no judging words or red and green", () => {
-    const rows = dayNutrients({ meals: [meal(banana)], tracking: undefined, snackLogs: [custom()], targets, age: 35, sex: "unspecified" });
-    const html = renderToStaticMarkup(createElement(DayDetailsSheet, { rows, sex: "unspecified", onClose: () => {} }));
+    const details = dayDetails({ meals: [meal(banana)], tracking: undefined, snackLogs: [custom()], targets, age: 35, sex: "unspecified" });
+    const html = renderToStaticMarkup(createElement(DayDetailsSheet, { ...details, sex: "unspecified", onClose: () => {} }));
     expect(html.match(/<li/g)).toHaveLength(20);
     expect(html).toContain("higher target is used");
     expect(html).not.toMatch(/\b(good|bad|poor|great|too much|too little|healthy)\b|(red|green|emerald|rose|amber)-\d/i);
+  });
+});
+
+describe("N1, Item 77: each meal, planned and eaten", () => {
+  const eggs = recipe("eggs", [food("Eggs", 2, "large")]);
+  const of = (input: Partial<Parameters<typeof dayDetails>[0]>) => dayDetails({ meals: [], tracking: undefined, snackLogs: [], targets, age: 35, sex: "female", ...input });
+  const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("planned until it's logged, then eaten next to planned", () => {
+    const m = meal(banana);
+    const before = of({ meals: [m] }).meals[0]!;
+    expect(before).toMatchObject({ label: "Lunch", state: "planned", eaten: null });
+    const after = of({ meals: [m], tracking: { lunch: foodLogForServings(DATE, m, 0.5) } }).meals[0]!;
+    expect(after.state).toBe("eaten");
+    expect(after.planned).toEqual(before.planned);
+    expect(after.eaten!.potassium.amount! / after.planned!.potassium.amount!).toBeCloseTo(0.5);
+    const skipped = of({ meals: [m], tracking: { lunch: foodLogForServings(DATE, m, 0) } }).meals[0]!;
+    expect(skipped).toMatchObject({ state: "skipped", eaten: null, planned: before.planned });
+  });
+
+  it("the meals add up to the day's totals: eaten when logged, planned otherwise", () => {
+    const meals = [meal(eggs, { slot: "breakfast" }), meal(banana), meal(recipeLibrary[0]!, { slot: "dinner" })];
+    const { meals: list, rows } = of({ meals, tracking: { breakfast: foodLogForServings(DATE, meals[0]!, 1.5) }, snackLogs: [custom({ slot: "snack" }), custom()] });
+    expect(list.map((m) => m.label)).toEqual(["Breakfast", "Lunch", "Dinner", "Snack", "Extra meal"]);
+    for (const r of rows) {
+      const sum = list.reduce((a, m) => a + ((m.state === "eaten" ? m.eaten : m.planned)?.[r.id].amount ?? 0), 0);
+      expect(sum, r.id).toBeCloseTo(r.logged + r.planned, 5);
+    }
+  });
+
+  it("something else eaten: named, with the plan next to it while the plan still has it", () => {
+    const other = of({ meals: [meal(banana)], tracking: { lunch: foodLogFromRecipe(DATE, "lunch", eggs) }, findRecipe: (id) => (id === "eggs" ? eggs : undefined) }).meals[0]!;
+    expect(other).toMatchObject({ name: "eggs", insteadOf: "bananas", state: "eaten" });
+    expect(other.planned!.potassium.amount).toBeGreaterThan(800);
+    // Described in Swap: the plan now holds what was eaten, so it isn't shown as planned.
+    const entry = custom({ slot: "lunch" });
+    const swapped = of({ meals: [meal(recipeFromEaten(entry, "lunch"))], tracking: { lunch: entry } }).meals[0]!;
+    expect(swapped).toMatchObject({ name: "Sushi", planned: null, state: "eaten" });
+    expect(swapped.eaten!.calories.amount).toBe(500);
+  });
+
+  it("a nutrient nothing reports is a dash, some of it a +, never 0", () => {
+    const sushi = of({ snackLogs: [custom()] }).meals[0]!;
+    expect([mealAmountText("iron", "mg", sushi.eaten!.iron), mealAmountText("fiber", "g", sushi.eaten!.fiber), mealAmountText("iron", "mg", undefined)]).toEqual(["–", "–", "–"]);
+    const mixed = of({ meals: [meal(recipe("mixed", [food("Banana", 118, "g"), food("Mystery paste", 1, "serving")], { calories: 400 }))] }).meals[0]!;
+    expect(mealAmountText("potassium", "mg", mixed.planned!.potassium)).toMatch(/^\d+\+ mg$/);
+  });
+
+  it("the sheet lists the meals, then the day's totals; a meal opens to all 20 nutrients", () => {
+    const m = meal(banana);
+    const details = of({ meals: [m], tracking: { lunch: foodLogForServings(DATE, m, 1) }, snackLogs: [custom()] });
+    const html = text(renderToStaticMarkup(createElement(DayDetailsSheet, { ...details, sex: "female", onClose: () => {} })));
+    const at = ["Meals", "Lunch bananas", "Planned Eaten", "Calories 209 kcal 209 kcal", "Extra meal Sushi", "totals", "So far", "Calories and macros", "Minerals"].map((t) => html.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    const open = renderToStaticMarkup(createElement(MealNutrients, { meal: details.meals[0]!, rows: details.rows, startOpen: true }));
+    expect(open.match(/<tr/g)).toHaveLength(21);
+    expect(text(open)).toMatch(/Potassium (\S+) mg \1 mg/);
   });
 });

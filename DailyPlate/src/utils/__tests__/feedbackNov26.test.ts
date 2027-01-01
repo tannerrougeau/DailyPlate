@@ -88,6 +88,7 @@ describe("Dropdowns open in place", () => {
   it("every dropdown header in the app uses keepInPlace", () => {
     const files = [
       "components/CheckInSheet.tsx",
+      "components/DayDetailsSheet.tsx",
       "components/FoodSearchPanel.tsx",
       "components/MealBuilder.tsx",
       "components/MealCard.tsx",
