@@ -41,7 +41,7 @@ import {
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
 import { applyGoalPortions, loggedFixedNutrition, samePortions } from "@/utils/mealPortions";
-import { recipeFromEaten } from "@/utils/mealActions";
+import { isEatenInstead, recipeFromEaten } from "@/utils/mealActions";
 import {
   MAIN_MEALS,
   MEAL_CEILING_SHARE,
@@ -2216,6 +2216,9 @@ export const useAppStore = create<AppState>()(
         const { recipeId: _r, variationId: _v, ...rest } = entry;
         const logged: MealTrackingEntry = { ...rest, slot, date: dateKey, source: entry.source === "recipe" ? "manual" : entry.source };
         const eaten: PlannedMeal = { slot, recipe: recipeFromEaten(logged, slot), scale: 1, beverageId: planned.beverageId };
+        // N1: what was planned stays next to it. Describing again keeps the first plan, not the last thing eaten.
+        const original = isEatenInstead(planned.recipe) ? planned.original : planned;
+        if (original) eaten.original = original;
         set((s) => setDayMeals(s, dateKey, base.map((m) => (m.slot === slot ? eaten : m))));
         get().setMealTracking(dateKey, slot, logged);
         return previous;

@@ -1,6 +1,7 @@
 import "@/test/pinnedClock";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { PlannedMeal } from "@/types";
+import type { MealTrackingEntry, PlannedMeal } from "@/types";
+import { recipeFromEaten } from "@/utils/mealActions";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { toDateKey } from "@/utils/date";
 
@@ -192,5 +193,31 @@ describe("Item 77: saves from before tracking-only meals", () => {
     const saved = useAppStore.getState().saveTrackingMeal({ name: "Bagel", slot: "breakfast", lines: usdaRows });
     await useAppStore.persist.rehydrate();
     expect(useAppStore.getState().savedSnacks).toEqual([legacyState.state.savedSnacks[0], JSON.parse(JSON.stringify(saved))]);
+  });
+});
+
+describe("Item 78: meals described in Swap", () => {
+  const entry = { status: "custom", note: "Sushi", loggedAt: "2026-12-30T12:00:00.000Z", date: yesterday, slot: "lunch", source: "manual", portionMultiplier: 1, calories: 500, protein: 20, carbs: 60, fat: 15, fiber: 3 } as MealTrackingEntry;
+  const described = { slot: "lunch", recipe: recipeFromEaten(entry, "lunch"), scale: 1, beverageId: "water" };
+
+  /** Loads a save with this lunch on yesterday, as the phone would at startup. */
+  const reload = async (lunch: unknown) => {
+    const saved = JSON.parse(localStorage.getItem("dailyplate-storage")!);
+    saved.state.dailyPlans[yesterday] = [lunch];
+    saved.state.mealTracking = { ...saved.state.mealTracking, [yesterday]: { lunch: entry } };
+    localStorage.setItem("dailyplate-storage", JSON.stringify(saved));
+    await useAppStore.persist.rehydrate();
+    return JSON.parse(JSON.stringify(mealsOn(yesterday)));
+  };
+
+  it("a save from before the plan kept the original loads unchanged", async () => {
+    const old = JSON.parse(JSON.stringify(described));
+    expect(await reload(old)).toEqual([old]);
+    expect(JSON.parse(JSON.stringify(useAppStore.getState().mealTracking[yesterday]))).toEqual({ lunch: JSON.parse(JSON.stringify(entry)) });
+  });
+
+  it("one with the original keeps it", async () => {
+    const withPlan = JSON.parse(JSON.stringify({ ...described, original: { ...legacyMeal("lunch", "Chicken Burrito Bowl"), daySize: 0.5 } }));
+    expect(await reload(withPlan)).toMatchObject([withPlan]);
   });
 });

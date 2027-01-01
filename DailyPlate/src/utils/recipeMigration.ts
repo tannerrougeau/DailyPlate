@@ -76,7 +76,12 @@ export function migratePlannedMeal(
     mapping?.variationId ??
     (meal.selectedVariationId === "premier-packaged" ? "rtd-packaged" : meal.selectedVariationId);
   const selectedVariationId = resolveVariationId(recipe, requestedVariation);
-  return { ...meal, recipe, selectedVariationId };
+  return {
+    ...meal,
+    recipe,
+    selectedVariationId,
+    ...(meal.original ? { original: migratePlannedMeal(meal.original, userRecipes) } : {}),
+  };
 }
 
 export function migratePlannedMeals(
