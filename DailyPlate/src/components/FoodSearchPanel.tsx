@@ -12,6 +12,7 @@ import {
   type FoodSearchOutcome,
 } from "@/utils/foodSearch";
 import { recentSnacks } from "@/utils/snackItems";
+import { buildLabel, offeredBuild, type Build } from "@/utils/sandwich";
 import { keepInPlace } from "@/utils/scrollAnchor";
 
 /**
@@ -24,8 +25,11 @@ export function FoodSearchPanel({
   startWithManual,
   secondary,
   noLabel,
+  onBuild,
 }: {
   onPick: (food: FoodItem) => void;
+  /** Add several foods at once: "Build it: Bagel + Smoked salmon + Cream cheese" (L10). Without it, no such row. */
+  onBuild?: (build: Build) => void;
   /** Search this right away (scan suggestions, "Search instead"). */
   initialQuery?: string;
   /** Open "Enter from a label" right away. */
@@ -40,13 +44,17 @@ export function FoodSearchPanel({
   const [query, setQuery] = useState(initialQuery ?? "");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<FoodSearchOutcome | null>(null);
+  /** The words the results are for. */
+  const [searched, setSearched] = useState("");
   const [manualOpen, setManualOpen] = useState(Boolean(startWithManual));
 
   async function submit(q = query) {
     if (!q.trim()) return;
     setBusy(true);
     try {
-      setOutcome(await searchFoods(q, { myFoods, recent: recentSnacks(snackLogs, 20) }));
+      const found = await searchFoods(q, { myFoods, recent: recentSnacks(snackLogs, 20) });
+      setOutcome(found);
+      setSearched(q);
     } finally {
       setBusy(false);
     }
@@ -56,11 +64,6 @@ export function FoodSearchPanel({
     if (initialQuery?.trim()) void submit(initialQuery);
     // Run once for the query the panel opened with.
   }, []);
-
-  const usda = outcome?.remote.filter((f) => f.source === "usda") ?? [];
-  const off = outcome?.remote.filter((f) => f.source === "off") ?? [];
-  const nothing =
-    outcome && outcome.local.length === 0 && outcome.remote.length === 0 && !outcome.offline && !outcome.failed;
 
   return (
     <div>
@@ -92,16 +95,53 @@ export function FoodSearchPanel({
         </button>
       </form>
 
-      {outcome?.offline && <p className="mt-2 text-xs text-amber-800">{OFFLINE_MESSAGE}</p>}
-      {outcome?.failed && <p className="mt-2 text-xs text-amber-800">{SEARCH_FAILED_MESSAGE}</p>}
-      {nothing && <p className="mt-2 text-xs text-slate-500">No matches. Try other words, or enter it from the label.</p>}
-
-      <FoodGroup title="My foods" foods={outcome?.local ?? []} onPick={onPick} />
-      <FoodGroup title="USDA FoodData Central" foods={usda} onPick={onPick} />
-      <FoodGroup title="Open Food Facts" foods={off} onPick={onPick} credit="Data: Open Food Facts" />
+      {outcome && <FoodResults query={searched} outcome={outcome} onPick={onPick} onBuild={onBuild} />}
 
       {!noLabel && <LabelEntry open={manualOpen} onToggle={() => setManualOpen((o) => !o)} onPick={onPick} className="mt-3 text-xs" />}
     </div>
+  );
+}
+
+/** A search's results: "Build it" first, then saved foods, USDA and Open Food Facts. */
+export function FoodResults({
+  query,
+  outcome,
+  onPick,
+  onBuild,
+}: {
+  query: string;
+  outcome: FoodSearchOutcome;
+  onPick: (food: FoodItem) => void;
+  onBuild?: (build: Build) => void;
+}) {
+  const build = onBuild ? offeredBuild(query, outcome) : null;
+  const usda = outcome.remote.filter((f) => f.source === "usda");
+  const off = outcome.remote.filter((f) => f.source === "off");
+  const nothing = !build && outcome.local.length === 0 && outcome.remote.length === 0 && !outcome.offline && !outcome.failed;
+  return (
+    <>
+      {outcome.offline && <p className="mt-2 text-xs text-amber-800">{OFFLINE_MESSAGE}</p>}
+      {outcome.failed && <p className="mt-2 text-xs text-amber-800">{SEARCH_FAILED_MESSAGE}</p>}
+      {nothing && <p className="mt-2 text-xs text-slate-500">No matches. Try other words, or enter it from the label.</p>}
+      {build && <BuildRow build={build} onBuild={() => onBuild?.(build)} />}
+      <FoodGroup title="My foods" foods={outcome.local} onPick={onPick} />
+      <FoodGroup title="USDA FoodData Central" foods={usda} onPick={onPick} />
+      <FoodGroup title="Open Food Facts" foods={off} onPick={onPick} credit="Data: Open Food Facts" />
+    </>
+  );
+}
+
+/** "Build it: Bagel + Smoked salmon + Cream cheese": adds the parts at typical amounts. */
+export function BuildRow({ build, onBuild }: { build: Build; onBuild: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onBuild}
+      className="mt-2 flex min-h-[52px] w-full flex-col justify-center rounded-xl border border-[#2563EB] px-3 py-1.5 text-left hover:bg-blue-50"
+    >
+      <span className="break-words text-sm font-semibold text-[#2563EB]">Build it: {buildLabel(build)}</span>
+      <span className="text-xs text-slate-500">Adds each at a typical amount to check</span>
+    </button>
   );
 }
 

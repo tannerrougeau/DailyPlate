@@ -1,6 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { Mic, Square, X } from "lucide-react";
-import { FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
+import { BuildRow, FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
@@ -8,7 +8,7 @@ import { addedMealEntry, eatenFromPot, linesTotal, recipeFromAddedMeal, type Add
 import { unsureChoices } from "@/utils/brandMatch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import { shortName } from "@/utils/foodName";
-import { describedMatch, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
+import { describedOutcome, describedQueries, describedQuery, mergeResults, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodLogFromRecipe } from "@/utils/mealTracking";
@@ -35,6 +35,7 @@ import {
   type WantedAmount,
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
+import { buildFoods, type Build } from "@/utils/sandwich";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { SNACK_FOOD } from "@/utils/snackItems";
 import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
@@ -42,7 +43,7 @@ import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening
 type Row =
   | { kind: "food"; key: string; line: BuilderLine }
   /** A described food without a sure match: results null while searching. */
-  | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean };
+  | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean; build?: Build | null };
 
 /** Lets the sheet's scan add its foods to the list. */
 export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
@@ -185,26 +186,35 @@ export function MealBuilder({
   useImperativeHandle(ref, () => ({ addScanned, hasFoods: () => rows.length > 0 }));
 
   async function addDescribed(split: DescribedFood[], text: string) {
-    const items = refineDescribed(text, split);
+    await addItems(refineDescribed(text, split));
+  }
+
+  /** Foods to look up, added to the list, or in place of the row `replace` (a sandwich's parts). */
+  async function addItems(items: CheckedFood[], replace?: string) {
     const added = items.map((item) => ({ key: newKey(), item }));
     const dishKey = added.find((a) => a.item.part)?.key ?? "";
     if (added.length > 0) setShow([added[0]!.key, added.at(-1)!.key]);
-    // Always added to the list, never replacing it.
-    setRows((rs) => [
-      ...rs,
-      ...added.map(({ key, item }): Row => ({ kind: "unsure", key, item, dishKey, results: null, searching: false })),
-    ]);
+    const placed = added.map(({ key, item }): Row => ({ kind: "unsure", key, item, dishKey, results: null, searching: false }));
+    // Always added to the list, never replacing it. A row removed meanwhile stays removed.
+    setRows((rs) => (replace ? rs.flatMap((r) => (r.key === replace ? placed : [r])) : [...rs, ...placed]));
     await Promise.all(
       added.map(async ({ key, item }) => {
         const out = mergeResults(await Promise.all(describedQueries(item).map((q) => searchFoods(q, { myFoods, brand: item.brand }))));
-        const match = describedMatch(item, out);
-        if (match) placeDescribed(key, match, item, dishKey);
+        const found = describedOutcome(item, out);
+        if (found.kind === "match") placeDescribed(key, found.food, item, dishKey);
+        else if (found.kind === "build") await addItems(found.foods, key);
         else {
-          const results = readyFirst(item, [...out.local, ...out.remote]);
-          setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, searching: results.length === 0 } : r)));
+          const { results, build } = found;
+          setRows((rs) => rs.map((r) => (r.key === key && r.kind === "unsure" ? { ...r, results, build, searching: results.length === 0 } : r)));
         }
       }),
     );
+  }
+
+  /** "Build it" in the search: its parts join the list. */
+  function addBuild(build: Build) {
+    void addItems(buildFoods(build));
+    setSearchKey((k) => k + 1);
   }
 
   const foodRows = rows.flatMap((r) => (r.kind === "food" ? [r.line] : []));
@@ -289,6 +299,8 @@ export function MealBuilder({
                 key={r.key}
                 item={r.item}
                 results={r.results}
+                build={r.build ?? null}
+                onBuild={(build) => void addItems(buildFoods(build, r.item), r.key)}
                 searching={r.searching}
                 onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: true } : x)))}
                 onPick={(f) => placeDescribed(r.key, f, r.item, r.dishKey)}
@@ -351,7 +363,7 @@ export function MealBuilder({
       )}
 
       {otherWays?.({ hasFoods: rows.length > 0, addFood })}
-      <FoodSearchPanel key={searchKey} onPick={addFood} secondary noLabel={!snack} />
+      <FoodSearchPanel key={searchKey} onPick={addFood} onBuild={addBuild} secondary noLabel={!snack} />
       {rows.length === 0 && below}
 
       {rows.length > 0 && (
@@ -714,6 +726,8 @@ function FoodRow({
 function UnsureRow({
   item,
   results,
+  build,
+  onBuild,
   searching,
   onSearch,
   onPick,
@@ -721,6 +735,9 @@ function UnsureRow({
 }: {
   item: CheckedFood;
   results: FoodItem[] | null;
+  /** The parts of a sandwich-style name, offered after its combined entries. */
+  build: Build | null;
+  onBuild: (build: Build) => void;
   searching: boolean;
   onSearch: () => void;
   onPick: (food: FoodItem) => void;
@@ -744,6 +761,7 @@ function UnsureRow({
           {unsureChoices(item, results).map((f) => (
             <Choice key={f.id} food={f} item={item} onPick={() => onPick(f)} />
           ))}
+          {build && <BuildRow build={build} onBuild={() => onBuild(build)} />}
           <div className="flex flex-wrap gap-x-4">
             <button type="button" onClick={onSearch} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
               Search for something else
@@ -765,7 +783,7 @@ function UnsureRow({
       )}
       {searching && (
         <div className="mt-2">
-          <FoodSearchPanel initialQuery={fromLabel ? undefined : describedQuery(item)} startWithManual={fromLabel} onPick={onPick} />
+          <FoodSearchPanel initialQuery={fromLabel ? undefined : describedQuery(item)} startWithManual={fromLabel} onPick={onPick} onBuild={onBuild} />
         </div>
       )}
     </li>

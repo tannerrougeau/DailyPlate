@@ -14,11 +14,13 @@ import usdaDescribe67 from "@/server/__tests__/fixtures/usdaDescribe67.json";
 import usdaDishParts75 from "@/server/__tests__/fixtures/usdaDishParts75.json";
 import usdaProtein75 from "@/server/__tests__/fixtures/usdaProtein75.json";
 import usdaRestaurant75 from "@/server/__tests__/fixtures/usdaRestaurant75.json";
+import usdaSandwich76 from "@/server/__tests__/fixtures/usdaSandwich76.json";
 import usdaSearch56 from "@/server/__tests__/fixtures/usdaSearch56.json";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { brandProducts, isBrand, unsureChoices } from "@/utils/brandMatch";
-import { describedMatch, describedQueries, describedQuery, isUnready, mergeResults, readyFirst, refineDescribed } from "@/utils/describeMatch";
+import { describedMatch, describedOutcome, describedQueries, describedQuery, isUnready, mergeResults, readyFirst, refineDescribed } from "@/utils/describeMatch";
 import { addedFatLine, asksCookingFat, chooseSize, editedLine, isFarTooSmall, newLine, resolveAmount, sizedLine, unitOptions, withPortions } from "@/utils/mealBuilder";
+import { buildFoods, buildLabel, isCombined, offeredBuild, sandwichBuild, searchBuild } from "@/utils/sandwich";
 import { repeatLimitFor, type GenerateOptions } from "@/utils/generateDayPlan";
 import { manualFood, searchFoods, searchLocal } from "@/utils/foodSearch";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -1104,7 +1106,7 @@ describe("S-019 (L1, D4): a light breakfast logged as something eaten instead", 
 
 describe("Describe it, again and again (L10)", () => {
   // Real USDA responses (Dec 23, 2026), replayed by query and request type, and food details by ID.
-  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75, ...usdaProtein75, ...usdaRestaurant75 } as unknown as Record<string, unknown>;
+  const recorded = { ...usdaDescribe66, ...usdaDescribe67, ...usdaDishParts75, ...usdaProtein75, ...usdaRestaurant75, ...usdaSandwich76 } as unknown as Record<string, unknown>;
   const usda = (async (url: string | URL, init?: RequestInit) => {
     const id = String(url).match(/\/food\/(\d+)/)?.[1];
     if (id) return Response.json(recorded[`food/${id}`] ?? { foodPortions: [] });
@@ -1432,6 +1434,112 @@ describe("Describe it, again and again (L10)", () => {
       const half = withPortions(newLine("k", g("Chicken sandwich"), { amount: 1, unit: null, name: "chicken sandwich" }), [{ label: "1 sandwich", grams: 60 }]);
       expect(isFarTooSmall({ amount: 1, unit: null, name: "chicken sandwich" }, half)).toBe(true);
       expect(isFarTooSmall({ amount: 1, unit: null, name: "chicken sandwich" }, withPortions(newLine("k", g("Chicken sandwich"), { amount: 1, unit: null, name: "chicken sandwich" }), []))).toBe(false);
+    });
+  });
+
+  describe("S-025 (L10): smoked salmon bagel", () => {
+    type Item = ReturnType<typeof refineDescribed>[number];
+    const f = (name: string, amount: number | null = 1, unit: string | null = null, brand: string | null = null) => ({ name, brand, amount, unit, confidence: 0.9 });
+    const search = async (q: string) => ({ local: [], remote: (await searchRemote(q, "KEY", usda)).results, offline: false });
+    /** As the list does it: each food's entry, or a sandwich's parts looked up in turn. */
+    const logged = async (item: Item): Promise<{ item: Item; line: ReturnType<typeof newLine> | null }[]> => {
+      const out = describedOutcome(item, mergeResults(await Promise.all(describedQueries(item).map(search))));
+      if (out.kind === "build") return (await Promise.all(out.foods.map(logged))).flat();
+      return [{ item, line: out.kind === "match" ? await row(out.food, item) : null }];
+    };
+    const describeAll = async (text: string, split: Item[]) => (await Promise.all(refineDescribed(text, split).map(logged))).flat();
+    const parts = (q: string) => searchBuild(q)?.parts.map((p) => [p.name, p.amount, p.unit]);
+
+    it("typed: no entry is all of it, so Build it is offered above the plain bagels", async () => {
+      const found = await search("smoked salmon bagel");
+      expect(found.remote.some((x) => x.name === "Bagel")).toBe(true);
+      // 2 oz of seasoned salmon has all the words, but 70 kcal isn't a bagel.
+      expect(found.remote.some((x) => x.name === "Everything Bagel Smoked Nova Salmon")).toBe(true);
+      expect(buildLabel(offeredBuild("smoked salmon bagel", found)!)).toBe("Bagel + Smoked salmon + Cream cheese");
+      expect(offeredBuild("smoked salmon bagel", { ...found, failed: true })).toBeNull();
+      expect(offeredBuild("bagel", await search("bagel"))).toBeNull();
+    });
+
+    it("typed: an entry with all the words is used instead", async () => {
+      expect(offeredBuild("turkey sandwich", await search("turkey sandwich"))).toBeNull();
+      const lox = { ...manualFood({ name: "Bagel with lox and cream cheese", servingLabel: "1 bagel", calories: 430, protein: 22 }), source: "usda" as const };
+      expect(offeredBuild("lox bagel", { local: [], remote: [lox], offline: false })).toBeNull();
+      expect(offeredBuild("smoked salmon bagel", { local: [], remote: [lox], offline: false })).toBeNull();
+    });
+
+    it.each<[string, Item[]]>([
+      ["as one food", [f("smoked salmon bagel")]],
+      ["split in two", [f("bagel"), f("smoked salmon", null)]],
+      ["split the other way", [f("smoked salmon", null), f("bagel")]],
+    ])("described, the AI gives it %s: the three parts at typical amounts, marked to check", async (_, split) => {
+      const rows = await describeAll("smoked salmon bagel", split);
+      expect(rows.map(({ line }) => [line!.food.sourceId, line!.amount, line!.unit, line!.typical])).toEqual([
+        ["2707684", "1", "regular", true],
+        ["2706292", "2", "oz", true],
+        ["2705760", "2", "tbsp", true],
+      ]);
+      const total = rows.reduce((sum, r) => sum + kcal(r.line!), 0);
+      expect(total).toBeGreaterThan(400);
+      expect(total).toBeLessThan(500);
+    });
+
+    it("described with the spread and another food: no part twice, the other food as it was", () => {
+      const coffee = f("coffee");
+      const out = refineDescribed("a bagel with smoked salmon and cream cheese and a coffee", [f("bagel"), f("smoked salmon", null), f("cream cheese", null), coffee]);
+      expect(out).toHaveLength(2);
+      expect(out[1]).toEqual(coffee);
+      expect(sandwichBuild(out[0]!.name)!.parts.map((p) => p.name)).toEqual(["bagel", "smoked salmon", "cream cheese"]);
+    });
+
+    it("amounts the user wrote are kept, and foods only eaten together stay apart", () => {
+      const own = [f("bagel"), f("smoked salmon", 3, "oz")];
+      expect(refineDescribed("bagel with 3 oz smoked salmon", own)).toEqual(own);
+      const apart = [f("eggs", 2), f("toast", 1, "slice")];
+      expect(refineDescribed("2 eggs and toast", apart)).toEqual(apart);
+      expect(refineDescribed("turkey, toast", [f("turkey"), f("toast")])).toEqual([f("turkey"), f("toast")]);
+    });
+
+    it("a combined entry of USDA's is offered, with the parts as another choice", async () => {
+      const out = describedOutcome(f("turkey sandwich"), await search("turkey sandwich"));
+      expect(out).toMatchObject({ kind: "choices", build: { bread: "sandwich" } });
+      expect(out.kind === "choices" && out.results.slice(0, 2).map((x) => x.name)).toEqual(["Turkey sandwich on wheat", "Turkey sandwich on white"]);
+    });
+
+    it("every part of these is found in USDA", async () => {
+      for (const name of ["bacon egg and cheese bagel", "roast beef panini"]) {
+        const rows = await describeAll(name, [f(name)]);
+        expect(rows.length, name).toBe(name.startsWith("bacon") ? 4 : 3);
+        expect(rows.every((r) => r.line?.typical && sizedLine(r.line)), name).toBe(true);
+      }
+    });
+
+    it.each<[string, unknown[] | undefined]>([
+      ["turkey bagel", [["bagel", 1, null], ["deli turkey", 2, "oz"], ["mayonnaise", 1, "tbsp"]]],
+      ["roast beef panini", [["white bread", 2, "slice"], ["deli roast beef", 2, "oz"], ["mayonnaise", 1, "tbsp"]]],
+      ["chicken wrap", [["flour tortilla", 1, null], ["grilled chicken", 4, "oz"]]],
+      ["steak sandwich on rye", [["rye bread", 2, "slice"], ["steak", 4, "oz"]]],
+      ["avocado toast", [["toast", 1, "slice"], ["avocado", 0.25, "cup"]]],
+      ["peanut butter toast", [["toast", 1, "slice"], ["peanut butter", 2, "tbsp"]]],
+      ["turkey sandwich with mustard", [["white bread", 2, "slice"], ["deli turkey", 2, "oz"], ["mustard", 1, "tbsp"]]],
+      ["ham sandwich without mayo", [["white bread", 2, "slice"], ["ham", 2, "oz"]]],
+      ["lox on a bagel", [["bagel", 1, null], ["smoked salmon", 2, "oz"], ["cream cheese", 2, "tbsp"]]],
+      ["rice and beans", [["rice", 1, "cup"], ["beans", 0.25, "cup"]]],
+      ...["bagel", "everything bagel", "egg bagel", "whole wheat toast", "french toast", "ice cream sandwich", "breakfast sandwich", "mac and cheese", "smoked salmon", "kodiak toast"].map((q): [string, undefined] => [q, undefined]),
+    ])("%s", (q, want) => expect(parts(q)).toEqual(want));
+
+    it("two sandwiches are twice the parts; only cooked meat takes a restaurant's oil", () => {
+      const turkey = sandwichBuild("turkey sandwich")!;
+      expect(buildFoods(turkey, f("turkey sandwich", 2)).map((p) => p.amount)).toEqual([4, 4, 2]);
+      expect(buildFoods(turkey, { ...f("x"), restaurant: true }).some((p) => "restaurant" in p)).toBe(false);
+      expect(buildFoods(sandwichBuild("chicken panini")!, { ...f("x"), restaurant: true })[1]).toMatchObject({ name: "grilled chicken", restaurant: true });
+    });
+
+    it("crackers, seasonings and other sandwiches aren't the combined entry", () => {
+      const food = (name: string, calories = 300): FoodItem => ({ id: name, source: "usda", sourceId: name, name, servingLabel: "1 pack (90 g)", servingGrams: 90, calories, protein: 5, generic: false });
+      expect(isCombined(sandwichBuild("peanut butter toast")!, food("Toast & Peanut Butter Sandwich Crackers"))).toBe(false);
+      expect(isCombined(sandwichBuild("avocado toast")!, food("Avocado Toast Seasoning Blend", 0))).toBe(false);
+      expect(isCombined(sandwichBuild("ham sandwich")!, food("Turkey and ham sandwich"))).toBe(false);
+      expect(isCombined(sandwichBuild("avocado toast")!, food("Avocado Toast", 260))).toBe(true);
     });
   });
 

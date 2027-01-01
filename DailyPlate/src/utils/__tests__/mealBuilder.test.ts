@@ -3,7 +3,7 @@ import { commonFormItems, normalizeUsda, rankAndDedupe, searchUsda, setOffRetryM
 import type { DescribedFood } from "@/server/describe/types";
 import type { DayMealTracking, PlannedMeal } from "@/types";
 import { addedMealEntry, linesTotal, recipeFromAddedMeal, roleOfFood } from "@/utils/addedMeal";
-import { describedMatch, describedQueries, describedQuery, isPlainMatch, mergeResults, refineDescribed } from "@/utils/describeMatch";
+import { describedMatch, describedOutcome, describedQueries, describedQuery, isPlainMatch, mergeResults, refineDescribed } from "@/utils/describeMatch";
 import { queryKey } from "@/utils/foodWords";
 import commonForms from "@/data/commonForms.json";
 import { describeMeal } from "@/utils/describeClient";
@@ -323,8 +323,13 @@ describe("L10: a dish with its parts listed is logged as the parts", () => {
   it("a dish with no food of its own, or whose food is listed, goes", () => {
     const out = refineDescribed("salad with chicken and avocado", [f("salad"), f("chicken"), f("avocado")]);
     expect(out.map((x) => x.name)).toEqual(["chicken", "avocado"]);
-    const listed = refineDescribed("chicken sandwich with chicken, lettuce and mayo", [f("chicken sandwich"), f("chicken"), f("lettuce"), f("mayo")]);
-    expect(listed.map((x) => x.name)).toEqual(["chicken", "lettuce", "mayo"]);
+    // A sandwich keeps its bread (S-025), and the chicken listed twice is there once.
+    const [listed, ...others] = refineDescribed("chicken sandwich with chicken, lettuce and mayo", [f("chicken sandwich"), f("chicken"), f("lettuce"), f("mayo")]);
+    expect(others).toEqual([]);
+    expect(describedOutcome(listed!, { local: [], remote: [] })).toMatchObject({
+      kind: "build",
+      foods: [{ name: "white bread" }, { name: "grilled chicken" }, { name: "lettuce" }, { name: "mayonnaise" }],
+    });
   });
 });
 
