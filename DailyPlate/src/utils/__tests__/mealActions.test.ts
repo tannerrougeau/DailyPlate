@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { MealSlotId, MealTrackingEntry } from "@/types";
 import { isEatenInstead, mealCardActions, recipeFromEaten } from "@/utils/mealActions";
 import { foodLogForServings } from "@/utils/mealTracking";
+import { groceriesFromMeals } from "@/utils/grocery";
 import { mealFoodNutrition } from "@/utils/mealPortions";
 import { loadStore } from "@/store/__tests__/storeHelpers";
 
@@ -91,6 +92,28 @@ describe("Swap: describing what you're having (store)", () => {
     useAppStore.getState().restoreDay(today, previous.meals, previous.tracking);
     expect(day().find((m) => m.slot === "breakfast")!.recipe.id).toBe(planned.recipe.id);
     expect(useAppStore.getState().mealTracking[today]?.breakfast).toBeUndefined();
+  });
+
+  it("Item 78: the original plan is kept, also when it's described twice; groceries don't read it", () => {
+    const { useAppStore } = store;
+    const today = useAppStore.getState().todayDateKey;
+    expect(useAppStore.getState().generateDay(today).ok).toBe(true);
+    const planned = day().find((m) => m.slot === "breakfast")!;
+    const describe2 = (note: string) => {
+      useAppStore.getState().ateSomethingElse(today, "breakfast", { ...eggsAndToast(today), note });
+      return day().find((m) => m.slot === "breakfast")!;
+    };
+    const first = describe2("Eggs and toast");
+    expect(first.original).toEqual(planned);
+    expect(groceriesFromMeals([first], 1)).toEqual([]);
+    const second = describe2("Pancakes");
+    expect(second.recipe.name).toBe("Pancakes");
+    expect(second.original).toEqual(planned);
+    expect(second.original!.original).toBeUndefined();
+    // Re-sizing the rest of the day leaves it alone.
+    const t = useAppStore.getState().targets;
+    useAppStore.setState({ targets: { ...t, calories: t.calories - 300 } });
+    expect(day().find((m) => m.slot === "breakfast")!.original).toEqual(planned);
   });
 
   it("is refused for other days (D8)", () => {

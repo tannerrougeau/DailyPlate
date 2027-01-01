@@ -471,3 +471,23 @@ describe("Item 77: a tracking-only meal syncs (L9)", () => {
     expect(toUnits({ ...defaults(), ...back } as never)["savedSnack|m1"]).toEqual(bagel);
   });
 });
+
+describe("Item 78: a meal described in Swap syncs with its original plan", () => {
+  it("reaches the other device whole, inside the day's plan, which older versions pass on unchanged", async () => {
+    const remote = fakeRemote();
+    const c = clock();
+    const sushi = { ...meal("lunch", "Sushi"), original: meal("lunch", "Bowl") };
+    const a = device(onboarded("maintain", { dailyPlans: { [TODAY]: [sushi] } }), remote, c);
+    await a.engine.start(USER, "a@b.c");
+    const b = device({}, remote, c);
+    await b.engine.start(USER, "a@b.c");
+    expect(b.store.getState().dailyPlans[TODAY]).toEqual([JSON.parse(JSON.stringify(sushi))]);
+
+    // The other device changes something else: the original comes back untouched.
+    c.advance(1);
+    b.store.setState({ dailyPlans: { [TODAY]: [...b.store.getState().dailyPlans[TODAY]!, meal("dinner", "Soup")] } } as never);
+    await b.engine.syncNow();
+    await a.engine.syncNow();
+    expect(a.store.getState().dailyPlans[TODAY]!.find((m) => m.slot === "lunch")).toEqual(JSON.parse(JSON.stringify(sushi)));
+  });
+});

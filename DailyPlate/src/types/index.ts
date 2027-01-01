@@ -186,6 +186,11 @@ export interface PlannedMeal {
   generated?: boolean;
   /** "Size today" for this day only (1/2 or 3/4 of its normal target). Omitted = normal. */
   daySize?: DaySize;
+  /**
+   * The meal the plan had, when something else was eaten in its place (Swap → Describe it). Only Day details
+   * reads it: groceries, sizing and batches use the meal itself. Meals replaced before Jan 2, 2027 have none.
+   */
+  original?: PlannedMeal;
 }
 
 export type DaySize = 0.5 | 0.75;

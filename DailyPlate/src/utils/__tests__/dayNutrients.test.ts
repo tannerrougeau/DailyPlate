@@ -218,11 +218,25 @@ describe("N1, Item 77: each meal, planned and eaten", () => {
     const other = of({ meals: [meal(banana)], tracking: { lunch: foodLogFromRecipe(DATE, "lunch", eggs) }, findRecipe: (id) => (id === "eggs" ? eggs : undefined) }).meals[0]!;
     expect(other).toMatchObject({ name: "eggs", insteadOf: "bananas", state: "eaten" });
     expect(other.planned!.potassium.amount).toBeGreaterThan(800);
-    // Described in Swap: the plan now holds what was eaten, so it isn't shown as planned.
+    // Described in Swap before the plan kept the original (Item 78): it isn't shown as planned.
     const entry = custom({ slot: "lunch" });
     const swapped = of({ meals: [meal(recipeFromEaten(entry, "lunch"))], tracking: { lunch: entry } }).meals[0]!;
     expect(swapped).toMatchObject({ name: "Sushi", planned: null, state: "eaten" });
     expect(swapped.eaten!.calories.amount).toBe(500);
+  });
+
+  it("Item 78: described in Swap, the original plan is next to what was eaten and doesn't count in the day", () => {
+    const entry = custom({ slot: "lunch" });
+    const planned = meal(banana);
+    const eaten = { ...meal(recipeFromEaten(entry, "lunch")), original: planned };
+    const { meals: [m], rows } = of({ meals: [eaten], tracking: { lunch: entry } });
+    expect(m).toMatchObject({ name: "Sushi", insteadOf: "bananas", state: "eaten" });
+    expect(m!.planned).toEqual(of({ meals: [planned] }).meals[0]!.planned);
+    expect(m!.eaten!.calories.amount).toBe(500);
+    expect(rows.find((r) => r.id === "calories")).toMatchObject({ logged: 500, planned: 0 });
+    const html = text(renderToStaticMarkup(createElement(MealNutrients, { meal: m!, rows })));
+    expect(html).toContain("Sushi Instead of bananas");
+    expect(html).toContain("Calories 209 kcal 500 kcal");
   });
 
   it("a nutrient nothing reports is a dash, some of it a +, never 0", () => {

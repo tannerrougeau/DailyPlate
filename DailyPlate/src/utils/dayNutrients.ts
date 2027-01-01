@@ -67,10 +67,10 @@ export type MealDetail = {
   /** "Lunch", "Snack", "Extra meal". */
   label: string;
   name: string;
-  /** What the plan had, when something else was eaten and the plan still has it. */
+  /** What the plan had, when something else was eaten. */
   insteadOf?: string;
   state: "planned" | "eaten" | "skipped";
-  /** Null when it wasn't planned, or the plan now holds what was eaten instead. */
+  /** Null when it wasn't planned, or was replaced before the plan kept the original (Jan 2, 2027). */
   planned: MealAmounts | null;
   /** Null until it's logged, and when it was skipped. */
   eaten: MealAmounts | null;
@@ -161,9 +161,13 @@ export function dayDetails(input: DayInput): { meals: MealDetail[]; rows: Nutrie
       addAll(planned, plan);
       continue;
     }
-    // Eaten in the meal's place: the plan holds the eaten food now, which isn't what was planned.
+    // Eaten in the meal's place: the plan holds the eaten food now, with what was planned kept next to it.
     const replaced = isEatenInstead(meal.recipe);
-    if (replaced) detail.planned = null;
+    if (replaced) {
+      detail.name = mealDisplayName(meal);
+      detail.planned = meal.original ? amountsOf(asPlan(meal.original, bought)) : null;
+      if (meal.original && !bought) detail.insteadOf = mealDisplayName(meal.original);
+    }
     const n = loggedNutrition(meal, entry);
     if (!n) {
       detail.state = "skipped";
