@@ -16,6 +16,9 @@ export function withPlace(name: string, place: string): string {
   return from ? `${splitPlace(name).base} (${from})` : name;
 }
 
+/** The name for what's in the restaurant name box; emptied, the name has no place. */
+export const namedFrom = (name: string, place: string): string => (place.replace(/[()\s]/g, "") ? withPlace(name, place) : splitPlace(name).base);
+
 /** The places of the meals saved as Restaurant, the last one first. */
 export function recentPlaces(saved: SavedSnack[], most = 3): string[] {
   const names = [...saved].filter((s) => s.meal).sort((a, b) => b.meal!.savedAt.localeCompare(a.meal!.savedAt)).map((s) => splitPlace(s.name).place);

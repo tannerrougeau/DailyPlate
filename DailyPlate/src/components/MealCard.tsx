@@ -24,11 +24,12 @@ import { daySizeText } from "@/components/DaySizeRow";
 import { UndoToast } from "@/components/TodayMealRow";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
+import { LoggedFoods } from "@/components/LoggedFoods";
 import { shownMeal } from "@/utils/loggedDish";
 import { recipeImageUrl } from "@/utils/recipeImage";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwipeableRow } from "@/components/SwipeableRow";
-import type { BeverageId, CarbVariationId, FatVariationId, LoggedFood, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
+import type { BeverageId, CarbVariationId, FatVariationId, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import {
   BEVERAGES,
   beverageOptionLabel,
@@ -200,8 +201,8 @@ export function MealCard({
   const householdMult = householdMultiplierFor(userProfile, householdCounts);
 
   const loggedEntry = trackingEntry ?? storedEntry;
-  /** B6: separate foods that make a sandwich show as one meal. Past days stay as they were logged (D8). */
-  const shown = shownMeal(meal, loggedEntry, linesOfMeal(dayLogs, slot), effectiveDateKey < todayDateKey);
+  /** B6: separate foods that make a sandwich show as one meal. */
+  const shown = shownMeal(meal, loggedEntry, linesOfMeal(dayLogs, slot));
   // An eaten meal shows what was logged, not the plan (L1).
   const loggedMacros = loggedNutrition(meal, shown.entry);
   const macros = loggedMacros ?? mealMacrosWithBeverage(meal);
@@ -688,25 +689,6 @@ export function MealCard({
           document.body,
         )}
     </>
-  );
-}
-
-/** What was eaten, on a day that no longer changes (D8). */
-function LoggedFoods({ foods }: { foods: LoggedFood[] | undefined }) {
-  if (!foods?.length) return <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">Its foods weren&apos;t saved with this log.</p>;
-  return (
-    <ul aria-label="What you ate" className="border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
-      {foods.map((f, i) => (
-        <li key={i} className="py-0.5">
-          {f.name}
-          <span className="text-xs tabular-nums text-slate-500">
-            {" "}
-            · {Math.round(f.amount * 100) / 100} {f.unit}
-            {f.calories != null && ` · ${Math.round(f.calories)} kcal`}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

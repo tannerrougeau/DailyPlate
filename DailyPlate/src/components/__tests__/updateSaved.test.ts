@@ -44,7 +44,7 @@ const NO_MAYO = log("Deli Turkey Sandwich", [BREAD, TURKEY]);
 describe("B6: Update saved", () => {
   it("a saved sandwich reads Saved, then Update saved without its mayo", () => {
     useAppStore.getInitialState().savedSnacks = [savedMealFrom({ name: "Deli Turkey Sandwich", slot: "breakfast", lines: linesOf(WHOLE) }, "m1", "2027-01-01T14:00:00.000Z")];
-    expect(card(WHOLE)).toContain(">Saved</p>");
+    expect(card(WHOLE)).toContain(">Saved as restaurant item</p>");
     expect(button(card(NO_MAYO), "Update saved")).toBe(true);
     const ask = renderToStaticMarkup(createElement(UpdateQuestion, { update: null, onChoose: () => {} }));
     expect(ask).toContain("Update the saved meal to these amounts?");
@@ -141,8 +141,8 @@ describe("B6: foods logged separately show as one meal", () => {
     }
     const mine = log("My usual", [BREAD, TURKEY]);
     expect(groupLog(mine, [], mine.note!)).toBeNull();
-    const e = auto([BREAD, TURKEY]);
-    expect(shownMeal(planned(e), e, [], true).entry).toBe(e);
+    const e = { ...auto([BREAD, TURKEY]), date: "2026-12-31" };
+    expect(shownMeal(planned(e), e, []).entry).toBe(e);
   });
 });
 
@@ -169,7 +169,7 @@ describe("B6: where it's from", () => {
     const html = renderToStaticMarkup(createElement(PlaceField, { value: "", onChange: () => {} }));
     expect(html.indexOf(">The Worx<")).toBeGreaterThan(0);
     expect(html.indexOf(">The Worx<")).toBeLessThan(html.indexOf(">Einstein<"));
-    expect(card(WHOLE)).toContain(">Saved</p>");
+    expect(card(WHOLE)).toContain(">Saved (The Worx)</p>");
     expect(button(card(NO_MAYO), "Update saved")).toBe(true);
     // Another day's sandwich with the same name and other amounts isn't that one.
     expect(findSavedCopy("Deli Turkey Sandwich", { ...NO_MAYO, loggedAt: "2099-01-01T00:00:00.000Z" }, saved, [])).toBeNull();

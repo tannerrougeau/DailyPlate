@@ -95,8 +95,8 @@ export function TodayMealRow({
 }) {
   /** B6: separate foods that make a sandwich show as one meal. The logs themselves stay as they are. */
   const { meal, entry: trackingEntry, lines: mealLines } = useMemo(
-    () => shownMeal(plannedMeal, loggedEntry, loggedLines, dateKey < useAppStore.getState().todayDateKey),
-    [plannedMeal, loggedEntry, loggedLines, dateKey],
+    () => shownMeal(plannedMeal, loggedEntry, loggedLines),
+    [plannedMeal, loggedEntry, loggedLines],
   );
   /** A food logged inside the meal's own entry is removed by opening the meal. */
   const isOwnLog = (e: MealTrackingEntry) => loggedLines.includes(e);

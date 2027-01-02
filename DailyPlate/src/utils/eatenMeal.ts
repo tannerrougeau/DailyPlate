@@ -63,7 +63,7 @@ export const wholeOf = (name: string, e: MealTrackingEntry): LoggedFood => ({
 /** called: what the meal's name calls it. group: foods that stay together. dish: the one it's a part of (B6). */
 export type KeptFood = { line: AddedLine; group: string; called?: string; dish?: Dish };
 /** name: "" when it's the one its foods give, so it follows them as they change. place: where it's from, kept in that name (B6). */
-export type ReopenedMeal = { name: string; place?: string; foods: KeptFood[] };
+export type ReopenedMeal = { name: string; place?: string; loggedAt: string; foods: KeptFood[] };
 
 const DISH = /^(.+?) ((?:burrito |poke |taco |grain |breakfast |buddha |power )?(?:bowl|salad|plate)|sandwich|wrap|sub|hoagie|panini|bagel|toast|burger|burrito|quesadilla)$/i;
 
@@ -88,7 +88,7 @@ export function reopenMeal(entry: MealTrackingEntry, title: string, also: MealTr
     ...own.map((f, i) => ({ line: lineOf(f), group: dish ? `kept${i}` : "kept", called: called.get(i), dish })),
     ...also.flatMap((e) => (e.foods?.length ? e.foods : [wholeOf(e.note ?? "Food", e)]).map((f) => ({ line: lineOf(f), group: `line-${e.loggedAt}` }))),
   ];
-  return { name: own.length > 1 && givenName(foods, dish) === base ? "" : title, ...(place ? { place } : {}), foods };
+  return { name: own.length > 1 && givenName(foods, dish) === base ? "" : title, ...(place ? { place } : {}), loggedAt: entry.loggedAt, foods };
 }
 
 function givenName(foods: KeptFood[], dish: Dish | undefined): string {

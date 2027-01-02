@@ -20,6 +20,16 @@ export function appTodayKey(now: Date = new Date()): string {
   return toDateKey(appDay(now));
 }
 
+/** D15: how far Today's arrows go each way. */
+export const DAYS_EACH_WAY = 7;
+
+/** D15: the day `by` days from `key`, or null past the ends. */
+export function stepDay(key: string, by: number, todayKey: string): string | null {
+  const today = fromDateKey(todayKey);
+  const next = toDateKey(addDays(fromDateKey(key), by));
+  return next < toDateKey(addDays(today, -DAYS_EACH_WAY)) || next > toDateKey(addDays(today, DAYS_EACH_WAY)) ? null : next;
+}
+
 /** Compare YYYY-MM-DD keys (lexicographic order matches chronological). */
 export function isDateKeyOnOrAfter(dateKey: string, otherKey: string): boolean {
   return dateKey >= otherKey;
