@@ -7,7 +7,7 @@ import type { DailyTargets, LogMeal, MealSlotId, Recipe } from "@/types";
 import { addedMealEntry, eatenFoods, eatenFromPot, linesTotal, ownLineEntries, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import type { KeptFood, ReopenedMeal } from "@/utils/eatenMeal";
+import { isEdited, type KeptFood, type ReopenedMeal } from "@/utils/eatenMeal";
 import { meatSizes, usualOunces } from "@/utils/meatSizes";
 import { dishMealName, isSandwichDish, isUsualPart, isWholeDish, nameAfterPick, splitMeal, type Dish, type NamedFood } from "@/utils/describedDish";
 import { addedSauce, distinctChoices, isNamedBread, knownPortions, type FoodChoice } from "@/utils/everydayForms";
@@ -42,12 +42,10 @@ import {
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
 import { asSandwichPart, BREAD_FOOD, buildFoods, offeredBuild, type Build } from "@/utils/sandwich";
-import { isBoughtMeal } from "@/utils/boughtMeals";
-import { PlaceField, UpdateQuestion } from "@/components/SaveQuestions";
-import { SaveChoices } from "@/components/SaveChoices";
-import { namedFrom, recentPlaces, splitPlace, withPlace } from "@/utils/mealPlace";
-import { findSavedCopy, updateSavedCopy } from "@/utils/savedCopy";
-import { matchingSavedMeals, sameName, savedMealEntry, savedMeals, takeSavedMeal, tracksByDefault, type SavedMeal } from "@/utils/savedMeals";
+import { SaveChoices, type SavableLog } from "@/components/SaveChoices";
+import { withPlace } from "@/utils/mealPlace";
+import { findSavedCopy } from "@/utils/savedCopy";
+import { matchingSavedMeals, sameName, savedMealEntry, savedMeals, takeSavedMeal, type SavedMeal } from "@/utils/savedMeals";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
 import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
@@ -119,8 +117,6 @@ export function MealBuilder({
   const addUserRecipe = useAppStore((s) => s.addUserRecipe);
   const userRecipes = useAppStore((s) => s.userRecipes);
   const savedSnacks = useAppStore((s) => s.savedSnacks);
-  const saveTrackingMeal = useAppStore((s) => s.saveTrackingMeal);
-  const bought = useAppStore((s) => slot != null && isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, slot));
   /** L9: tracking-only meals, for logging only. */
   const meals = useMemo(() => (mode === "log" ? savedMeals(savedSnacks) : []), [mode, savedSnacks]);
   const [allRows, setRows] = useState<Row[]>(() => (reopened?.foods ?? []).map(({ line, ...kept }, i): Row => {
@@ -134,14 +130,8 @@ export function MealBuilder({
   const [name, setName] = useState(reopened?.name ?? "");
   const [nameTyped, setNameTyped] = useState(Boolean(reopened?.name));
   const [made, setMade] = useState(1);
-  // L9 offers to save it; off until the user ticks it.
-  const [saveRecipe, setSaveRecipe] = useState(false);
-  /** "My recipe" or "Restaurant" (for tracking only); null until the user picks, then the default follows the foods. */
-  const [trackChoice, setTrackChoice] = useState<boolean | null>(null);
-  /** Where a restaurant's meal is from, for its name (B6). */
-  const [from, setFrom] = useState<string | null>(null);
-  /** The saved meal's name the user said Update for. */
-  const [updateFor, setUpdateFor] = useState<string | null>(null);
+  /** When this list was opened, to tell what was saved from it. */
+  const [openedAt] = useState(() => new Date().toISOString());
   const [saidRestaurant, setSaidRestaurant] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
   const [labelOpen, setLabelOpen] = useState(false);
@@ -391,13 +381,9 @@ export function MealBuilder({
     />
   );
 
-  const trackOnly = trackChoice ?? tracksByDefault({ bought, restaurant: saidRestaurant, name, foods: isDish ? mealLines.map((l) => l.food) : foodRows.map((l) => l.food) });
-
-  const restaurant = from ?? (splitPlace(loggedName).place || (recentPlaces(savedSnacks)[0] ?? ""));
-  /** What it's saved and logged as. A saved meal with that name changes only when the user says Update. */
-  const savedName = trackOnly ? namedFrom(loggedName, restaurant) : loggedName;
   const mealEaten = mealLines.length > 0 ? linesTotal(mealLines) : null;
-  const alreadySaved = saveRecipe && !busy && mealEaten ? findSavedCopy(savedName, { ...mealEaten, foods: eatenFoods(mealLines, 1, 1) }, savedSnacks, userRecipes) : null;
+  const shownMeal: SavableLog = { ...mealEaten, foods: eatenFoods(mealLines, 1, 1), loggedAt: reopened?.loggedAt ?? openedAt };
+  const edited = reopened != null && isEdited(reopened, { name: loggedName, meal: mealLines, others: otherLines.flat() });
 
   /** Whether this food can go: a dish, or an eaten meal, keeps its last one. */
   function canRemove(i: number): boolean {
@@ -448,12 +434,11 @@ export function MealBuilder({
   function log() {
     if (!canSave) return;
     rememberFoods();
-    if (alreadySaved) {
-      if (!alreadySaved.same && updateFor === savedName) updateSavedCopy(alreadySaved.copy, mealLines, { saveTrackingMeal, addUserRecipe });
-    } else if (saveRecipe && trackOnly) saveTrackingMeal({ name: savedName, slot: slot ?? "dinner", lines: mealLines });
-    else if (saveRecipe) makeRecipe();
+    // Saved here as "… (The Worx)", it's logged under that name too, so a later change is seen as one to that meal.
+    const item = reopened ? null : findSavedCopy(loggedName, shownMeal, savedSnacks, [])?.copy;
+    const savedHere = item?.kind === "tracking" && item.meal.meal.savedAt >= openedAt ? item.meal.name : null;
     // The oil or butter isn't kept in My foods; it's part of this meal only.
-    const entry = addedMealEntry({ dateKey, slot, name: saveRecipe ? savedName : loggedName, lines: mealLines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" });
+    const entry = addedMealEntry({ dateKey, slot, name: savedHere ?? loggedName, lines: mealLines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" });
     onLog(entry, ownLineEntries(dateKey, slot, others, entry.loggedAt));
   }
 
@@ -521,8 +506,18 @@ export function MealBuilder({
         </label>
       )}
 
-      {reopened && (mealEaten || busy) && (
-        <SaveChoices log={{ ...mealEaten, foods: eatenFoods(mealLines, 1, 1), loggedAt: reopened.loggedAt }} name={loggedName} slot={slot} lines={() => mealLines} busy={busy || !mealEaten} />
+      {mode === "log" && rows.length > 0 && (
+        <SaveChoices
+          log={shownMeal}
+          name={loggedName}
+          slot={slot}
+          lines={() => mealLines}
+          busy={busy || !mealEaten}
+          // B6: saving an eaten meal saves its edits too, the same as Save changes.
+          onSaved={() => {
+            if (edited) log();
+          }}
+        />
       )}
       {rows.length === 0 && removedNote}
       {rows.length === 0 && <DescribeBox describe={describe} readyToType={readyToType && nextKey.current === 0} matches={matches} oneBox={oneBox} />}
@@ -634,21 +629,7 @@ export function MealBuilder({
           {mode === "recipe" && (
             <Stepper label="This made" value={made} onChange={setMade} min={1} suffix={made === 1 ? "serving" : "servings"} />
           )}
-          {mode === "log" && (
-            <>
-              {/* A meal that's opened has its save buttons at the top. */}
-              {!reopened && (
-                <label className="flex min-h-[40px] items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={saveRecipe} onChange={(e) => setSaveRecipe(e.target.checked)} />
-                  Save this meal
-                </label>
-              )}
-              {saveRecipe && <PlanOrTrack trackOnly={trackOnly} onChange={setTrackChoice} />}
-              {saveRecipe && trackOnly && <PlaceField value={restaurant} onChange={setFrom} />}
-              {alreadySaved && !alreadySaved.same && <UpdateQuestion update={updateFor === savedName} onChoose={(update) => setUpdateFor(update ? savedName : null)} />}
-              {!isDish && nameField}
-            </>
-          )}
+          {mode === "log" && !isDish && nameField}
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
             {removedNote}
@@ -904,36 +885,6 @@ export function SavedMealRows({ meals, adds, onPick }: { meals: SavedMeal[]; add
           </span>
         </button>
       ))}
-    </div>
-  );
-}
-
-/** L9, B6: what a saved meal is, in one question. A restaurant's is only for tracking; plans can use the user's recipe. */
-export function PlanOrTrack({ trackOnly, onChange }: { trackOnly: boolean | null; onChange: (trackOnly: boolean) => void }) {
-  return (
-    <div>
-      <p className="mb-1 text-sm text-slate-700">Is this from a restaurant, or your own recipe?</p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="What it's saved as">
-        {[
-          { label: "Restaurant (for tracking)", on: trackOnly === true, value: true },
-          { label: "My recipe (can be planned)", on: trackOnly === false, value: false },
-        ].map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            aria-pressed={c.on}
-            onClick={() => onChange(c.value)}
-            className={`min-h-[40px] rounded-xl border px-3 text-sm font-semibold ${
-              c.on ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-700"
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-      {trackOnly != null && <p className="mt-1 text-xs text-slate-600">
-        {trackOnly ? "Quick to log again, and never put into a plan." : "Plans and swaps can use it."}
-      </p>}
     </div>
   );
 }

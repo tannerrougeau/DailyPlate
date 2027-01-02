@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AddSnackSheet } from "@/components/AddSnackSheet";
-import { PlanOrTrack, SavedMealRows } from "@/components/MealBuilder";
+import { SavedMealRows } from "@/components/MealBuilder";
+import { SaveChoices } from "@/components/SaveChoices";
 import { MyMeals, SavedMealSheet } from "@/components/MyMeals";
 import { useAppStore } from "@/store/useAppStore";
 import { usdaRows } from "@/utils/__tests__/savedMealFixture";
@@ -34,18 +35,27 @@ describe("Item 77: tracking-only meals (L9)", () => {
     expect(panel.indexOf("{first?.(query)}")).toBeLessThan(panel.indexOf("{outcome && <FoodResults"));
   });
 
-  it("Save this meal stays off, and asks one question once it's on", () => {
-    expect(builder).toContain("const [saveRecipe, setSaveRecipe] = useState(false);");
-    expect(builder).toContain("{saveRecipe && <PlanOrTrack");
-    const html = renderToStaticMarkup(createElement(PlanOrTrack, { trackOnly: true, onChange: nothing }));
-    expect(html).toMatch(/aria-pressed="false"[^>]*>My recipe \(can be planned\)/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Restaurant \(for tracking\)/);
+  it("a meal being logged has both save buttons at the top, and no checkbox", () => {
+    expect(builder).not.toContain('type="checkbox"');
+    expect(builder).toMatch(/mode === "log" && rows\.length > 0 && \(\s*<SaveChoices/);
+    expect(builder.indexOf("<SaveChoices")).toBeLessThan(builder.indexOf('aria-label="Your meal"'));
+    const log = { foods: [], calories: 300, protein: 20 };
+    const html = renderToStaticMarkup(createElement(SaveChoices, { log, name: "Ham Sandwich", slot: "lunch", lines: () => usdaRows }));
+    for (const t of ["Save as recipe", "Save as restaurant item"]) expect(html).toContain(`>${t}</button>`);
+  });
+
+  it("no screen has the old wording", () => {
+    const old = /restaurant \(for tracking|my recipe\b|for tracking only|["'>\s]tracking only|can be planned\)|Can be planned&/i;
+    const src = new URL("../../", import.meta.url);
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"));
+    expect(files.length).toBeGreaterThan(200);
+    expect(files.filter((f) => old.test(readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8")))).toEqual([]);
   });
 
   it("Recipes shows them under My meals, tagged, and only when there are some", () => {
     const html = (query = "") => renderToStaticMarkup(createElement(MyMeals, { query, onNotice: nothing }));
     expect(html()).toContain("My meals");
-    expect(html()).toContain("Tracking only");
+    expect(html()).toContain("Restaurant item");
     expect(html("bagel")).toContain("Smoked salmon bagel");
     expect(html("chili")).toBe("");
     useAppStore.getInitialState().savedSnacks = [{ id: "s1", name: "My bar", calories: 210, protein: 20 }];
@@ -54,7 +64,7 @@ describe("Item 77: tracking-only meals (L9)", () => {
 
   it("its sheet has the name, each amount, the switch and Delete", () => {
     const html = renderToStaticMarkup(createElement(SavedMealSheet, { saved: bagel, onNotice: nothing, onClose: nothing }));
-    for (const t of ['value="Smoked salmon bagel"', "Amount of Bagel", "Amount of Salmon, smoked", "Can be planned", "Delete", ">Save</button>"]) expect(html, t).toContain(t);
+    for (const t of ['value="Smoked salmon bagel"', "Amount of Bagel", "Amount of Salmon, smoked", "Change to recipe", "Delete", ">Save</button>"]) expect(html, t).toContain(t);
   });
 
   it("Add snack has it under Recent, even before any snack is logged", () => {

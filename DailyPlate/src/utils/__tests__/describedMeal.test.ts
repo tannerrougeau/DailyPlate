@@ -337,7 +337,7 @@ describe("B6: saved", () => {
     expect(meals.filter((m) => m.recipe.name === name)).toEqual([]);
   });
 
-  it("as My recipe: in the recipes for its meal, and can be a generated dinner", async () => {
+  it("as a recipe: in the recipes for its meal, and can be a generated dinner", async () => {
     const { recipeFromAddedMeal } = await import("@/utils/addedMeal");
     const s = await store();
     const recipe = recipeFromAddedMeal({ name, slot: "dinner", lines: lines(), made: 1, nextNumber: 10_001 });

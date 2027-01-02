@@ -1897,7 +1897,7 @@ describe("S-024 (P8, D7): only dinner left, 926 kcal left for the day", () => {
   });
 });
 
-describe("S-026 (L9): a meal saved for tracking only", () => {
+describe("S-026 (L9): a meal saved as a restaurant item", () => {
   /** Found in USDA as the list does it, at the amounts eaten. */
   const bagel = async () => {
     const { savedMealFrom } = await import("@/utils/savedMeals");
@@ -1964,7 +1964,7 @@ describe("S-026 (L9): a meal saved for tracking only", () => {
     }
   });
 
-  it("can be renamed, changed, switched to Can be planned, or deleted", async () => {
+  it("can be renamed, changed, changed to a recipe, or deleted", async () => {
     const { loadStore } = await import("@/store/__tests__/storeHelpers");
     const { useAppStore } = await loadStore();
     const get = () => useAppStore.getState();
@@ -1985,15 +1985,6 @@ describe("S-026 (L9): a meal saved for tracking only", () => {
     const again = get().saveTrackingMeal({ name: "Deli bagel", slot: "lunch", lines: rows });
     get().deleteSavedSnack(again.id);
     expect(get().savedSnacks.map((s) => s.id)).toEqual(["s1"]);
-  });
-
-  it("starts on For tracking only for a restaurant or a bought meal", async () => {
-    const { tracksByDefault } = await import("@/utils/savedMeals");
-    const { rows } = await bagel();
-    const of = (over: Partial<Parameters<typeof tracksByDefault>[0]>) => tracksByDefault({ bought: false, restaurant: false, name: "", foods: rows.map((r) => r.food), ...over });
-    expect(of({})).toBe(false);
-    expect([of({ bought: true }), of({ restaurant: true }), of({ name: "Panera bagel" })]).toEqual([true, true, true]);
-    expect(of({ foods: [{ ...rows[0]!.food, generic: true, name: "Fast foods, hamburger" }] })).toBe(true);
   });
 
   it("edited without a change, every food keeps its amount and nutrition", async () => {

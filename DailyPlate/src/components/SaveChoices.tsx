@@ -22,7 +22,7 @@ const toSave = `${button} border-[#2563EB] bg-white text-[#2563EB]`;
 const isSaved = `${button} flex items-center justify-center border-slate-200 bg-slate-50 text-slate-500`;
 
 /**
- * B6: Save as recipe and Save as restaurant item, the same on a made meal's card and in the meal opened. Once saved they
+ * B6: Save as recipe and Save as restaurant item, the same when a meal is logged, on its card and in the meal opened. Once saved they
  * say so, and a meal changed since offers Update saved. asking: that question is open from the start.
  */
 export function SaveChoices({
@@ -32,6 +32,7 @@ export function SaveChoices({
   lines,
   busy = false,
   asking = false,
+  onSaved,
   onDone,
 }: {
   log: SavableLog;
@@ -41,6 +42,8 @@ export function SaveChoices({
   /** Its foods are still loading. */
   busy?: boolean;
   asking?: boolean;
+  /** The meal was saved or updated. */
+  onSaved?: () => void;
   /** Something was saved, or the saved meal was left as it is. */
   onDone?: () => void;
 }) {
@@ -57,6 +60,10 @@ export function SaveChoices({
   const item = findSavedCopy(name, log, savedSnacks, []);
   const changed = [recipe, item].some((f) => f?.same) ? null : (item ?? recipe);
 
+  function saved() {
+    close();
+    onSaved?.();
+  }
   function close() {
     setUpdating(false);
     setPlace(null);
@@ -64,12 +71,13 @@ export function SaveChoices({
     onDone?.();
   }
   function choose(copy: SavedCopy, update: boolean) {
-    if (update) updateSavedCopy(copy, lines(), { saveTrackingMeal, addUserRecipe });
-    close();
+    if (!update) return close();
+    updateSavedCopy(copy, lines(), { saveTrackingMeal, addUserRecipe });
+    saved();
   }
   function saveRecipe() {
     addUserRecipe(recipeFromAddedMeal({ name, slot: savedMealSlot(slot), lines: lines(), made: 1, nextNumber: 10_000 + userRecipes.length + 1 }));
-    close();
+    saved();
   }
   function saveItem() {
     const full = namedFrom(name, place ?? "");
@@ -79,13 +87,13 @@ export function SaveChoices({
       return;
     }
     saveTrackingMeal({ name: full, slot: savedMealSlot(slot), lines: lines() });
-    close();
+    saved();
   }
 
-  if (taken) return <UpdateQuestion update={null} onChoose={(update) => choose(taken, update)} />;
+  if (taken) return <UpdateQuestion onChoose={(update) => choose(taken, update)} />;
   if (changed) {
     return updating ? (
-      <UpdateQuestion update={null} onChoose={(update) => choose(changed.copy, update)} />
+      <UpdateQuestion onChoose={(update) => choose(changed.copy, update)} />
     ) : (
       <button type="button" disabled={busy} onClick={() => setUpdating(true)} className={`${toSave} w-full`}>
         Update saved

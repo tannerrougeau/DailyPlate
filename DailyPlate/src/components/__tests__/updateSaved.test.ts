@@ -46,7 +46,7 @@ describe("B6: Update saved", () => {
     useAppStore.getInitialState().savedSnacks = [savedMealFrom({ name: "Deli Turkey Sandwich", slot: "breakfast", lines: linesOf(WHOLE) }, "m1", "2027-01-01T14:00:00.000Z")];
     expect(card(WHOLE)).toContain(">Saved as restaurant item</p>");
     expect(button(card(NO_MAYO), "Update saved")).toBe(true);
-    const ask = renderToStaticMarkup(createElement(UpdateQuestion, { update: null, onChoose: () => {} }));
+    const ask = renderToStaticMarkup(createElement(UpdateQuestion, { onChoose: () => {} }));
     expect(ask).toContain("Update the saved meal to these amounts?");
     expect(button(ask, "Update") && button(ask, "Keep old")).toBe(true);
   });
@@ -66,7 +66,7 @@ describe("B6: Update saved", () => {
     expect(s.getState().savedSnacks.map((x) => [x.name, x.calories])).toEqual([["Deli Turkey Sandwich", 210], ["My lunch", 304]]);
   });
 
-  it("My recipe is updated in place", async () => {
+  it("a recipe is updated in place", async () => {
     const { useAppStore: s } = await loadStore();
     const recipe = recipeFromAddedMeal({ name: "Deli Turkey Sandwich", slot: "lunch", lines: linesOf(WHOLE), made: 1, nextNumber: 10_001 });
     s.getState().addUserRecipe({ ...recipe, instructions: ["Toast the bread."] });

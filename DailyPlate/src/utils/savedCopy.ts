@@ -17,19 +17,24 @@ const near = (a: number | undefined, b: number | undefined, by: number) => Math.
 const sameFood = (a: LoggedFood, b: LoggedFood) =>
   sameName(a.name, b.name) && near(a.calories, b.calories, 0.6) && near(a.protein, b.protein, 0.6) && (a.grams == null || b.grams == null || near(a.grams, b.grams, 0.6));
 
-function isSame(log: Logged, copy: SavedCopy): boolean {
-  const foods = copy.kind === "tracking" ? eatenFoods(copy.meal.meal.lines, 1, 1) : copy.meal.foods;
-  // Older logs and recipes have totals only.
-  if (!log.foods?.length || !foods?.length) return near(log.calories, copy.meal.calories, 1) && near(log.protein, copy.meal.protein, 1);
-  const left = [...foods];
+/** The same foods in the same amounts, in any order. */
+export function sameFoods(a: LoggedFood[], b: LoggedFood[]): boolean {
+  const left = [...b];
   return (
-    left.length === log.foods.length &&
-    log.foods.every((f) => {
+    a.length === b.length &&
+    a.every((f) => {
       const at = left.findIndex((x) => sameFood(f, x));
       if (at >= 0) left.splice(at, 1);
       return at >= 0;
     })
   );
+}
+
+function isSame(log: Logged, copy: SavedCopy): boolean {
+  const foods = copy.kind === "tracking" ? eatenFoods(copy.meal.meal.lines, 1, 1) : copy.meal.foods;
+  // Older logs and recipes have totals only.
+  if (!log.foods?.length || !foods?.length) return near(log.calories, copy.meal.calories, 1) && near(log.protein, copy.meal.protein, 1);
+  return sameFoods(log.foods, foods);
 }
 
 export function findSavedCopy(name: string, log: Logged, saved: SavedSnack[], recipes: Recipe[]): FoundCopy | null {
