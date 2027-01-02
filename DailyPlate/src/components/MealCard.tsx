@@ -123,8 +123,7 @@ export function MealCard({
   const [swapOpen, setSwapOpen] = useState(false);
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
-  const addSnackLog = useAppStore((s) => s.addSnackLog);
-  const removeSnackLog = useAppStore((s) => s.removeSnackLog);
+  const logMealLines = useAppStore((s) => s.logMealLines);
   const restoreDay = useAppStore((s) => s.restoreDay);
   const restoreSkippedBatch = useAppStore((s) => s.restoreSkippedBatch);
   const setRebalance = useAppStore((s) => s.setRebalance);
@@ -248,12 +247,12 @@ export function MealCard({
   function handleDescribed(entry: MealTrackingEntry, also: MealTrackingEntry[] = []) {
     const previous = ateSomethingElse(effectiveDateKey, slot, entry);
     if (!previous) return;
-    also.forEach((e) => addSnackLog(effectiveDateKey, e));
+    const undoLines = logMealLines(effectiveDateKey, slot, also);
     setSizeUndo({
       message: `Logged ${[entry, ...also].map((e) => e.note?.trim() || "something else").join(" and ")} instead. The rest of today now fits`,
       undo: () => {
         restoreDay(effectiveDateKey, previous.meals, previous.tracking);
-        also.forEach((e) => removeSnackLog(effectiveDateKey, e.loggedAt));
+        undoLines();
       },
     });
   }

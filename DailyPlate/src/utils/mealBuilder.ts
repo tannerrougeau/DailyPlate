@@ -6,7 +6,6 @@
 import type { AddedLine } from "@/utils/addedMeal";
 import { fdcIdOf, partForGrams, scaledFoodMicros } from "@/utils/micros";
 import { applyPortion } from "@/utils/foodSearch";
-import { isNamedBread } from "@/utils/everydayForms";
 import { shortName } from "@/utils/foodName";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
@@ -271,7 +270,7 @@ function settleAmount(line: BuilderLine): BuilderLine {
   if (guess) return { ...line, loading: false, wanted: null, ...guess, typical: true };
   const wanted = line.wanted ? withSpoons(line, line.wanted) : line;
   const byWeight = line.wanted?.grams && line.units.some((o) => o.unit === "g") ? { amount: line.wanted.grams, unit: "g" } : null;
-  const resolved = line.wanted ? dishSlice(line.wanted, wanted.units, resolveAmount(wanted.food, wanted.units, line.wanted)) : null;
+  const resolved = line.wanted ? resolveAmount(wanted.food, wanted.units, line.wanted) : null;
   // USDA's only "slice" of French bread is 139 g: a typical amount that weighs far more than it should goes by weight.
   const each = resolved && line.wanted?.typical ? wanted.units.find((o) => o.unit === resolved.unit) : undefined;
   const tooBig = byWeight && each?.grams != null && isCount(each) && each.grams * resolved!.amount > byWeight.amount * 2.5;
@@ -280,17 +279,6 @@ function settleAmount(line: BuilderLine): BuilderLine {
   const typical = line.described && (!fit || Boolean(line.wanted?.typical));
   const units = fit ? wanted.units : line.units;
   return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
-}
-
-/** B1: a bread named by its kind starts on the middle size. Nobody named one: a medium slice twice a sandwich's usual weight (B3) gives way to the nearest size. */
-function dishSlice(wanted: WantedAmount, units: UnitOption[], resolved: { amount: number; unit: string } | null) {
-  const gramsOf = (unit: string) => units.find((o) => o.unit === unit)?.grams ?? 0;
-  const sizes = sliceSizes(units);
-  if (!resolved || isNamedBread(wanted.name ?? "") || !wanted.typical || !wanted.grams || wanted.size || !sizes.some((s) => s.unit === resolved.unit)) return resolved;
-  const each = wanted.grams / resolved.amount;
-  if (gramsOf(resolved.unit) <= each * 2) return resolved;
-  const unit = sizes.reduce((a, b) => (Math.abs(gramsOf(b.unit) - each) < Math.abs(gramsOf(a.unit) - each) ? b : a)).unit;
-  return { amount: resolved.amount, unit };
 }
 
 const ROLL_PIECES = 8;

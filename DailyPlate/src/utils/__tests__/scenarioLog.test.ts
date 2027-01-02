@@ -1667,7 +1667,8 @@ describe("Describe it, again and again (L10)", () => {
       for (const c of everydayForms("sandwich bread")) {
         const k = kcal(rowFor(bread, c.food));
         expect(k, c.label).toBeGreaterThan(120);
-        expect(k, c.label).toBeLessThan(220);
+        // USDA's medium slice of sourdough is a big one (B1: always the middle size).
+        expect(k, c.label).toBeLessThan(/sourdough/i.test(c.label) ? 350 : 220);
       }
     });
 

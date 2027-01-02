@@ -7,8 +7,9 @@ import type { DailyTargets, LogMeal, MealSlotId, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, ownLineEntries, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import { dishMealName, isWholeDish, splitMeal, type Dish, type NamedFood } from "@/utils/describedDish";
+import { dishMealName, isSandwichDish, isUsualPart, isWholeDish, splitMeal, type Dish, type NamedFood } from "@/utils/describedDish";
 import { addedSauce, distinctChoices, isNamedBread, knownPortions, type FoodChoice } from "@/utils/everydayForms";
+import { sizeParts } from "@/utils/dishParts";
 import { shortName } from "@/utils/foodName";
 import { describedOutcome, describedQueries, describedQuery, mergeResults, readyFirst, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { fetchDetails, fetchPortions, fitLine, needsNutrients, searchFoods, withNutrients, type FoodSearchOutcome } from "@/utils/foodSearch";
@@ -38,7 +39,7 @@ import {
   type WantedAmount,
 } from "@/utils/mealBuilder";
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
-import { buildFoods, offeredBuild, type Build } from "@/utils/sandwich";
+import { asSandwichPart, BREAD_FOOD, buildFoods, offeredBuild, type Build } from "@/utils/sandwich";
 import { isBoughtMeal } from "@/utils/boughtMeals";
 import { matchingSavedMeals, sameName, savedMealEntry, savedMeals, takeSavedMeal, tracksByDefault, type SavedMeal } from "@/utils/savedMeals";
 import { keepInPlace } from "@/utils/scrollAnchor";
@@ -51,8 +52,8 @@ type Row =
   /** A described food without a sure match: results null while searching. */
   | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean; build?: Build | null; dish?: Dish };
 
-/** dish: the one it's a part of (B6). */
-type Described = { item: CheckedFood; dishKey: string; results: FoodItem[]; dish?: Dish };
+/** dish: the one it's a part of (B6). picked: from the choices. */
+type Described = { item: CheckedFood; dishKey: string; results: FoodItem[]; dish?: Dish; picked?: boolean };
 
 /** Lets the sheet's scan add its foods to the list. */
 export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
@@ -137,10 +138,17 @@ export function MealBuilder({
   );
   const boxed = useBoxMatches(describe.text, Boolean(oneBox) && !describe.busy && !describe.listening);
   const nextKey = useRef(0);
-  const newKey = () => `row${nextKey.current++}`;
+  /** Foods that come in together share a batch, so the ones added later can be told apart (B6). */
+  const nextBatch = useRef(0);
+  const newBatch = () => nextBatch.current++;
+  const newKey = (batch: number) => `row${batch}.${nextKey.current++}`;
+  /** Lines the user moved into or out of the dish. */
+  const [moves, setMoves] = useState<Record<string, "in" | "out">>({});
   const listRef = useRef<HTMLUListElement>(null);
   /** The first and last rows just added. */
   const [show, setShow] = useState<[string, string] | null>(null);
+  /** The dish in the list, for foods described after it. */
+  const dishNow = useRef<Dish | null>(null);
 
   // Added foods are there to be checked, so bring them into view, moving no further than needed so that
   // Describe it stays at hand for the next foods.
@@ -200,7 +208,7 @@ export function MealBuilder({
   }
 
   function addFood(food: FoodItem) {
-    const key = newKey();
+    const key = newKey(newBatch());
     void place(key, food, null);
     // Search and Recent foods sit below the list, so bring the new row into view.
     setShow([key, key]);
@@ -210,7 +218,8 @@ export function MealBuilder({
 
   /** Foods checked in a scan join the list with the amounts confirmed there. */
   function addScanned(foods: AddedLine[]) {
-    addLines(foods.map((f) => scannedLine(newKey(), f)));
+    const batch = newBatch();
+    addLines(foods.map((f) => scannedLine(newKey(batch), f)));
   }
 
   /** Rows that already have their amounts; their unit menus and any missing nutrients fill in after. */
@@ -231,7 +240,8 @@ export function MealBuilder({
   }
   /** A saved meal's foods join the list with their saved amounts. */
   function addMealFoods({ meal }: SavedMeal) {
-    addLines(meal.lines.map((l) => ({ ...scannedLine(newKey(), l), scanned: false })));
+    const batch = newBatch();
+    addLines(meal.lines.map((l) => ({ ...scannedLine(newKey(batch), l), scanned: false })));
   }
 
   /** Tapping a saved meal logs it, unless there are other foods in the list or in the box to log with it. */
@@ -243,12 +253,22 @@ export function MealBuilder({
 
   async function addDescribed(split: DescribedFood[], text: string) {
     if (saysRestaurant(text)) setSaidRestaurant(true);
-    await addItems(refineDescribed(text, split));
+    const items = refineDescribed(text, split);
+    // B2: a tomato added to a sandwich is a sandwich's tomato, not a whole one.
+    const to = dishNow.current;
+    const sized = (item: CheckedFood): CheckedFood[] => {
+      if (!to || item.dish || item.split || item.brand || isWholeDish(item.name) || !isUsualPart(item.name, to)) return [item];
+      if (isSandwichDish(to)) return asSandwichPart(item, false);
+      const share = item.amount == null ? sizeParts([item])[0] : null;
+      return [share ? { ...item, ...share } : item];
+    };
+    await addItems(items.flatMap(sized));
   }
 
   /** Foods to look up, added to the list, or in place of the row `replace` (a sandwich's parts). */
   async function addItems(items: CheckedFood[], replace?: string) {
-    const added = items.map((item) => ({ key: newKey(), item }));
+    const batch = replace ? batchOf(replace) : newBatch();
+    const added = items.map((item) => ({ key: newKey(batch), item }));
     const dishKey = added.find((a) => a.item.part)?.key ?? "";
     const dishOf = (item: CheckedFood, key: string): Dish | undefined =>
       item.dish ? { id: added[0]!.key, name: item.dish } : isWholeDish(item.name) ? { id: key, name: item.name, whole: true } : undefined;
@@ -287,7 +307,7 @@ export function MealBuilder({
   const left = rows.length - foodLines.length;
   const total = eatenFromPot(lines, made, 1);
   // B6: a dish described with its parts is one meal with a name of its own. Other foods are lines of their own.
-  const named = namedFoods(rows);
+  const named = namedFoods(rows, moves);
   const split = mode === "log" ? splitMeal(named) : null;
   const linesOf = (group: number[]) =>
     group.flatMap((i) => {
@@ -296,6 +316,7 @@ export function MealBuilder({
     });
   const dish = split && (busy || linesOf(split.meal).length > 0) ? split : null;
   const isDish = dish != null;
+  dishNow.current = split?.dish ?? null;
   const groups = dish ? [dish.meal, ...dish.others] : [];
   // The oil belongs to the food it cooked: the dish's, if it has one.
   const oiled = fatLine ? Math.max(0, groups.findIndex((g) => asksCookingFat(fatFoods(g.map((i) => rows[i]!))))) : -1;
@@ -305,9 +326,9 @@ export function MealBuilder({
   const others = otherLines.flatMap((lines, i) => {
     if (lines.length === 0) return [];
     const foods = dish!.others[i]!.map((n) => named[n]!);
-    return [{ name: foods.some((f) => f.dish) ? dishMealName(foods) : shortName(lines[0]!.food.name), lines }];
+    return [{ name: foods.some((f) => f.dish) ? dishMealName(foods, foods.find((f) => f.dish)!.dish!) : shortName(lines[0]!.food.name), lines }];
   });
-  const suggested = dish ? dishMealName(dish.meal.map((i) => named[i]!)) : mealName("", lines);
+  const suggested = dish ? dishMealName(dish.meal.map((i) => named[i]!), dish.dish) : mealName("", lines);
   const loggedName = name.trim() || suggested;
   const canSave =
     foodLines.length > 0 && !busy && (mode === "log" || name.trim() !== "");
@@ -330,6 +351,23 @@ export function MealBuilder({
   );
 
   const trackOnly = trackChoice ?? tracksByDefault({ bought, restaurant: saidRestaurant, name, foods: isDish ? mealLines.map((l) => l.food) : foodRows.map((l) => l.food) });
+
+  /** B6: one tap moves a line into or out of the dish. Its last food stays. */
+  function moveButton(i: number): ReactNode {
+    if (!dish || named[i]!.extra) return null;
+    const isIn = dish.meal.includes(i);
+    if (isIn && dish.meal.filter((n) => !named[n]!.extra).length < 2) return null;
+    const word = dish.dish.name.split(" ").at(-1)!.toLowerCase();
+    return (
+      <button
+        type="button"
+        onClick={(e) => keepInPlace(e.currentTarget, () => setMoves((m) => ({ ...m, [named[i]!.group]: isIn ? "out" : "in" })))}
+        className="mt-1 block min-h-[40px] text-sm font-semibold text-[#2563EB]"
+      >
+        {isIn ? `Take out of the ${word}` : `Add to the ${word}`}
+      </button>
+    );
+  }
 
   function makeRecipe(): Recipe {
     const recipe = recipeFromAddedMeal({
@@ -359,7 +397,7 @@ export function MealBuilder({
     else if (saveRecipe) makeRecipe();
     // The oil or butter isn't kept in My foods; it's part of this meal only.
     const entry = addedMealEntry({ dateKey, slot, name: loggedName, lines: mealLines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" });
-    onLog(entry, ownLineEntries(dateKey, snack ? slot : undefined, others, entry.loggedAt));
+    onLog(entry, ownLineEntries(dateKey, slot, others, entry.loggedAt));
   }
 
   function saveNewRecipe(andLog: boolean) {
@@ -434,7 +472,7 @@ export function MealBuilder({
           )}
           {!busy && others.length > 0 && (
             <p className="mt-2 border-t border-blue-100 pt-2 text-xs text-slate-600">
-              Logged on {others.length > 1 ? "their" : "its"} own, not part of this meal:{" "}
+              On {others.length > 1 ? "their own lines" : "its own line"} in the same meal:{" "}
               {others.map((o) => `${o.name} (${Math.round(linesTotal(o.lines).calories)} kcal)`).join(", ")}
             </p>
           )}
@@ -442,14 +480,22 @@ export function MealBuilder({
       )}
       {rows.length > 0 && (
         <ul ref={listRef} className="space-y-2" aria-label="Foods in this meal">
-          {rows.map((r) =>
+          {rows.map((r, i) =>
             r.kind === "food" ? (
               <FoodRow
                 key={r.key}
                 line={r.line}
                 onChange={(change) => updateLine(r.key, change)}
                 onRemove={() => remove(r.key)}
-                choices={r.from && (isNamedBread(r.from.item.name) && sliceSizes(r.line.units).length > 1 ? <SliceSizes line={r.line} onChange={(change) => updateLine(r.key, change)} /> : <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f) => placeDescribed(r.key, f, asEdited(r.from!, r.line))} />)}
+                choices={
+                  <>
+                    {r.from && hasSliceSizes(r.from, r.line) && <SliceSizes line={r.line} onChange={(change) => updateLine(r.key, change)} />}
+                    {r.from && !(isNamedBread(r.from.item.name) && hasSliceSizes(r.from, r.line)) && (
+                      <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f) => placeDescribed(r.key, f, { ...asEdited(r.from!, r.line), picked: true })} />
+                    )}
+                    {moveButton(i)}
+                  </>
+                }
               />
             ) : (
               <UnsureRow
@@ -536,7 +582,7 @@ export function MealBuilder({
               {mode === "recipe" && <span className="font-normal text-slate-500"> per serving</span>}
             </p>
             {mode === "log" && target && lines.length > 0 && !busy && (
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(snack ? total : mealTotal, target, forLabel ?? "")}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{fitLine(total, target, forLabel ?? "")}</p>
             )}
             {!busy && notIncluded && (
               <p role="status" className="mt-0.5 text-xs text-amber-800">
@@ -582,17 +628,23 @@ export function MealBuilder({
 }
 
 /** The foods the meal is named from (B6), as described. Sauces and fats the app added don't count. */
-const namedFoods = (rows: Row[]): NamedFood[] =>
+const namedFoods = (rows: Row[], moves: Record<string, "in" | "out">): NamedFood[] =>
   rows.map((r) =>
     r.kind === "unsure"
-      ? { name: r.item.name, group: r.key, dish: r.dish }
+      ? { name: r.item.name, group: r.key, batch: batchOf(r.key), dish: r.dish, move: moves[r.key] }
       : {
           name: r.from?.item.name ?? r.line.food.name,
           group: ownerKey(r.key),
+          batch: batchOf(r.key),
+          move: moves[r.key],
           dish: r.from?.dish ?? dishOfRow(rows, ownerKey(r.key)),
           extra: isAddedFat(r.line.food) || r.line.note != null,
         },
   );
+const batchOf = (key: string) => Number(/^row(\d+)\./.exec(key)?.[1] ?? 0);
+/** B1: a bread named by its kind, or picked from the choices, comes in USDA's slice sizes. */
+const hasSliceSizes = (from: Described, line: BuilderLine) =>
+  (isNamedBread(from.item.name) || (from.picked && BREAD_FOOD.test(from.item.name))) && sliceSizes(line.units).length > 1;
 /** The row a sauce or fat was added for. */
 const ownerKey = (key: string) => key.replace(/-(fat|sauce)$/, "");
 function dishOfRow(rows: Row[], key: string): Dish | undefined {

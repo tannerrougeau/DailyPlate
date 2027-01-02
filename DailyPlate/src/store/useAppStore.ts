@@ -31,6 +31,7 @@ import {
 import { computeDailyTargets, targetsAfterProfileChange } from "@/utils/tdee";
 import { appDay, appTodayKey, dateKeysForRange, fromDateKey, toDateKey, weekDateKeys } from "@/utils/date";
 import { trimOldFoods } from "@/utils/foodRetention";
+import { linesOfMeal } from "@/utils/mealLines";
 import { migrateMealTracking } from "@/utils/mealTracking";
 import {
   applyWeeklyMealPrepToPlans,
@@ -902,6 +903,11 @@ export interface AppState {
   devResetQuestionTimers: () => void;
   clearDevForcedQuestion: () => void;
   removeSnackLog: (dateKey: string, loggedAt: string) => void;
+  /**
+   * B6: log the other foods described with a meal, on lines of their own in it (no slot: an extra meal). Describing the
+   * meal again replaces them. Returns the undo.
+   */
+  logMealLines: (dateKey: string, slot: MealSlotId | undefined, lines: MealTrackingEntry[]) => () => void;
   saveSnack: (snack: Omit<SavedSnack, "id">) => SavedSnack;
   /** Also deletes a tracking-only meal. */
   deleteSavedSnack: (id: string) => void;
@@ -2118,6 +2124,17 @@ export const useAppStore = create<AppState>()(
         });
       },
 
+      logMealLines: (dateKey, slot, lines) => {
+        const before = slot ? linesOfMeal(get().snackLogs[dateKey], slot) : [];
+        for (const e of before) get().removeSnackLog(dateKey, e.loggedAt);
+        for (const e of lines) get().addSnackLog(dateKey, e);
+        return () => {
+          for (const e of lines) get().removeSnackLog(dateKey, e.loggedAt);
+          const have = new Set((get().snackLogs[dateKey] ?? []).map((e) => e.loggedAt));
+          for (const e of before) if (!have.has(e.loggedAt)) get().addSnackLog(dateKey, e);
+        };
+      },
+
       saveSnack: (snack) => {
         const saved: SavedSnack = { ...snack, id: crypto.randomUUID() };
         set((s) => ({ savedSnacks: [...s.savedSnacks.filter((x) => isSavedMeal(x) || x.name !== saved.name), saved] }));
@@ -2652,7 +2669,9 @@ export const useAppStore = create<AppState>()(
             : [...s.pantryCheckedKeys, itemKey],
         })),
 
-      setMealTracking: (dateKey, slot, entry) =>
+      setMealTracking: (dateKey, slot, entry) => {
+        // B6: a meal that's no longer logged takes its separate lines with it.
+        if (entry === null) for (const e of linesOfMeal(get().snackLogs[dateKey], slot)) get().removeSnackLog(dateKey, e.loggedAt);
         set((s) => {
           const day = { ...(s.mealTracking[dateKey] ?? {}) };
           if (entry === null) {
@@ -2683,7 +2702,8 @@ export const useAppStore = create<AppState>()(
           }
 
           return patch;
-        }),
+        });
+      },
 
       clearGroceryAll: () =>
         set({

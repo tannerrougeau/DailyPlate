@@ -1,6 +1,7 @@
 import type { FoodItem } from "@/utils/foodTypes";
 import type { DailyTargets, LoggedFood, MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { loggedFoodsOf, scaleLoggedFood, tidyLoggedFood, type FoodAmount } from "@/utils/loggedFoods";
+import { isMealLine } from "@/utils/mealLines";
 import { recipeLogFoods, recipeMicros } from "@/utils/mealNutrients";
 import { fdcIdOf, partForGrams, scaleAmounts, type MicroGaps, type Micros } from "@/utils/micros";
 import { gramsPerUnit, nutritionForGrams, type NutrientVector } from "@/utils/ingredientNutrition";
@@ -165,7 +166,7 @@ export function snackLogName(entry: MealTrackingEntry): string {
 export function recentSnacks(snackLogs: Record<string, MealTrackingEntry[]>, limit = 5): SnackItem[] {
   const all = Object.values(snackLogs)
     .flat()
-    .filter((e) => (e.portionMultiplier ?? 0) > 0)
+    .filter((e) => (e.portionMultiplier ?? 0) > 0 && !isMealLine(e))
     .sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
   const seen = new Set<string>();
   const out: SnackItem[] = [];

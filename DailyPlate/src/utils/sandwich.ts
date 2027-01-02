@@ -365,6 +365,20 @@ export function sandwichFoods<T extends DescribedFood>(parts: T[], said: { dish:
   return out;
 }
 
+/** Meats B3 covers that the general kinds of food don't name. */
+const SANDWICH_MEAT = /\b(bacon|sausages?|salami|bologna|pastrami|corned beef|mortadella|pepperoni|prosciutto|lox|nova|meatballs?)$/i;
+/** B3's list, for a food added to a sandwich afterwards: a meat, cheese, avocado, greens, tomato, onion, a spread or a sauce. */
+export function isSandwichPart(name: string): boolean {
+  const n = name.toLowerCase().trim();
+  if (/\b(and|with|n|mac|grilled) /.test(n) && /\bcheese$/.test(n)) return false;
+  return sandwichPortion(n) != null || SANDWICH_MEAT.test(n) || VEGGIES.test(n);
+}
+
+/** A food added to a sandwich afterwards, at a sandwich's amount (B2, B3). */
+export const asSandwichPart = <T extends DescribedFood>(food: T, restaurant: boolean): (T & SandwichFood)[] =>
+  // Without a bread among them, the sandwich's own is added last.
+  sandwichFoods([food], { dish: "sandwich", words: "", restaurant, times: 1 }).slice(0, -1);
+
 /** The foods named in a sandwich's own name: "bbq chicken and cheddar" → both. */
 export const namedFillings = (name: string): string[] | null => fillingsIn(name.toLowerCase().trim())?.map((f) => f.food.name) ?? null;
 
