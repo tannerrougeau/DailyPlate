@@ -47,6 +47,8 @@ import {
   resolveHouseholdCounts,
   householdMultiplierFor,
 } from "@/utils/household";
+import { MealLines } from "@/components/MealLines";
+import { shownDay, shownExtra } from "@/utils/loggedDish";
 import { SaveMealButton } from "@/components/SaveMealButton";
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { loggedTitle } from "@/utils/eatenMeal";
@@ -743,7 +745,7 @@ export function TodayScreen() {
         <section aria-label="Snacks logged today" className="section-gap">
           <h2 className="px-1 text-lg font-bold text-slate-900">Snacks</h2>
           <ul className="mt-2 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white">
-            {listedSnacks.map((entry) => (
+            {listedSnacks.map(shownExtra).map(({ entry, lines }) => (
               <li key={entry.loggedAt} className="px-3 py-2">
                <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1">
@@ -754,7 +756,7 @@ export function TodayScreen() {
                   </span>
                 </span>
                 {!entry.slot && (
-                  <button type="button" onClick={() => setOpenExtra(entry)} aria-label={`Open ${entry.note ?? "meal"}`} className="min-h-[36px] shrink-0 px-2 text-sm font-semibold text-[#2563EB]">
+                  <button type="button" onClick={() => setOpenExtra(todaySnacks.find((e) => e.loggedAt === entry.loggedAt) ?? null)} aria-label={`Open ${entry.note ?? "meal"}`} className="min-h-[36px] shrink-0 px-2 text-sm font-semibold text-[#2563EB]">
                     Open
                   </button>
                 )}
@@ -770,6 +772,7 @@ export function TodayScreen() {
                   <X className="h-4 w-4" />
                 </button>
                </div>
+               <MealLines entries={lines} />
                {/* An extra meal made of several foods. */}
                {!entry.slot && (entry.foods?.length ?? 0) > 1 && <SaveMealButton entry={entry} title={loggedTitle(entry)} slot={undefined} />}
               </li>
@@ -782,8 +785,9 @@ export function TodayScreen() {
 
       {openExtra && (
         <EatenMealSheet
-          entry={openExtra}
-          title={loggedTitle(openExtra)}
+          entry={shownExtra(openExtra).entry}
+          title={loggedTitle(shownExtra(openExtra).entry)}
+          also={shownExtra(openExtra).lines}
           dateKey={todayDateKey}
           slot={undefined}
           onSave={(entry, also) => edited(editExtraMeal(todayDateKey, openExtra.loggedAt, entry, also), loggedTitle(entry), null)}
@@ -828,9 +832,7 @@ export function TodayScreen() {
       {detailsOpen && userProfile && (
         <DayDetailsSheet
           {...dayDetails({
-            meals: sortedMeals,
-            tracking: dayTracking,
-            snackLogs: todaySnacks,
+            ...shownDay(sortedMeals, dayTracking, todaySnacks),
             targets,
             age: userProfile.age,
             sex: userProfile.sex,

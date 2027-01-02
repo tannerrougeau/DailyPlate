@@ -5,12 +5,12 @@ import { MealBuilder, splitRows, type Row } from "@/components/MealBuilder";
 import { RecipeImage } from "@/components/RecipeImage";
 import { TodayMealRow } from "@/components/TodayMealRow";
 import type { LoggedFood, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
-import { linesTotal } from "@/utils/addedMeal";
+import { linesTotal, recipeFromAddedMeal } from "@/utils/addedMeal";
 import { reopenMeal } from "@/utils/eatenMeal";
 import { recipeFromEaten } from "@/utils/mealActions";
 import { scannedLine, sizedLine } from "@/utils/mealBuilder";
 import { recipeImageUrl } from "@/utils/recipeImage";
-import { isMealSaved } from "@/utils/savedMeals";
+import { findSavedCopy } from "@/utils/savedCopy";
 
 const food = (name: string, calories: number): LoggedFood => ({ name, amount: 2, unit: "oz", grams: 56.7, source: "usda", sourceId: String(1000 + calories), calories, protein: 5, carbs: 5, fat: 2, micros: { sodium: 10 } });
 const log = (note: string, foods: LoggedFood[], loggedAt = "2027-01-01T18:00:00.000Z"): MealTrackingEntry => ({
@@ -63,12 +63,14 @@ describe("B6: Save on the card", () => {
     const { loadStore } = await import("@/store/__tests__/storeHelpers");
     const { useAppStore: s } = await loadStore();
     const lines = reopenMeal(MEALS["Turkey Sandwich"], "Turkey Sandwich").foods.map((f) => f.line);
-    const isSaved = () => isMealSaved("turkey sandwich ", s.getState().savedSnacks, s.getState().userRecipes);
+    const isSaved = () => findSavedCopy("turkey sandwich ", MEALS["Turkey Sandwich"], s.getState().savedSnacks, s.getState().userRecipes)?.same ?? false;
     expect(isSaved()).toBe(false);
     s.getState().saveTrackingMeal({ name: "Turkey Sandwich", slot: "dinner", lines });
     expect(isSaved()).toBe(true);
-    expect(isMealSaved("Ham Sandwich", s.getState().savedSnacks, [{ name: "Ham Sandwich" }])).toBe(true);
-    expect(isMealSaved("Ham Sandwich", s.getState().savedSnacks, [])).toBe(false);
+    s.setState({ savedSnacks: [] });
+    s.getState().addUserRecipe(recipeFromAddedMeal({ name: "Turkey Sandwich", slot: "dinner", lines, made: 1, nextNumber: 10_001 }));
+    expect(isSaved()).toBe(true);
+    expect(findSavedCopy("Ham Sandwich", MEALS["Turkey Sandwich"], [], s.getState().userRecipes)).toBeNull();
     vi.unstubAllGlobals();
   });
 });

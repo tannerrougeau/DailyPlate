@@ -1,6 +1,7 @@
 import type { MealSlotId, Recipe } from "@/types";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { foodWords } from "@/utils/foodWords";
+import { splitPlace } from "@/utils/mealPlace";
 import { isEatenInstead } from "@/utils/mealActions";
 import { RECIPE_MIGRATIONS } from "@/utils/recipeMigration";
 
@@ -34,7 +35,8 @@ const PARTS = new Set(
  * B7: the photo for a made meal, from its name: one of a dish with the same name, or the same kind of dish with the same
  * main parts. Null when nothing clearly matches, and no photo is shown then.
  */
-export function madeMealPhoto(name: string): string | null {
+export function madeMealPhoto(said: string): string | null {
+  const name = splitPlace(said).base;
   const key = [...new Set(foodWords(name))].sort().join(" ");
   const same = recipeLibrary.find((r) => r.imageUrl && [...new Set(foodWords(r.name))].sort().join(" ") === key);
   if (same) return same.imageUrl!;

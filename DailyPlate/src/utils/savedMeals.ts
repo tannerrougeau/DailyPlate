@@ -7,6 +7,7 @@ import type { MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFoods, eatenMicros, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
+import { splitPlace } from "@/utils/mealPlace";
 import type { RecipeCategory } from "@/utils/recipeProteinSource";
 import { isRestaurantFood, saysRestaurant } from "@/utils/restaurant";
 import type { SavedSnack, SnackItem } from "@/utils/snackItems";
@@ -27,9 +28,6 @@ export const savedMealsIn = (meals: SavedMeal[], category: RecipeCategory): Save
 
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** B6: a meal with this name is saved, for tracking or as a recipe. */
-export const isMealSaved = (name: string, saved: SavedSnack[], recipes: Pick<Recipe, "name">[]): boolean =>
-  saved.some((x) => isSavedMeal(x) && sameName(x.name, name)) || recipes.some((r) => sameName(r.name, name));
 /** An extra meal is saved with the dinners. */
 export const savedMealSlot = (slot: MealSlotId | undefined): MealSlotId => slot ?? "dinner";
 
@@ -100,9 +98,12 @@ const EDGES = /^(?:[\s,;.+&]+|(?:and|with|plus|then)\b)+|(?:[\s,;.+&]+|\b(?:and|
 export function takeSavedMeal(said: string, meals: SavedMeal[]): { meal: SavedMeal; rest: string } | null {
   const text = said.replace(SAID, "");
   for (const meal of [...meals].sort((a, b) => b.name.length - a.name.length)) {
-    const name = meal.name.toLowerCase().match(/[\p{L}\p{N}]+/gu);
+    const wordsIn = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(escaped).join("[^\\p{L}\\p{N}]+");
+    const { base, place } = splitPlace(meal.name);
+    // "… sandwich (The Worx)" is also said "… sandwich from The Worx".
+    const name = wordsIn(base) + (place ? `[^\\p{L}\\p{N}]+(?:(?:from|at)\\s+)?${wordsIn(place)}` : "");
     if (!name) continue;
-    const found = new RegExp(`(?<![\\p{L}\\p{N}])${name.map(escaped).join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "iu").exec(text);
+    const found = new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])\\)?`, "iu").exec(text);
     if (!found) continue;
     const before = text.slice(0, found.index);
     const after = text.slice(found.index + found[0].length);
@@ -117,10 +118,16 @@ export function takeSavedMeal(said: string, meals: SavedMeal[]): { meal: SavedMe
 export function matchingSavedMeals(text: string, meals: SavedMeal[]): SavedMeal[] {
   const typed = words(text);
   if (typed.length === 0) return [];
+  // B6: "The Worx", "a sandwich from The Worx": what's saved from there comes first.
+  const isFrom = (m: SavedMeal) => {
+    const place = words(splitPlace(m.name).place);
+    return place.length > 0 && place.every((w) => typed.includes(w));
+  };
   const named = takeSavedMeal(text, meals)?.meal;
   const starts = meals.filter((m) => {
     const name = words(m.name);
-    return m !== named && typed.every((w) => name.some((x) => x.startsWith(w)));
+    return m !== named && (isFrom(m) || typed.every((w) => name.some((x) => x.startsWith(w))));
   });
-  return named ? [named, ...starts] : starts;
+  const ordered = [...starts.filter(isFrom), ...starts.filter((m) => !isFrom(m))];
+  return named ? [named, ...ordered] : ordered;
 }

@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { MealTrackingEntry } from "@/types";
 
 /** B6: foods logged with a meal on lines of their own ("Coffee, brewed · 5 kcal"). */
-export function MealLines({ entries, onRemove }: { entries: MealTrackingEntry[]; onRemove?: (entry: MealTrackingEntry) => void }) {
+export function MealLines({ entries, onRemove, canRemove = () => true }: { entries: MealTrackingEntry[]; onRemove?: (entry: MealTrackingEntry) => void; canRemove?: (entry: MealTrackingEntry) => boolean }) {
   if (entries.length === 0) return null;
   return (
     <ul aria-label="Also in this meal" className="divide-y divide-slate-100 border-t border-slate-100">
@@ -15,7 +15,7 @@ export function MealLines({ entries, onRemove }: { entries: MealTrackingEntry[];
               · {entry.calories ?? 0} kcal · {entry.protein ?? 0}g protein
             </span>
           </span>
-          {onRemove && (
+          {onRemove && canRemove(entry) && (
             <button
               type="button"
               onClick={() => onRemove(entry)}

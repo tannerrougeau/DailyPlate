@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BudgetFriendlyTag } from "@/components/BudgetFriendlyTag";
 import { isBudgetFriendly } from "@/utils/recipeFit";
 import { createPortal } from "react-dom";
@@ -12,6 +12,7 @@ import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@
 import { additionLabel } from "@/utils/freeAdditions";
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
+import { shownMeal } from "@/utils/loggedDish";
 import { recipeImageUrl } from "@/utils/recipeImage";
 import { SaveMealButton } from "@/components/SaveMealButton";
 import { MealLines } from "@/components/MealLines";
@@ -57,13 +58,13 @@ import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 
 export function TodayMealRow({
-  meal,
+  meal: plannedMeal,
   dateKey,
   expanded,
   upNext,
-  trackingEntry,
+  trackingEntry: loggedEntry,
   dayGap,
-  mealLines = [],
+  mealLines: loggedLines = [],
   onRemoveLine,
   onToggleExpand,
   onLog,
@@ -92,6 +93,13 @@ export function TodayMealRow({
   /** L11: change what was logged for this eaten meal; the change can also change the plan first. */
   onEdit?: (change: () => MealTrackingEntry, also?: MealTrackingEntry[]) => void;
 }) {
+  /** B6: separate foods that make a sandwich show as one meal. The logs themselves stay as they are. */
+  const { meal, entry: trackingEntry, lines: mealLines } = useMemo(
+    () => shownMeal(plannedMeal, loggedEntry, loggedLines, dateKey < useAppStore.getState().todayDateKey),
+    [plannedMeal, loggedEntry, loggedLines, dateKey],
+  );
+  /** A food logged inside the meal's own entry is removed by opening the meal. */
+  const isOwnLog = (e: MealTrackingEntry) => loggedLines.includes(e);
   const { recipe, slot } = meal;
   const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -203,6 +211,7 @@ export function TodayMealRow({
         target={meal.portion?.target ?? { calories: macros.calories, protein: macros.protein }}
         trackingEntry={trackingEntry}
         mealLines={mealLines}
+        canRemoveLine={isOwnLog}
         onRemoveLine={onRemoveLine}
         onEdit={onEdit}
         onLog={onLog}
@@ -331,7 +340,7 @@ export function TodayMealRow({
         </button>
       </div>
 
-      <MealLines entries={mealLines} onRemove={onRemoveLine} />
+      <MealLines entries={mealLines} onRemove={onRemoveLine} canRemove={isOwnLog} />
       {described && trackingEntry && !noNutrition && (
         <div className="border-t border-slate-100 px-3 py-1">
           <SaveMealButton entry={trackingEntry} title={loggedTitle(trackingEntry, meal)} slot={slot} />

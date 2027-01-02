@@ -166,7 +166,7 @@ export function dishMealName(foods: NamedFood[], dish: Dish): string {
 }
 
 /** The kind of food comes second in some of USDA's names: "Fish, salmon, Atlantic", "Pork, cured, ham", "Ham, turkey, sliced". */
-function foodOf(entry: string): string {
+export function foodOf(entry: string): string {
   const [first = "", second = "", third = ""] = entry.split(",").map((s) => s.trim());
   if (/^(fish|crustaceans|mollusks)$/i.test(first) && second) return second;
   if (/^pork$/i.test(first) && /^cured$/i.test(second) && /^(ham|bacon)\b/i.test(third)) return third.split(" ")[0]!;
