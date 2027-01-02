@@ -1,5 +1,6 @@
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
+import { SaveMealButton } from "@/components/SaveMealButton";
 import { MealLines } from "@/components/MealLines";
 import { MealParts } from "@/components/MealParts";
 import { useState } from "react";
@@ -85,6 +86,7 @@ export function BoughtMealCard({
               document.body,
             )}
           <MealLines entries={mealLines} onRemove={onRemoveLine} />
+          {isDescribedLog(trackingEntry) && !noNutrition && <SaveMealButton entry={trackingEntry!} title={loggedTitle(trackingEntry!)} slot={slot} />}
           {noNutrition ? (
             <button type="button" onClick={() => setSearchOpen(true)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">
               Fix it

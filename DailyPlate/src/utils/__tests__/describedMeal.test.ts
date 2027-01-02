@@ -199,9 +199,9 @@ describe("B1: a form picked from the choices", () => {
   });
 });
 
-describe("B6: foods added later, and moving a line", () => {
+describe("B6: foods added later, and Add to meal", () => {
   const sandwich = () => named(made("turkey sandwich and a coffee", [f("turkey sandwich"), f("coffee", 1)]));
-  const later = (name: string, batch = 1, move?: "in" | "out") => ({ name, group: `later-${name}`, batch, move });
+  const later = (name: string, batch = 1, joined = false) => ({ name, group: `later-${name}`, batch, joined });
   const names = (foods: Parameters<typeof splitMeal>[0]) => {
     const s = splitMeal(foods)!;
     return { meal: s.meal.map((i) => foods[i]!.name), others: s.others.map((g) => g.map((i) => foods[i]!.name)), name: dishMealName(s.meal.map((i) => foods[i]!), s.dish) };
@@ -230,16 +230,12 @@ describe("B6: foods added later, and moving a line", () => {
     expect(asSandwichPart(f("bacon", 2, "slices"), false).map((x) => [x.name, x.amount])).toEqual([["cooked bacon", 2]]);
   });
 
-  it("moving a line in and out changes the dish's total", () => {
+  it("adding a line to the meal changes its total", () => {
     const kcal: Record<string, number> = { "sandwich bread": 150, "deli turkey": 60, mayonnaise: 94, coffee: 5, chips: 160 };
     const total = (foods: Parameters<typeof splitMeal>[0]) => names(foods).meal.reduce((a, n) => a + kcal[n]!, 0);
     const base = sandwich();
     expect(total([...base, later("chips")])).toBe(304);
-    expect(total([...base, later("chips", 1, "in")])).toBe(464);
-    expect(total([...base, later("chips", 1, "out")])).toBe(304);
-    const noMayo = base.map((x) => (x.name === "mayonnaise" ? { ...x, move: "out" as const } : x));
-    expect(total(noMayo)).toBe(210);
-    expect(names(noMayo).others).toEqual([["mayonnaise"], ["coffee"]]);
+    expect(total([...base, later("chips", 1, true)])).toBe(464);
   });
 });
 

@@ -27,6 +27,12 @@ export const savedMealsIn = (meals: SavedMeal[], category: RecipeCategory): Save
 
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** B6: a meal with this name is saved, for tracking or as a recipe. */
+export const isMealSaved = (name: string, saved: SavedSnack[], recipes: Pick<Recipe, "name">[]): boolean =>
+  saved.some((x) => isSavedMeal(x) && sameName(x.name, name)) || recipes.some((r) => sameName(r.name, name));
+/** An extra meal is saved with the dinners. */
+export const savedMealSlot = (slot: MealSlotId | undefined): MealSlotId => slot ?? "dinner";
+
 export function savedMealFrom({ name, slot, lines }: SavedMealInput, id: string, savedAt: string): SavedMeal {
   const n = linesTotal(lines);
   return {

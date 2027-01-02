@@ -47,6 +47,7 @@ import {
   resolveHouseholdCounts,
   householdMultiplierFor,
 } from "@/utils/household";
+import { SaveMealButton } from "@/components/SaveMealButton";
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { loggedTitle } from "@/utils/eatenMeal";
 import { mealDisplayName } from "@/utils/recipeDisplay";
@@ -743,7 +744,8 @@ export function TodayScreen() {
           <h2 className="px-1 text-lg font-bold text-slate-900">Snacks</h2>
           <ul className="mt-2 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white">
             {listedSnacks.map((entry) => (
-              <li key={entry.loggedAt} className="flex items-center gap-2 px-3 py-2">
+              <li key={entry.loggedAt} className="px-3 py-2">
+               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-sm font-semibold text-slate-900">{entry.note}</span>
                   <MealParts foods={entry.foods} />
@@ -767,6 +769,9 @@ export function TodayScreen() {
                 >
                   <X className="h-4 w-4" />
                 </button>
+               </div>
+               {/* An extra meal made of several foods. */}
+               {!entry.slot && (entry.foods?.length ?? 0) > 1 && <SaveMealButton entry={entry} title={loggedTitle(entry)} slot={undefined} />}
               </li>
             ))}
           </ul>

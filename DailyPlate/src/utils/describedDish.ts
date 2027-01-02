@@ -57,9 +57,9 @@ export function hasLeftOut(entry: string, asked: string, left: LeftOut): boolean
 export type Dish = { id: string; name: string; whole?: boolean };
 /**
  * A food in the list. extra: a sauce or fat the app added for another food. group: its row, or the row it was added for.
- * batch: which description or tap it came with; a higher one came later. move: where the user put it.
+ * batch: which description or tap it came with; a higher one came later. joined: the user added it to the dish.
  */
-export type NamedFood = { name: string; group: string; batch: number; dish?: Dish; extra?: boolean; move?: "in" | "out" };
+export type NamedFood = { name: string; group: string; batch: number; dish?: Dish; extra?: boolean; joined?: boolean };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const titled = (s: string) => s.replace(/\bbarbecue\b/gi, "BBQ").split(" ").map((w) => (/^bbq$/i.test(w) ? "BBQ" : /^(and|with|of|in)$/.test(w) ? w : capital(w))).join(" ");
@@ -118,7 +118,7 @@ export function isUsualPart(name: string, dish: Dish): boolean {
 /**
  * B6: the list as the dish, then every other food on a line of its own, as positions in the list. Null when it isn't a
  * dish with two or more parts, or a whole dish with other foods. A sauce or fat the app added goes with its food, a food
- * added after the description joins the dish when it's a usual part of it, and what the user moved stays where they put it.
+ * added after the description joins the dish when it's a usual part of it, and so does one the user added to it.
  */
 export function splitMeal(foods: NamedFood[]): { dish: Dish; meal: number[]; others: number[][] } | null {
   const owned = foods.flatMap((f, i) => (f.extra ? [] : [i]));
@@ -141,7 +141,7 @@ export function splitMeal(foods: NamedFood[]): { dish: Dish; meal: number[]; oth
   for (const i of owned) {
     const f = foods[i]!;
     const beside = before != null && foods[before]!.batch === f.batch ? foods[before]! : null;
-    if (f.move) put(i, f.move === "in" ? "" : f.group);
+    if (f.joined) put(i, "");
     else if (f.dish) put(i, f.dish.id === dish.id ? "" : f.dish.id);
     else if (isCondiment(f.name) && beside && !beside.dish && place.get(beside.group) !== "" && (BREAD.test(beside.name) || /^(protein|base)$/.test(partKind(beside.name) ?? ""))) {
       // "… and buttered toast": the butter is the toast's, not the dish's.
