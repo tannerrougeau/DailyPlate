@@ -149,7 +149,7 @@ describe("L11: eaten meals stay open", () => {
     expect(s.getState().editEatenMeal("2026-12-31", "dinner", () => entry)).toBeNull();
   });
 
-  it("its parts can be saved as Restaurant (for tracking) or as a recipe", async () => {
+  it("its parts can be saved as a restaurant item or as a recipe", async () => {
     const s = await today();
     const entry = eat("Deli Turkey Sandwich", [[bread, 2], [turkey, 2]]);
     const lines = reopenMeal(entry, "Deli Turkey Sandwich").foods.map((x, i) => sizedLine(scannedLine(`k${i}`, x.line))!);

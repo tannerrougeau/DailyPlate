@@ -33,15 +33,15 @@ export function PlaceField({ value, onChange }: { value: string; onChange: (plac
 }
 
 /** B6: the saved copy changes only with Update. */
-export function UpdateQuestion({ update, onChoose }: { update: boolean | null; onChoose: (update: boolean) => void }) {
+export function UpdateQuestion({ onChoose }: { onChoose: (update: boolean) => void }) {
   return (
     <div className="mt-2">
       <p className="mb-1 text-sm text-slate-700">Update the saved meal to these amounts?</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={update ?? undefined} onClick={() => onChoose(true)} className={choice(update === true)}>
+        <button type="button" onClick={() => onChoose(true)} className={choice(false)}>
           Update
         </button>
-        <button type="button" aria-pressed={update == null ? undefined : !update} onClick={() => onChoose(false)} className={choice(update === false)}>
+        <button type="button" onClick={() => onChoose(false)} className={choice(false)}>
           Keep old
         </button>
       </div>

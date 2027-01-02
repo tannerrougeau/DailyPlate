@@ -36,7 +36,7 @@ export type SavedSnack = {
   protein: number;
   carbs?: number;
   fat?: number;
-  /** L9: a meal saved "For tracking only", with its foods as logged (savedMeals.ts). */
+  /** L9: a meal saved as a restaurant item, with its foods as logged (savedMeals.ts). */
   meal?: { lines: FoodAmount[]; slot: MealSlotId; savedAt: string };
 };
 

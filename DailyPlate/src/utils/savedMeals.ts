@@ -1,15 +1,13 @@
 /**
- * L9: meals saved "For tracking only" (a smoked salmon bagel with cream cheese): offered first when logging, never
+ * L9: meals saved as a restaurant item (a smoked salmon bagel with cream cheese): offered first when logging, never
  * planned. They're kept with the saved snacks, apart from the recipes that plans, swaps and groceries read, and they
  * sync like any saved snack. A device still on an older version shows one as a saved snack and keeps its foods.
  */
 import type { MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFoods, eatenMicros, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
-import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { splitPlace } from "@/utils/mealPlace";
 import type { RecipeCategory } from "@/utils/recipeProteinSource";
-import { isRestaurantFood, saysRestaurant } from "@/utils/restaurant";
 import type { SavedSnack, SnackItem } from "@/utils/snackItems";
 
 export type SavedMeal = SavedSnack & { meal: NonNullable<SavedSnack["meal"]> };
@@ -66,16 +64,6 @@ export function savedMealItem({ id, name, meal }: SavedMeal): SnackItem {
 /** "Can be planned": the same foods as a recipe. */
 export function savedMealRecipe({ name, meal }: SavedMeal, nextNumber: number): Recipe {
   return recipeFromAddedMeal({ name, slot: meal.slot, lines: meal.lines, made: 1, nextNumber });
-}
-
-/** What "Save as a recipe" starts on: tracking only for a bought meal, or when the description or the foods say a restaurant. */
-export function tracksByDefault(input: { bought: boolean; name: string; restaurant: boolean; foods: FoodItem[] }): boolean {
-  return (
-    input.bought ||
-    input.restaurant ||
-    saysRestaurant(input.name) ||
-    input.foods.some((food) => isRestaurantFood(food) || saysRestaurant(`${food.name} ${food.brand ?? ""}`))
-  );
 }
 
 // ---------- Finding one by what's typed or said ----------

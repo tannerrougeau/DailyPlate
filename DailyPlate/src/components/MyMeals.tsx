@@ -14,7 +14,7 @@ import { matchingSavedMeals, savedMeals, savedMealsIn, type SavedMeal } from "@/
 
 const SHOWN = 4;
 
-/** L9: Recipes → "My meals", the meals saved for tracking only. Not shown until there is one. */
+/** L9: Recipes → "My meals", the meals saved as restaurant items. Not shown until there is one. */
 export function MyMeals({ query, category = "all", onNotice }: { query: string; category?: RecipeCategory; onNotice: (text: string) => void }) {
   const savedSnacks = useAppStore((s) => s.savedSnacks);
   const meals = useMemo(() => savedMealsIn(savedMeals(savedSnacks), category), [savedSnacks, category]);
@@ -38,7 +38,7 @@ export function MyMeals({ query, category = "all", onNotice }: { query: string; 
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-semibold text-slate-900">
                       {m.name}
-                      <span className="ml-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Tracking only</span>
+                      <span className="ml-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Restaurant item</span>
                     </span>
                     <span className="block text-xs tabular-nums text-slate-500">
                       {m.calories} kcal · {m.protein}g protein
@@ -121,7 +121,7 @@ export function SavedMealSheet({ saved, onNotice, onClose }: { saved: SavedMeal;
             <h2 id="saved-meal-title" className="text-lg font-bold text-slate-900">
               Edit meal
             </h2>
-            <p className="text-xs text-slate-500">Tracking only. Days you already logged don&apos;t change.</p>
+            <p className="text-xs text-slate-500">Restaurant item. Days you already logged don&apos;t change.</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 text-slate-500">
             <X className="h-5 w-5" />
@@ -154,7 +154,7 @@ export function SavedMealSheet({ saved, onNotice, onClose }: { saved: SavedMeal;
           </ul>
           <div className="flex flex-wrap gap-x-5">
             <button type="button" disabled={!ready} onClick={plan} className="min-h-[44px] text-sm font-semibold text-[#2563EB] disabled:opacity-40">
-              Change to &ldquo;Can be planned&rdquo;
+              Change to recipe
             </button>
             <button type="button" onClick={() => void remove()} className="min-h-[44px] text-sm font-semibold text-red-700">
               Delete

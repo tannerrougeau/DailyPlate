@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,9 +13,9 @@ import { recipeLibrary } from "@/recipes/recipeLibrary";
 import { baseProfile, loadStore } from "@/store/__tests__/storeHelpers";
 import { useAppStore } from "@/store/useAppStore";
 import type { LoggedFood, MealTrackingEntry, PlannedMeal } from "@/types";
-import { recipeFromAddedMeal } from "@/utils/addedMeal";
+import { addedMealEntry, recipeFromAddedMeal } from "@/utils/addedMeal";
 import { appTodayKey, stepDay } from "@/utils/date";
-import { reopenMeal } from "@/utils/eatenMeal";
+import { isEdited, reopenMeal } from "@/utils/eatenMeal";
 import { mealCardActions, recipeFromEaten } from "@/utils/mealActions";
 import { namedFrom, recentPlaces } from "@/utils/mealPlace";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
@@ -79,6 +80,36 @@ describe("B6: two save buttons at the top", () => {
     const pool = allRecipes(s.getState().userRecipes);
     expect(pool.find((r) => r.name === "Deli Turkey Sandwich")?.mealSlots).toEqual(["lunch"]);
     expect(pool.some((r) => r.name.includes("The Worx"))).toBe(false);
+  });
+});
+
+describe("B6: saving includes the edits", () => {
+  it("today: without the mayo, the saved meal and the log both change, and Undo brings the log back", async () => {
+    const { useAppStore: s } = await loadStore();
+    const today = { ...sandwich, date: TODAY };
+    s.setState({ todayDateKey: TODAY, dailyPlans: { [TODAY]: [breakfast, eatenLunch] }, plannedMeals: [breakfast, eatenLunch], mealTracking: { [TODAY]: { lunch: today } }, savedSnacks: [], snackLogs: {} });
+    const open = reopenMeal(today, today.note!);
+    const meal = open.foods.map((f) => f.line);
+    expect(isEdited(open, { name: today.note!, meal, others: [] })).toBe(false);
+    expect(isEdited(open, { name: "My usual", meal, others: [] })).toBe(true);
+    const noMayo = meal.slice(0, 2);
+    expect(isEdited(open, { name: today.note!, meal: noMayo, others: [] })).toBe(true);
+    s.getState().saveTrackingMeal({ name: today.note!, slot: "lunch", lines: noMayo });
+    const undo = s.getState().editEatenMeal(TODAY, "lunch", () => addedMealEntry({ dateKey: TODAY, slot: "lunch", name: today.note!, lines: noMayo, made: 1, ate: 1 }), [])!;
+    expect([s.getState().savedSnacks[0]!.calories, s.getState().mealTracking[TODAY]!.lunch!.calories]).toEqual([210, 210]);
+    undo();
+    expect(s.getState().mealTracking[TODAY]!.lunch).toEqual(today);
+    expect(s.getState().savedSnacks[0]!.calories).toBe(210);
+  });
+
+  it("a past day: the meal is saved and its log stays the same", async () => {
+    const { useAppStore: s } = await loadStore();
+    s.setState({ todayDateKey: TODAY, mealTracking: { [PAST]: { lunch: sandwich } }, savedSnacks: [] });
+    const before = JSON.stringify(s.getState().mealTracking);
+    s.getState().saveTrackingMeal({ name: sandwich.note!, slot: "lunch", lines: lines() });
+    expect(s.getState().savedSnacks).toHaveLength(1);
+    expect(JSON.stringify(s.getState().mealTracking)).toBe(before);
+    expect(readFileSync(new URL("../PastDay.tsx", import.meta.url), "utf8")).not.toMatch(/onSaved|editEatenMeal|setMealTracking/);
   });
 });
 

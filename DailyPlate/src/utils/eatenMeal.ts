@@ -2,7 +2,8 @@
  * L11: a logged meal opened again. Its parts come from the foods saved with the log, so nothing new is saved for it.
  */
 import type { LoggedFood, MealTrackingEntry, PlannedMeal } from "@/types";
-import type { AddedLine } from "@/utils/addedMeal";
+import { eatenFoods, type AddedLine } from "@/utils/addedMeal";
+import { sameFoods } from "@/utils/savedCopy";
 import { dishMealName, splitMeal, type Dish } from "@/utils/describedDish";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
@@ -63,7 +64,7 @@ export const wholeOf = (name: string, e: MealTrackingEntry): LoggedFood => ({
 /** called: what the meal's name calls it. group: foods that stay together. dish: the one it's a part of (B6). */
 export type KeptFood = { line: AddedLine; group: string; called?: string; dish?: Dish };
 /** name: "" when it's the one its foods give, so it follows them as they change. place: where it's from, kept in that name (B6). */
-export type ReopenedMeal = { name: string; place?: string; loggedAt: string; foods: KeptFood[] };
+export type ReopenedMeal = { name: string; place?: string; loggedAt: string; title: string; foods: KeptFood[] };
 
 const DISH = /^(.+?) ((?:burrito |poke |taco |grain |breakfast |buddha |power )?(?:bowl|salad|plate)|sandwich|wrap|sub|hoagie|panini|bagel|toast|burger|burrito|quesadilla)$/i;
 
@@ -88,7 +89,15 @@ export function reopenMeal(entry: MealTrackingEntry, title: string, also: MealTr
     ...own.map((f, i) => ({ line: lineOf(f), group: dish ? `kept${i}` : "kept", called: called.get(i), dish })),
     ...also.flatMap((e) => (e.foods?.length ? e.foods : [wholeOf(e.note ?? "Food", e)]).map((f) => ({ line: lineOf(f), group: `line-${e.loggedAt}` }))),
   ];
-  return { name: own.length > 1 && givenName(foods, dish) === base ? "" : title, ...(place ? { place } : {}), loggedAt: entry.loggedAt, foods };
+  return { name: own.length > 1 && givenName(foods, dish) === base ? "" : title, ...(place ? { place } : {}), loggedAt: entry.loggedAt, title, foods };
+}
+
+/** L11: whether the meal on screen differs from the one opened: its name, its foods, or the ones on lines of their own. */
+export function isEdited(opened: ReopenedMeal, now: { name: string; meal: AddedLine[]; others: AddedLine[] }): boolean {
+  const isOwn = (f: KeptFood) => !f.group.startsWith("line-");
+  const foods = (lines: AddedLine[]) => eatenFoods(lines, 1, 1);
+  const was = (own: boolean) => foods(opened.foods.filter((f) => isOwn(f) === own).map((f) => f.line));
+  return now.name !== opened.title || !sameFoods(foods(now.meal), was(true)) || !sameFoods(foods(now.others), was(false));
 }
 
 function givenName(foods: KeptFood[], dish: Dish | undefined): string {
