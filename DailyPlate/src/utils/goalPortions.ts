@@ -1,3 +1,4 @@
+import { grainOf, pouchShare } from "@/utils/grains";
 import { grainYield, roundDryGrams, USDA_GRAINS, type GrainId } from "@/utils/grainYield";
 import type {
   DailyTargets,
@@ -181,8 +182,8 @@ export type PortionLine = {
  */
 const COOKED_GRAIN_STEP = 13;
 
-/** A grain that recipes list cooked and the app shows dry. */
-function shownAsDry(name: string): GrainId | null {
+/** A grain that recipes list cooked. The app shows it dry, unless it's sold ready-cooked (G7). */
+function cookedGrain(name: string): GrainId | null {
   const food = matchIngredient(name);
   return food?.state === "cooked" ? (food.yield?.grain ?? null) : null;
 }
@@ -246,15 +247,16 @@ export function roundPortionLine(ing: RecipeIngredient, rawQty: number, role: In
   }
 
   const rawGrams = rawQty * perUnit;
-  const dry = shownAsDry(name);
-  if (dry) {
+  const grain = cookedGrain(name);
+  if (grain) {
+    const pouch = grainOf(name)?.pouch === true;
     const cooked = Math.max(1, Math.round(rawGrams / COOKED_GRAIN_STEP)) * COOKED_GRAIN_STEP;
     return {
       ...base,
       ingredient: { ...ing, quantity: cooked / perUnit },
-      grams: roundDryGrams(cooked / grainYield(dry)),
+      grams: roundDryGrams(pouch ? cooked : cooked / grainYield(grain)),
       nutritionGrams: cooked,
-      stateLabel: "dry",
+      stateLabel: pouch ? "cooked" : "dry",
       count: null,
     };
   }
@@ -426,7 +428,8 @@ const PLURAL_UNIT: Record<string, string> = { slice: "slices", clove: "cloves", 
 function householdMeasure(line: PortionLine): string | null {
   if (line.grams == null) return null;
   const name = line.ingredient.name;
-  const dry = shownAsDry(name);
+  if (grainOf(name)?.pouch) return pouchShare(line.grams);
+  const dry = cookedGrain(name);
   const dryCup = dry && USDA_GRAINS[dry].dry.cupGrams;
   if (dryCup) return cupsText(snapCup(line.grams / dryCup));
   const unit = normalizeUnit(line.ingredient.unit);
@@ -470,7 +473,7 @@ function snapCup(cups: number): number {
 export function formatPortionLine(line: PortionLine): string {
   const ing = line.ingredient;
   const unit = normalizeUnit(ing.unit);
-  const name = displayName(ing.name, line.stateLabel === "dry");
+  const name = displayName(ing.name, line.stateLabel === "dry" || cookedGrain(ing.name) != null);
   if (line.grams == null) {
     return `${name}: ${formatPracticalQty(ing.quantity)} ${ing.unit}`;
   }

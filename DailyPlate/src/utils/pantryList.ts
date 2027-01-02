@@ -22,6 +22,7 @@ const UNITS: [unit: string, words: string][] = [
   ["loaf", "loaf|loaves"],
   ["bunch", "bunch|bunches"],
   ["box", "box|boxes"],
+  ["pouch", "pouch|pouches"],
   ["pack", "packs?|packets?|packages?"],
   ...["slice", "can", "tin", "bag", "bottle", "jar", "carton", "clove", "stick", "head", "tub", "container", "block", "bar", "roll", "scoop"].map((u): [string, string] => [u, `${u}s?`]),
 ];

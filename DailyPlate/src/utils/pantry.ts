@@ -71,7 +71,7 @@ export function pantryCovers(onHand: string, groceryName: string): boolean {
 function sameItem(a: string, b: string): boolean {
   const [ga, gb] = [grainOf(a), grainOf(b)];
   // Leftover rice and a bag of rice are two items.
-  if (ga && gb) return ga.cooked === gb.cooked && ga.id === gb.id && (ga.kind === gb.kind || (ga.plain && gb.plain));
+  if (ga && gb) return ga.cooked === gb.cooked && ga.pouch === gb.pouch && ga.id === gb.id && (ga.kind === gb.kind || (ga.plain && gb.plain));
   return pantryCovers(a, b) && foodIdentity(a).kinds.join() === foodIdentity(b).kinds.join();
 }
 
