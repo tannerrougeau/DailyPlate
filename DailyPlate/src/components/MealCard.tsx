@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
 import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
-import { foodLogForServings, hasNoNutrition, loggedNutrition } from "@/utils/mealTracking";
+import { EatenMealSheet } from "@/components/EatenMealSheet";
+import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
+import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
+import { linesOfMeal } from "@/utils/mealLines";
+import { foodLogForServings, formatServings, hasNoNutrition, loggedNutrition, servingsOf } from "@/utils/mealTracking";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { additionLabel } from "@/utils/freeAdditions";
 import { daySizeText } from "@/components/DaySizeRow";
@@ -22,7 +26,7 @@ import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwipeableRow } from "@/components/SwipeableRow";
-import type { BeverageId, CarbVariationId, FatVariationId, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
+import type { BeverageId, CarbVariationId, FatVariationId, LoggedFood, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
 import {
   BEVERAGES,
   beverageOptionLabel,
@@ -121,6 +125,10 @@ export function MealCard({
     return () => window.clearTimeout(t);
   }, [sizeUndo]);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const editEatenMeal = useAppStore((s) => s.editEatenMeal);
+  const dayLogs = useAppStore((s) => s.snackLogs[dateKey ?? s.todayDateKey]);
   const setMealTracking = useAppStore((s) => s.setMealTracking);
   const ateSomethingElse = useAppStore((s) => s.ateSomethingElse);
   const logMealLines = useAppStore((s) => s.logMealLines);
@@ -219,6 +227,26 @@ export function MealCard({
     setSizeUndo({ message: "Marked eaten", undo: () => setMealTracking(effectiveDateKey, slot, previous) });
   }
 
+  const eatenToday = loggedEntry != null && loggedEntry.status !== "skipped" && effectiveDateKey === todayDateKey;
+  const described = isDescribedLog(loggedEntry, meal);
+  /** L11: change what was logged for this meal, with an undo. Past days never change (D8). */
+  function editEaten(change: () => MealTrackingEntry, also?: MealTrackingEntry[]) {
+    const undo = editEatenMeal(effectiveDateKey, slot, change, also);
+    if (undo) setSizeUndo({ message: "Updated what you ate", undo });
+  }
+  /** Changes to the recipe of a meal eaten today change its log too. */
+  function changeRecipe(change: () => void) {
+    if (!eatenToday || described || !loggedEntry) {
+      change();
+      return;
+    }
+    editEaten(() => {
+      change();
+      const now = useAppStore.getState().dailyPlans[effectiveDateKey]?.find((m) => m.slot === slot) ?? meal;
+      return foodLogForServings(effectiveDateKey, now, servingsOf(loggedEntry));
+    });
+  }
+
   /** D10: skipped for today, with an undo; its calories move only with a Yes. */
   function handleSkip() {
     const previous = loggedEntry ?? null;
@@ -264,17 +292,17 @@ export function MealCard({
 
   function handleVariationChange(nextVariationId: string) {
     setVariationId(nextVariationId);
-    setMealVariation(effectiveDateKey, slot, nextVariationId);
+    changeRecipe(() => setMealVariation(effectiveDateKey, slot, nextVariationId));
   }
 
   function handleCarbVariationChange(nextCarbId: CarbVariationId) {
     setCarbVariationId(nextCarbId);
-    setMealCarbVariation(effectiveDateKey, slot, nextCarbId);
+    changeRecipe(() => setMealCarbVariation(effectiveDateKey, slot, nextCarbId));
   }
 
   function handleFatVariationChange(nextFatId: FatVariationId) {
     setFatVariationId(nextFatId);
-    setMealFatVariation(effectiveDateKey, slot, nextFatId);
+    changeRecipe(() => setMealFatVariation(effectiveDateKey, slot, nextFatId));
   }
 
   function handleRemove() {
@@ -313,7 +341,7 @@ export function MealCard({
         }
         onPortionTap={() => setDetailsOpen(true)}
         beverageId={resolveBeverage(meal.beverageId).id}
-        onBeverageChange={(id) => setMealBeverage(effectiveDateKey, slot, id)}
+        onBeverageChange={(id) => changeRecipe(() => setMealBeverage(effectiveDateKey, slot, id))}
         trackingEntry={trackingEntry}
         showEatenSkip={showEatenSkip}
         onEaten={onEaten}
@@ -460,10 +488,10 @@ export function MealCard({
             type="button"
             aria-expanded={detailsOpen}
             aria-controls={`meal-details-${slot}`}
-            onClick={(e) => keepInPlace(e.currentTarget, () => setDetailsOpen((open) => !open))}
+            onClick={(e) => (described && eatenToday ? setEditOpen(true) : keepInPlace(e.currentTarget, () => setDetailsOpen((open) => !open)))}
             className="flex min-h-[44px] w-full items-center justify-between border-t border-slate-100 px-4 py-2.5 text-left text-sm font-semibold text-primary transition-colors hover:bg-slate-50/80"
           >
-            <span>Recipe/Prep details</span>
+            <span>{described ? "What you ate" : "Recipe/Prep details"}</span>
             <ChevronDown
               className={`h-4 w-4 shrink-0 text-primary transition-transform duration-200 ${
                 detailsOpen ? "rotate-180" : ""
@@ -473,12 +501,18 @@ export function MealCard({
           </button>
         )}
 
-        {detailsOpen && (
+        {detailsOpen && described && <LoggedFoods foods={loggedEntry?.foods} />}
+        {detailsOpen && !described && (
           <div
             id={`meal-details-${slot}`}
             className="border-t border-slate-100 px-4 py-3"
           >
             <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              {eatenToday && loggedEntry && (
+                <button type="button" onClick={() => setAdjustOpen(true)} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
+                  You ate {formatServings(servingsOf(loggedEntry))}. Change
+                </button>
+              )}
               <p className="leading-relaxed">
                 Prep {recipe.prepMinutes} min · Cook {recipe.cookMinutes} min
               </p>
@@ -557,7 +591,7 @@ export function MealCard({
                 : undefined
             }
             onDetails={
-              inlineDetailsDropdown ? undefined : () => setDetailsOpen(true)
+              inlineDetailsDropdown ? undefined : () => (described && eatenToday ? setEditOpen(true) : setDetailsOpen(true))
             }
             onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
             moveTargets={
@@ -608,6 +642,32 @@ export function MealCard({
           document.body,
         )}
 
+      {editOpen &&
+        loggedEntry &&
+        createPortal(
+          <EatenMealSheet
+            entry={loggedEntry}
+            title={loggedTitle(loggedEntry, meal)}
+            also={linesOfMeal(dayLogs, slot)}
+            dateKey={effectiveDateKey}
+            slot={slot}
+            onSave={(entry, also) => editEaten(() => entry, also)}
+            onClose={() => setEditOpen(false)}
+          />,
+          document.body,
+        )}
+      {adjustOpen &&
+        loggedEntry &&
+        createPortal(
+          <AdjustServingsSheet
+            title={mealDisplayName(meal)}
+            servingGrams={serving?.grams ?? null}
+            current={servingsOf(loggedEntry)}
+            onChoose={(servings) => editEaten(() => foodLogForServings(effectiveDateKey, meal, servings))}
+            onClose={() => setAdjustOpen(false)}
+          />,
+          document.body,
+        )}
       {swapOpen &&
         createPortal(
           <SwapMealSheet
@@ -622,6 +682,25 @@ export function MealCard({
           document.body,
         )}
     </>
+  );
+}
+
+/** What was eaten, on a day that no longer changes (D8). */
+function LoggedFoods({ foods }: { foods: LoggedFood[] | undefined }) {
+  if (!foods?.length) return <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">Its foods weren&apos;t saved with this log.</p>;
+  return (
+    <ul aria-label="What you ate" className="border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
+      {foods.map((f, i) => (
+        <li key={i} className="py-0.5">
+          {f.name}
+          <span className="text-xs tabular-nums text-slate-500">
+            {" "}
+            · {Math.round(f.amount * 100) / 100} {f.unit}
+            {f.calories != null && ` · ${Math.round(f.calories)} kcal`}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

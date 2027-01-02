@@ -47,6 +47,9 @@ import {
   resolveHouseholdCounts,
   householdMultiplierFor,
 } from "@/utils/household";
+import { EatenMealSheet } from "@/components/EatenMealSheet";
+import { loggedTitle } from "@/utils/eatenMeal";
+import { mealDisplayName } from "@/utils/recipeDisplay";
 import { linesOfMeal, logsOutsideMeals } from "@/utils/mealLines";
 import { mealsForDateKey, sumTrackedMacros, trackingLabel } from "@/utils/mealTracking";
 import { remainingToday } from "@/utils/snackItems";
@@ -129,6 +132,10 @@ export function TodayScreen() {
   const addSnackLog = useAppStore((s) => s.addSnackLog);
   const removeSnackLog = useAppStore((s) => s.removeSnackLog);
   const logMealLines = useAppStore((s) => s.logMealLines);
+  const editEatenMeal = useAppStore((s) => s.editEatenMeal);
+  const editExtraMeal = useAppStore((s) => s.editExtraMeal);
+  /** L11: the extra meal that's open. */
+  const [openExtra, setOpenExtra] = useState<MealTrackingEntry | null>(null);
   const todayNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.today);
   const dismissUsageNote = useAppStore((s) => s.dismissUsageNote);
   const lockedMeals = useAppStore((s) => s.lockedMeals);
@@ -383,6 +390,33 @@ export function TodayScreen() {
     });
   }
 
+  /** L11: a change to an eaten meal's log, with an undo. extra: a meal that isn't on the plan. */
+  function edited(undo: (() => void) | null, name: string, slot: MealSlotId | null) {
+    if (!undo) return;
+    offerRest(slot);
+    showUndo({
+      message: `Updated ${name}`,
+      undo: () => {
+        undo();
+        clearDayOffer();
+      },
+    });
+  }
+  function handleEdit(meal: PlannedMeal, change: () => MealTrackingEntry, also?: MealTrackingEntry[]) {
+    let title = mealDisplayName(meal);
+    const undo = editEatenMeal(
+      todayDateKey,
+      meal.slot,
+      () => {
+        const entry = change();
+        title = entry.source === "recipe" ? title : loggedTitle(entry, meal);
+        return entry;
+      },
+      also,
+    );
+    edited(undo, title, meal.slot);
+  }
+
   /** "Tue" style short day name for a date key. */
   function dayName(dateKey: string): string {
     return fromDateKey(dateKey).toLocaleDateString(undefined, { weekday: "short" });
@@ -626,6 +660,7 @@ export function TodayScreen() {
                   onLog={(entry, also) => handleLog(meal.slot, entry, entry?.status === "all", also)}
                   onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}
                   onSized={(message, undoSize) => showUndo({ message, undo: undoSize }, 8000)}
+                  onEdit={(change, also) => handleEdit(meal, change, also)}
                   onAteSomethingElse={(entry, also) => handleAteSomethingElse(meal.slot, entry, also)}
                 />
               </li>
@@ -716,6 +751,11 @@ export function TodayScreen() {
                     {entry.calories ?? 0} kcal · {entry.protein ?? 0}g protein
                   </span>
                 </span>
+                {!entry.slot && (
+                  <button type="button" onClick={() => setOpenExtra(entry)} aria-label={`Open ${entry.note ?? "meal"}`} className="min-h-[36px] shrink-0 px-2 text-sm font-semibold text-[#2563EB]">
+                    Open
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -735,6 +775,16 @@ export function TodayScreen() {
       </div>
       </div>
 
+      {openExtra && (
+        <EatenMealSheet
+          entry={openExtra}
+          title={loggedTitle(openExtra)}
+          dateKey={todayDateKey}
+          slot={undefined}
+          onSave={(entry, also) => edited(editExtraMeal(todayDateKey, openExtra.loggedAt, entry, also), loggedTitle(entry), null)}
+          onClose={() => setOpenExtra(null)}
+        />
+      )}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {feedbackOpen && <CheckInSheet onClose={() => setFeedbackOpen(false)} />}
       {topicOpen && <PersonalizeTopicSheet topic={topicOpen} onClose={() => setTopicOpen(null)} />}

@@ -164,3 +164,33 @@ export function dishMealName(foods: NamedFood[], dish: Dish): string {
   const names = mainParts(own.map((f) => plainName(f.name).replace(/^cooked /i, "")));
   return `${[...new Set(names.map(titled))].join(" + ")} ${dish.whole ? titled(dish.name.split(" ").at(-1)!) : dish.name}`.trim();
 }
+
+/** The kind of food comes second in some of USDA's names: "Fish, salmon, Atlantic", "Pork, cured, ham", "Ham, turkey, sliced". */
+function foodOf(entry: string): string {
+  const [first = "", second = "", third = ""] = entry.split(",").map((s) => s.trim());
+  if (/^(fish|crustaceans|mollusks)$/i.test(first) && second) return second;
+  if (/^pork$/i.test(first) && /^cured$/i.test(second) && /^(ham|bacon)\b/i.test(third)) return third.split(" ")[0]!;
+  if (/^(ham|bacon|sausage|pastrami)$/i.test(first) && /^(turkey|chicken|beef)$/i.test(second)) return `${second} ${first}`;
+  return first;
+}
+const PREPARED = /\b(rotisserie|grilled|roasted|fried|smoked|breaded|ground|pulled|canned)\b/i;
+const CUT = /\b(deli|sliced|cooked|breasts?|thighs?|fillets?|filets?|boneless|skinless|meat)\b/gi;
+const SAUCED = /\b(bbq|barbecued?|barbeque|teriyaki|buffalo)\b/gi;
+
+/**
+ * B1: what a food is called after another choice was picked for it. "Deli turkey" stays for another deli turkey and
+ * becomes "Turkey ham" for that. label: the choice's own, for an everyday form.
+ */
+export function nameAfterPick(said: string, entry: string, label?: string): string {
+  const food = foodOf(entry);
+  if (isWholeDish(said)) return isWholeDish(food) ? food : said;
+  const plain = (s: string) => foodWords(s.replace(CUT, " ").replace(SAUCED, " "));
+  const asked = plain(said);
+  const all = foodWords(entry);
+  if (plain(food).every((w) => asked.includes(w)) && asked.every((w) => all.includes(w))) return said;
+  const prepared = PREPARED.exec(entry)?.[1]?.toLowerCase();
+  const name = label ?? (prepared && !new RegExp(prepared, "i").test(food) ? `${prepared} ${food}` : food);
+  // Its sauce is a row of its own (B5), so it's still BBQ.
+  const sauce = said.match(SAUCED)?.[0];
+  return sauce && partKind(name) === "protein" && !name.match(SAUCED) ? `${sauce} ${name}` : name;
+}

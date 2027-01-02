@@ -908,6 +908,13 @@ export interface AppState {
    * meal again replaces them. Returns the undo.
    */
   logMealLines: (dateKey: string, slot: MealSlotId | undefined, lines: MealTrackingEntry[]) => () => void;
+  /**
+   * L11: change what was logged for an eaten meal, today only (D8). `change` can also change the plan first (another
+   * variation or drink). It keeps the time it was logged. Returns the undo, or null when refused.
+   */
+  editEatenMeal: (dateKey: string, slot: MealSlotId, change: () => MealTrackingEntry, lines?: MealTrackingEntry[]) => (() => void) | null;
+  /** L11: the same for an extra meal, which has no place in the plan. */
+  editExtraMeal: (dateKey: string, loggedAt: string, entry: MealTrackingEntry, lines?: MealTrackingEntry[]) => (() => void) | null;
   saveSnack: (snack: Omit<SavedSnack, "id">) => SavedSnack;
   /** Also deletes a tracking-only meal. */
   deleteSavedSnack: (id: string) => void;
@@ -2132,6 +2139,39 @@ export const useAppStore = create<AppState>()(
           for (const e of lines) get().removeSnackLog(dateKey, e.loggedAt);
           const have = new Set((get().snackLogs[dateKey] ?? []).map((e) => e.loggedAt));
           for (const e of before) if (!have.has(e.loggedAt)) get().addSnackLog(dateKey, e);
+        };
+      },
+
+      editEatenMeal: (dateKey, slot, change, lines) => {
+        const state = get();
+        const tracking = state.mealTracking[dateKey];
+        const old = tracking?.[slot];
+        if (dateKey !== state.todayDateKey || !old) return null;
+        const meals = mealsForDate(state, dateKey);
+        const entry = { ...change(), loggedAt: old.loggedAt };
+        const meal = meals.find((m) => m.slot === slot);
+        if (meal && isEatenInstead(meal.recipe) && entry.source !== "recipe") get().ateSomethingElse(dateKey, slot, entry);
+        else get().setMealTracking(dateKey, slot, entry);
+        const undoLines = lines && get().logMealLines(dateKey, slot, lines);
+        return () => {
+          const day = get().mealTracking[dateKey] ?? {};
+          // Only this meal goes back: another one may have been logged since.
+          const now = mealsForDate(get(), dateKey);
+          get().restoreDay(dateKey, now.map((m) => (m.slot === slot && meal ? meal : m)), { ...day, [slot]: old });
+          undoLines?.();
+        };
+      },
+
+      editExtraMeal: (dateKey, loggedAt, entry, lines = []) => {
+        const old = get().snackLogs[dateKey]?.find((e) => e.loggedAt === loggedAt);
+        if (dateKey !== get().todayDateKey || !old) return null;
+        const put = (next: MealTrackingEntry) =>
+          set((s) => ({ snackLogs: { ...s.snackLogs, [dateKey]: (s.snackLogs[dateKey] ?? []).map((e) => (e.loggedAt === loggedAt ? next : e)) } }));
+        put({ ...entry, loggedAt });
+        const undoLines = get().logMealLines(dateKey, undefined, lines);
+        return () => {
+          put(old);
+          undoLines();
         };
       },
 
