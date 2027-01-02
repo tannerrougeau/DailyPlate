@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { GroceryItem, PantryAmount } from "@/types";
+import { AmountFields } from "@/components/AmountFields";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
-
-const UNITS = ["g", "oz", "lb", "cup", "tbsp", "tsp", "each"];
 
 /**
  * G7: "How much do you have?" for a grocery item. "All of it" keeps the item in the pantry as
@@ -23,11 +22,7 @@ export function PantryAmountSheet({
   onClose: () => void;
 }) {
   useOverlayBack(true, onClose);
-  const units = UNITS.includes(item.unit.toLowerCase()) ? UNITS : [item.unit, ...UNITS];
-  const [qty, setQty] = useState(current ? String(current.quantity) : "");
-  const [unit, setUnit] = useState(current?.unit ?? item.unit);
-  const n = Number(qty);
-  const ok = qty.trim() !== "" && Number.isFinite(n) && n > 0;
+  const [amount, setAmount] = useState(current);
 
   return (
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
@@ -56,36 +51,13 @@ export function PantryAmountSheet({
         >
           Enough for the whole list
         </button>
-        <div className="flex items-end gap-2">
-          <label className="flex-1 text-sm font-medium text-slate-700">
-            Some
-            <input
-              inputMode="decimal"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              placeholder="e.g. 500"
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-base"
-            />
-          </label>
-          <select
-            aria-label="Unit"
-            value={unit}
-            onChange={(e) => setUnit(e.target.value)}
-            className="rounded-xl border border-slate-200 px-2 py-2.5 text-base"
-          >
-            {units.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </div>
+        <AmountFields label="Some" value={current} defaultUnit={item.unit} onChange={setAmount} />
         <p className="text-xs text-slate-500">We subtract it, so the list shows only what you still need to buy.</p>
         <div className="flex gap-2">
           <button
             type="button"
-            disabled={!ok}
-            onClick={() => onSave({ quantity: n, unit })}
+            disabled={!amount}
+            onClick={() => onSave(amount)}
             className="min-h-[48px] flex-1 rounded-2xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
           >
             Save amount

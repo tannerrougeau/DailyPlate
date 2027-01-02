@@ -1,62 +1,41 @@
-import { Package, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Package, Plus, X } from "lucide-react";
+import { AmountFields } from "@/components/AmountFields";
+import { FoodListBox } from "@/components/FoodListBox";
+import { usePantryRemoval } from "@/components/PantryUndoToast";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
-import type { GroceryItem } from "@/types";
-import { formatQty } from "@/utils/grocery";
+import { useAppStore } from "@/store/useAppStore";
+import { avoidWord } from "@/utils/foodList";
+import { pantryAmountLabel } from "@/utils/grocery";
+import { pantryItems, type PantryItem } from "@/utils/pantry";
 
-function parseOwnedKey(key: string): { name: string; unit: string } {
-  const parts = key.split("::");
-  return { name: parts[1] ?? key, unit: parts[2] ?? "" };
-}
-
+/** G8: the foods on hand, from the Grocery screen or Settings. Changes save at once and the grocery list follows. */
 export function PantrySheet({
-  items,
-  ownedKeys,
-  checkedKeys,
-  onToggleChecked,
-  onRemoveFromPantry,
   onClose,
   inline = false,
 }: {
-  items: GroceryItem[];
-  ownedKeys: string[];
-  checkedKeys: string[];
-  onToggleChecked: (key: string) => void;
-  onRemoveFromPantry: (key: string) => void;
   onClose: () => void;
   /** Wide screens: render beside the grocery list instead of as an overlay. */
   inline?: boolean;
 }) {
   useOverlayBack(!inline, onClose);
-  const byKey = new Map(items.map((item) => [item.key, item]));
-  const rows = ownedKeys.map((key) => {
-    const item = byKey.get(key);
-    if (item) return item;
-    const parsed = parseOwnedKey(key);
-    return {
-      key,
-      name: parsed.name,
-      quantity: 0,
-      unit: parsed.unit,
-      category: "Pantry" as const,
-    };
-  });
+  const groceryOwnedKeys = useAppStore((s) => s.groceryOwnedKeys);
+  const pantryAmounts = useAppStore((s) => s.pantryAmounts);
+  const setPantryItem = useAppStore((s) => s.setPantryItem);
+  const items = useMemo(() => pantryItems({ groceryOwnedKeys, pantryAmounts }), [groceryOwnedKeys, pantryAmounts]);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { remove, toast } = usePantryRemoval();
 
   return (
     <div
       className={inline ? "" : "fixed inset-0 z-[86] flex items-end justify-center sm:items-center"}
       role={inline ? undefined : "dialog"}
       aria-modal={inline ? undefined : true}
+      aria-labelledby={inline ? undefined : "pantry-title"}
     >
-      {!inline && (
-        <button
-          type="button"
-          aria-label="Close pantry"
-          className="absolute inset-0 bg-slate-900/40"
-          onClick={onClose}
-        />
-      )}
+      {!inline && <button type="button" aria-label="Close pantry" className="absolute inset-0 bg-slate-900/40" onClick={onClose} />}
       <section
-        role={inline ? "region" : "dialog"}
         aria-labelledby="pantry-title"
         className={
           inline
@@ -64,7 +43,7 @@ export function PantrySheet({
             : "relative z-[87] flex max-h-[88dvh] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-3xl"
         }
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50">
               <Package className="h-4 w-4 text-amber-700" aria-hidden />
@@ -74,75 +53,104 @@ export function PantrySheet({
             </h2>
           </div>
           {!inline && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
-              aria-label="Close"
-            >
+            <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
         <p className="mb-4 text-sm text-slate-500">
-          Items you already have at home. Checking one keeps it visible. Inventory stays after you
-          generate a new plan.
+          Foods you have at home. Your grocery list subtracts the amounts. Without an amount, it counts as enough.
         </p>
-        {rows.length === 0 ? (
+
+        {adding ? (
+          <div className="mb-4 space-y-1">
+            <FoodListBox
+              kind="pantry"
+              placeholder="rice, about 500 g; a dozen eggs"
+              onAdd={async (foods) => {
+                for (const f of foods) setPantryItem(avoidWord(f), f.amount ?? null);
+                return [];
+              }}
+            />
+            <button type="button" onClick={() => setAdding(false)} className="min-h-[44px] px-1 text-sm font-semibold text-slate-600">
+              Close
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)} className="mb-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2563EB] text-sm font-semibold text-white">
+            <Plus className="h-4 w-4" aria-hidden /> Add foods
+          </button>
+        )}
+
+        {items.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
-            Nothing in pantry yet. Mark grocery items as Pantry to save them here.
+            Nothing here yet. Add foods, or tap Pantry on a grocery item.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {rows.map((item) => {
-              const checked = checkedKeys.includes(item.key);
-              return (
-                <li key={item.key}>
-                  <div
-                    className={`flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-2 ${
-                      checked
-                        ? "border-amber-100 bg-amber-50/60"
-                        : "border-slate-100 bg-white"
-                    }`}
+          <ul className="divide-y divide-slate-100" aria-label="Foods on hand">
+            {items.map((item) => (
+              <li key={item.name} className="py-1">
+                <div className="flex min-h-[48px] items-center gap-1">
+                  <button
+                    type="button"
+                    aria-expanded={editing === item.name}
+                    onClick={() => setEditing(editing === item.name ? null : item.name)}
+                    className="min-h-[44px] min-w-0 flex-1 text-left text-sm font-medium text-slate-900"
                   >
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      aria-label={`Mark ${item.name} ${checked ? "unchecked" : "checked"} in pantry`}
-                      onClick={() => onToggleChecked(item.key)}
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
-                        checked
-                          ? "border-amber-600 bg-amber-600 text-white"
-                          : "border-slate-300 bg-white"
-                      }`}
-                    >
-                      {checked ? "✓" : ""}
-                    </button>
-                    <span
-                      className={`min-w-0 flex-1 text-sm ${
-                        checked ? "text-slate-500" : "text-slate-800"
-                      }`}
-                    >
-                      {item.quantity > 0 && (
-                        <span className="font-medium tabular-nums">{formatQty(item.quantity)} </span>
-                      )}
-                      {item.unit} {item.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveFromPantry(item.key)}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-slate-700"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
+                    {item.label}
+                    {item.amount && <span className="font-normal tabular-nums text-slate-600"> · {pantryAmountLabel(item.amount)}</span>}
+                    <span className="ml-2 text-xs font-semibold text-[#2563EB]">Change</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.label}`}
+                    onClick={() => {
+                      setEditing(null);
+                      remove(item.label, item);
+                    }}
+                    className="flex h-11 w-11 items-center justify-center text-slate-500"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+                {editing === item.name && (
+                  <PantryItemForm
+                    item={item}
+                    onSave={(name, amount) => {
+                      setPantryItem(name, amount, item);
+                      setEditing(null);
+                    }}
+                  />
+                )}
+              </li>
+            ))}
           </ul>
         )}
       </section>
+      {toast}
     </div>
+  );
+}
+
+function PantryItemForm({ item, onSave }: { item: PantryItem; onSave: (name: string, amount: PantryItem["amount"]) => void }) {
+  const [name, setName] = useState(item.label);
+  const [amount, setAmount] = useState(item.amount);
+  return (
+    <form
+      className="mb-2 space-y-3 rounded-2xl border border-slate-200 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) onSave(name.trim(), amount);
+      }}
+    >
+      <label className="block text-sm font-medium text-slate-700">
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 px-3 text-base" />
+      </label>
+      <AmountFields value={item.amount} onChange={setAmount} />
+      <button type="submit" disabled={!name.trim()} className="min-h-[44px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40">
+        Save
+      </button>
+    </form>
   );
 }

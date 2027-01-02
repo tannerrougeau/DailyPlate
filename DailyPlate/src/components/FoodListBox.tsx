@@ -1,26 +1,32 @@
 import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { AmountFields } from "@/components/AmountFields";
 import { choiceChip } from "@/components/choiceChip";
 import { MicButton, MicHint, useDictation } from "@/components/Dictation";
 import { FoodResults } from "@/components/FoodSearchPanel";
 import { useAppStore } from "@/store/useAppStore";
-import { avoidWord, matchFoodList, type FoodMatch } from "@/utils/foodList";
+import { avoidWord, matchFoodList, matchFoods, type FoodMatch } from "@/utils/foodList";
 import { OFFLINE_MESSAGE, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
+import { pantryAmountLabel } from "@/utils/grocery";
+import { splitPantryList } from "@/utils/pantryList";
 import { BERRIES, berryFood, snackFoodName } from "@/utils/snackFoodPick";
 
 const MAX_CHARS = 300;
 
-/** What a chip says: the snack food's short name, or the word kept in a list of foods to avoid. */
-export function matchLabel(m: FoodMatch, kind: "snack" | "avoid"): string {
-  if (kind === "avoid") {
+/** Snack foods and foods to avoid (Q8), or foods at home (G8). */
+type ListKind = "snack" | "avoid" | "pantry";
+
+/** What a chip says: the snack food's short name, or the word kept in a list of foods to avoid or at home. */
+export function matchLabel(m: FoodMatch, kind: ListKind): string {
+  if (kind !== "snack") {
     const word = avoidWord(m);
     return word.charAt(0).toUpperCase() + word.slice(1);
   }
   return m.name ?? (m.food ? snackFoodName(m.food) : m.said);
 }
 
-/** Ready to add: a snack needs a food with its numbers; a food to avoid only needs its word. */
-const ready = (m: FoodMatch, kind: "snack" | "avoid") => !m.askBerries && (kind === "avoid" || m.food != null);
+/** Ready to add: a snack needs a food with its numbers; a food to avoid or at home only needs its word. */
+const ready = (m: FoodMatch, kind: ListKind) => !m.askBerries && (kind !== "snack" || m.food != null);
 
 /**
  * Q8: Describe it for a list of foods in Settings. A plain list, typed or spoken, is split and matched with the food
@@ -31,7 +37,7 @@ export function FoodListBox({
   placeholder,
   onAdd,
 }: {
-  kind: "snack" | "avoid";
+  kind: ListKind;
   placeholder: string;
   /** Adds the confirmed foods; returns the ones it couldn't add. */
   onAdd: (foods: FoodMatch[]) => Promise<FoodMatch[]>;
@@ -50,7 +56,8 @@ export function FoodListBox({
     mic.cancel();
     setBusy(true);
     setMessage(null);
-    const found = await matchFoodList(text, (q) => searchFoods(q, { myFoods }), { askBerries: kind === "snack" });
+    const search = (q: string) => searchFoods(q, { myFoods });
+    const found = kind === "pantry" ? await matchFoods(splitPantryList(text), search) : await matchFoodList(text, search, { askBerries: kind === "snack" });
     setBusy(false);
     setText("");
     boxRef.current?.blur();
@@ -115,15 +122,17 @@ export function FoodListBox({
         </div>
         <MicHint mic={mic} />
       </form>
-      <FoodMatches
-        kind={kind}
-        matches={matches}
-        busy={busy}
-        onRemove={(m) => setMatches((all) => all.filter((x) => x !== m))}
-        onChange={change}
-        onBerry={(m, b) => void pickBerry(m, b)}
-        onAdd={() => void add()}
-      />
+      {matches.length > 0 && (
+        <FoodMatches
+          kind={kind}
+          matches={matches}
+          busy={busy}
+          onRemove={(m) => setMatches((all) => all.filter((x) => x !== m))}
+          onChange={change}
+          onBerry={(m, b) => void pickBerry(m, b)}
+          onAdd={() => void add()}
+        />
+      )}
       <p role="status" className="mt-1 text-xs text-slate-600">
         {busy ? "Finding…" : message}
       </p>
@@ -141,7 +150,7 @@ export function FoodMatches({
   onBerry,
   onAdd,
 }: {
-  kind: "snack" | "avoid";
+  kind: ListKind;
   matches: FoodMatch[];
   busy?: boolean;
   onRemove: (m: FoodMatch) => void;
@@ -149,18 +158,20 @@ export function FoodMatches({
   onBerry: (m: FoodMatch, berry: (typeof BERRIES)[number]) => void;
   onAdd: () => void;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  // G8: one food is a food search, so its results are shown right away.
+  const [open, setOpen] = useState<string | null>(kind === "pantry" && matches.length === 1 ? matches[0]!.said : null);
   if (matches.length === 0) return null;
   const count = matches.filter((m) => ready(m, kind)).length;
   const changing = matches.find((m) => m.said === open);
   return (
     <div className="mt-3 space-y-2">
-      <p className="text-xs text-slate-500">Is this right? Tap a food to change it.</p>
+      <p className="text-xs text-slate-500">Is this right? Tap a food to change it{kind === "pantry" ? " or its amount" : ""}.</p>
       <ul className="flex flex-wrap gap-2" aria-label="Foods to check">
         {matches.map((m) => (
           <li key={m.said} className={`flex items-center rounded-xl border ${ready(m, kind) ? "border-[#2563EB] bg-blue-50" : "border-dashed border-amber-500"}`}>
             <button type="button" aria-expanded={open === m.said} onClick={() => setOpen(open === m.said ? null : m.said)} className="min-h-[44px] pl-3 text-left text-sm font-semibold text-slate-900">
               {matchLabel(m, kind)}
+              {m.amount && <span className="font-normal text-slate-600"> · {pantryAmountLabel(m.amount)}</span>}
               {m.askBerries ? <span className="font-normal text-slate-600"> · pick one</span> : !m.food && <span className="font-normal text-slate-600"> · no match</span>}
             </button>
             <button type="button" aria-label={`Leave out ${matchLabel(m, kind)}`} onClick={() => onRemove(m)} className="flex h-11 w-10 items-center justify-center text-slate-500">
@@ -172,6 +183,7 @@ export function FoodMatches({
       {matches.filter((m) => m.askBerries).map((m) => (
         <BerryOffers key={m.said} disabled={busy} onPick={(b) => onBerry(m, b)} />
       ))}
+      {changing && kind === "pantry" && <AmountFields key={`amount ${changing.said}`} value={changing.amount ?? null} onChange={(amount) => onChange(changing, { amount })} />}
       {changing && !changing.askBerries && (
         <FoodResults
           key={changing.said}
