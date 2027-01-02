@@ -7,7 +7,7 @@ import { ScanPanel } from "@/components/ScanPanel";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import { allRecipes } from "@/recipes/recipePool";
 import { useAppStore } from "@/store/useAppStore";
-import type { MealTrackingEntry, PlannedMeal } from "@/types";
+import type { LogMeal, MealTrackingEntry, PlannedMeal } from "@/types";
 import { isBeverageRecipe } from "@/utils/beverages";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { foodLogFromRecipe, foodLogManual } from "@/utils/mealTracking";
@@ -23,7 +23,7 @@ export function LogSomethingElseSheet({
   dateKey: string;
   meal: PlannedMeal;
   onClose: () => void;
-  onSave: (entry: MealTrackingEntry) => void;
+  onSave: LogMeal;
 }) {
   useOverlayBack(true, onClose);
   const [tab, setTab] = useState<"foods" | "recipe" | "amounts">("foods");
@@ -45,8 +45,8 @@ export function LogSomethingElseSheet({
       .slice(0, 40);
   }, [query, userRecipes]);
 
-  function logAndClose(entry: MealTrackingEntry) {
-    onSave(entry);
+  function logAndClose(entry: MealTrackingEntry, also?: MealTrackingEntry[]) {
+    onSave(entry, also);
     onClose();
   }
 

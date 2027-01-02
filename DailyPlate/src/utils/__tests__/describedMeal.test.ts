@@ -6,8 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MealParts } from "@/components/MealParts";
 import { SliceSizes } from "@/components/MealBuilder";
-import { addedMealEntry, linesTotal } from "@/utils/addedMeal";
-import { dishMealName, isDishMeal, isLeftOut, leftOut, withoutLeftOut } from "@/utils/describedDish";
+import { addedMealEntry, linesTotal, ownLineEntries } from "@/utils/addedMeal";
+import { dishMealName, isLeftOut, isWholeDish, splitMeal, leftOut, withoutLeftOut } from "@/utils/describedDish";
 import { describedMatch, describedOutcome, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { everydayForms, isNamedBread, knownPortions } from "@/utils/everydayForms";
 import { newLine, sizedLine, sliceSizes, withPortions } from "@/utils/mealBuilder";
@@ -29,8 +29,15 @@ const made = (text: string, foods: ReturnType<typeof f>[]): CheckedFood[] =>
     const out = describedOutcome(x, { local: [], remote: [] });
     return out.kind === "build" ? out.foods : [x];
   });
-const named = (foods: CheckedFood[]) => foods.map((x) => ({ name: x.name, dish: x.dish ? { id: "d", name: x.dish } : undefined }));
-const nameOf = (text: string, foods: ReturnType<typeof f>[]) => dishMealName(named(made(text, foods)));
+const named = (foods: CheckedFood[]) =>
+  foods.map((x, i) => ({ name: x.name, group: `r${i}`, dish: x.dish ? { id: "d", name: x.dish } : isWholeDish(x.name) ? { id: `r${i}`, name: x.name, whole: true } : undefined }));
+/** The meal's name and its foods, and the names of the foods on lines of their own. */
+const mealOf = (foods: CheckedFood[]) => {
+  const all = named(foods);
+  const split = splitMeal(all);
+  return split && { name: dishMealName(split.meal.map((i) => all[i]!)), foods: split.meal.map((i) => foods[i]!.name), others: split.others.map((g) => g.map((i) => foods[i]!.name)) };
+};
+const nameOf = (text: string, foods: ReturnType<typeof f>[]) => mealOf(made(text, foods))?.name ?? null;
 
 const usda = (id: string, name: string, n: [number, number, number, number]): FoodItem => ({
   id: `usda:${id}`, source: "usda", sourceId: id, name, servingLabel: "100 g", servingGrams: 100, generic: true, calories: n[0], protein: n[1], carbs: n[2], fat: n[3], kcalPer100g: n[0],
@@ -38,7 +45,7 @@ const usda = (id: string, name: string, n: [number, number, number, number]): Fo
 /** USDA's entries without an everyday form of their own (values near USDA's). */
 const ENTRIES: Record<string, [FoodItem, { label: string; grams: number }[]]> = {
   "deli turkey": [usda("2706215", "Turkey, prepackaged or deli, luncheon meat", [106, 15, 2.2, 3.8]), []],
-  "cooked bacon": [usda("2705889", "Pork bacon, NS as to fresh, smoked or cured, cooked", [500, 36, 1.4, 38]), [{ label: "1 medium slice", grams: 8 }]],
+  "cooked bacon": [usda("2705889", "Pork bacon, NS as to fresh, smoked or cured, cooked", [500, 36, 1.4, 38]), [{ label: "1 thick slice (yield after cooking)", grams: 12 }, { label: "1 oz, raw (yield after cooking)", grams: 8 }, { label: "1 medium slice (yield after cooking)", grams: 8 }]],
   mayonnaise: [usda("2710204", "Mayonnaise, regular", [680, 1, 0.6, 75]), [{ label: "1 tablespoon", grams: 13.8 }]],
 };
 const rowOf = (x: CheckedFood) => {
@@ -57,18 +64,18 @@ describe("B1: a bread named by its kind", () => {
     expect(foods.map((x) => x.name)).toEqual(["sourdough bread", "deli turkey", "cooked bacon", "avocado", "mayonnaise"]);
   });
 
-  it("sourdough only, smallest to largest, with the sandwich's usual size picked", () => {
+  it("sourdough only, smallest to largest, with the middle size picked", () => {
     const bread = rows()[0]!;
     expect(isNamedBread("sourdough bread")).toBe(true);
     expect(everydayForms("sourdough bread").map((c) => c.label)).toEqual(["Sourdough"]);
     expect(bread.food.name).toMatch(/sourdough/);
     expect(sliceSizes(bread.units).map((s) => s.label)).toEqual(["Small slices", "Medium slices", "Large slices"]);
     const html = renderToStaticMarkup(createElement(SliceSizes, { line: bread, onChange: () => {} }));
-    expect([...html.matchAll(/aria-pressed="(\w+)"[^>]*>(\w+) slices.*? · (\d+) kcal/g)].map((m) => [m[2], m[1], Number(m[3])])).toEqual([["Small", "true", 174], ["Medium", "false", 348], ["Large", "false", 522]]);
+    expect([...html.matchAll(/aria-pressed="(\w+)"[^>]*>(\w+) slices.*? · (\d+) kcal/g)].map((m) => [m[2], m[1], Number(m[3])])).toEqual([["Small", "false", 174], ["Medium", "true", 348], ["Large", "false", 522]]);
     expect(bread).toMatchObject({ amount: "2", typical: true });
   });
 
-  it.each(["ciabatta", "rye", "pumpernickel", "whole wheat", "multigrain", "white"])("%s is that bread in three sizes, medium first", (kind) => {
+  it.each(["sourdough", "ciabatta", "rye", "pumpernickel", "whole wheat", "multigrain", "white"])("%s is that bread in three sizes, starting on 2 medium slices", (kind) => {
     const bread = rowOf(made(`turkey ${kind} sandwich`, [f(`turkey ${kind} sandwich`)])[0]!);
     expect(sliceSizes(bread.units)).toHaveLength(3);
     expect([bread.amount, bread.unit]).toEqual(["2", "medium or regular slice"]);
@@ -111,7 +118,7 @@ describe("B6: left-out foods", () => {
 
 describe("B6: one meal, named from its main parts and the dish", () => {
   it.each(Object.entries(SPLITS))("my sandwich's name, when the AI gives %s", (_, split) => {
-    expect(isDishMeal(named(made(TEXT, split)))).toBe(true);
+    expect(mealOf(made(TEXT, split))!.others).toEqual([]);
     expect(nameOf(TEXT, split)).toBe("Deli Turkey + Bacon + Avocado Sandwich");
   });
 
@@ -120,18 +127,17 @@ describe("B6: one meal, named from its main parts and the dish", () => {
     expect(nameOf("bbq chicken sandwich with avocado, lettuce and tomato", [f("bbq chicken sandwich"), f("avocado"), f("lettuce"), f("tomato")])).toBe("BBQ Chicken + Avocado Sandwich");
     expect(nameOf("smoked salmon bagel", [f("smoked salmon bagel")])).toBe("Smoked Salmon + Cream Cheese Bagel");
     expect(nameOf("peanut butter jelly sandwich", [f("peanut butter jelly sandwich")])).toBe("Peanut Butter + Jelly Sandwich");
-    expect(nameOf("turkey sandwich with avocado and a coffee", [f("turkey sandwich"), f("avocado"), f("coffee", 1)])).toMatch(/Turkey \+ Avocado Sandwich/);
   });
 
   it("a single food, or foods that aren't one dish, has no meal card", () => {
     for (const [text, foods] of [["2 eggs", [f("eggs", 2)]], ["2 eggs and toast", [f("eggs", 2), f("toast", 1)]], ["chicken and rice", [f("chicken"), f("rice")]]] as const) {
-      expect(isDishMeal(named(made(text, [...foods]))), text).toBe(false);
+      expect(mealOf(made(text, [...foods])), text).toBeNull();
     }
   });
 
   it("its total is the sum of its parts, logged under the name with the parts listed", () => {
     const parts = lines();
-    const entry = addedMealEntry({ dateKey: "2027-01-01", slot: "dinner", name: nameOf(TEXT, SPLITS["one food"]), lines: parts, made: 1, ate: 1 });
+    const entry = addedMealEntry({ dateKey: "2027-01-01", slot: "dinner", name: nameOf(TEXT, SPLITS["one food"])!, lines: parts, made: 1, ate: 1 });
     const sum = (k: "calories" | "protein") => parts.reduce((a, l) => a + l.food[k] * l.servings, 0);
     expect(entry.note).toBe("Deli Turkey + Bacon + Avocado Sandwich");
     expect([entry.calories, entry.protein]).toEqual([Math.round(sum("calories")), Math.round(sum("protein"))]);
@@ -140,6 +146,34 @@ describe("B6: one meal, named from its main parts and the dish", () => {
     expect(html).toMatch(/Turkey.* · .*bacon.* · Avocado.* · Mayonnaise/);
     expect(html).not.toMatch(/cheese/i);
     expect(renderToStaticMarkup(createElement(MealParts, { foods: entry.foods!.slice(0, 1) }))).toBe("");
+  });
+
+  it("bacon in a sandwich is 3 slices, about 24 g", () => {
+    const bacon = rows().find((r) => /bacon/.test(r.food.name))!;
+    expect([bacon.amount, bacon.unit]).toEqual(["3", "medium slice"]);
+    expect(Math.round(sizedLine(bacon)!.food.servingGrams!)).toBe(24);
+  });
+
+  it("other foods described with it are on lines of their own", () => {
+    const of = (text: string, ...foods: ReturnType<typeof f>[]) => mealOf(made(text, foods))!;
+    expect(of("turkey sandwich and a coffee", f("turkey sandwich"), f("coffee", 1))).toMatchObject({ name: "Deli Turkey Sandwich", others: [["coffee"]] });
+    expect(of("turkey sandwich with avocado, chips and a coffee", f("turkey sandwich"), f("avocado"), f("chips"), f("coffee", 1))).toMatchObject({ name: "Turkey + Avocado Sandwich".replace("Turkey", "Deli Turkey"), others: [["chips"], ["coffee"]] });
+    expect(of("chicken burrito bowl with rice and a coke", f("chicken burrito bowl"), f("rice"), f("coke", 1))).toMatchObject({ name: "Chicken + Rice Burrito Bowl", others: [["coke"]] });
+    // Mustard added later goes on the sandwich; the toast keeps its butter.
+    const sandwich = named(made(TEXT, SPLITS["one food"]));
+    const own = (name: string, i: number) => ({ name, group: `x${i}` });
+    expect(splitMeal([...sandwich, own("coffee", 1), own("mustard", 2)])).toEqual({ meal: [0, 1, 2, 3, 4, 6], others: [[5]] });
+    expect(splitMeal([...sandwich, own("toast", 1), own("butter", 2)])!.others).toEqual([[5, 6]]);
+  });
+
+  it("a sandwich found as one food isn't saved with the coffee either", () => {
+    const whole = { id: "a", name: "turkey sandwich", whole: true };
+    const foods = [{ name: "turkey sandwich", group: "a", dish: whole }, { name: "coffee", group: "b" }];
+    expect(splitMeal(foods)).toEqual({ meal: [0], others: [[1]] });
+    expect(dishMealName([foods[0]!])).toBe("Turkey Sandwich");
+    expect(splitMeal(foods.slice(0, 1))).toBeNull();
+    expect(["turkey sandwich", "beef burrito", "smoked salmon bagel"].map(isWholeDish)).toEqual([true, true, true]);
+    expect(["bagel", "toast", "blueberry bagel", "coffee", "sandwich bread"].map(isWholeDish)).toEqual([false, false, false, false, false]);
   });
 
   it("no extra AI call: the name comes from the one reply", () => {
@@ -161,6 +195,27 @@ describe("B6: saved", () => {
     s.getState().generateMonth(new Date());
     return Object.values(s.getState().dailyPlans).flat();
   };
+
+  it("turkey sandwich and a coffee: a recipe without the coffee, and the coffee logged on its own line", async () => {
+    const { recipeFromAddedMeal } = await import("@/utils/addedMeal");
+    const s = await store();
+    const foods = made("turkey sandwich and a coffee", [f("turkey sandwich"), f("coffee", 1)]);
+    const meal = mealOf(foods)!;
+    const coffee = sizedLine(withPortions(newLine("c", usda("2710375", "Coffee, brewed", [1, 0.1, 0, 0]), { amount: 1, unit: null, name: "coffee" }), [{ label: "1 cup", grams: 240 }]))!;
+    const mealLines = foods.filter((x) => meal.foods.includes(x.name)).map((x) => sizedLine(rowOf(x))!);
+    const recipe = recipeFromAddedMeal({ name: meal.name, slot: "lunch", lines: mealLines, made: 1, nextNumber: 10_001 });
+    expect(recipe.name).toBe("Deli Turkey Sandwich");
+    expect(JSON.stringify(recipe)).not.toMatch(/coffee/i);
+    const entry = addedMealEntry({ dateKey: "2027-01-01", slot: "lunch", name: meal.name, lines: mealLines, made: 1, ate: 1 });
+    const also = ownLineEntries("2027-01-01", undefined, [{ name: "Coffee", lines: [coffee] }, { name: "Chips", lines: [coffee] }], entry.loggedAt!);
+    for (const e of also) s.getState().addSnackLog("2027-01-01", e);
+    const logged = s.getState().snackLogs["2027-01-01"]!;
+    expect(logged.map((e) => e.note)).toEqual(["Coffee", "Chips"]);
+    // Each can be removed by itself, and by Undo.
+    expect(new Set([entry, ...also].map((e) => e.loggedAt)).size).toBe(3);
+    s.getState().removeSnackLog("2027-01-01", also[0]!.loggedAt!);
+    expect(s.getState().snackLogs["2027-01-01"]!.map((e) => e.note)).toEqual(["Chips"]);
+  });
 
   it("as Restaurant: never in a generated plan, and first when describing deli turkey", async () => {
     const s = await store();

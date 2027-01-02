@@ -8,7 +8,7 @@ import { TradeOffSheet } from "@/components/TradeOffSheet";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { allRecipes } from "@/recipes/recipePool";
 import { useAppStore } from "@/store/useAppStore";
-import type { MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
+import type { LogMeal, PlannedMeal, Recipe } from "@/types";
 import { tasteClash, type TasteClash } from "@/utils/conflicts";
 import { fromDateKey } from "@/utils/date";
 import type { RecipeFit } from "@/utils/macroRedistribution";
@@ -36,7 +36,7 @@ export function SwapMealSheet({
   /** The meal is already logged: this replaces what was logged. */
   logged?: boolean;
   /** Today only: log what was eaten in this meal's place. */
-  onLog?: (entry: MealTrackingEntry) => void;
+  onLog?: LogMeal;
   /** Omitted for a logged or locked meal. */
   onPick?: (recipeId: string) => void;
   onClose: () => void;
@@ -104,8 +104,8 @@ export function SwapMealSheet({
                   oneBox
                   dateKey={dateKey}
                   slot={meal.slot}
-                  onLog={(entry) => {
-                    onLog(entry);
+                  onLog={(entry, also) => {
+                    onLog(entry, also);
                     onClose();
                   }}
                   scan={<ScanButton onPhoto={setScanFile} />}

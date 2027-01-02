@@ -279,9 +279,15 @@ export function TodayScreen() {
   }
   const clearDayOffer = () => setOffer((o) => (o?.kind === "day" ? null : o));
 
-  function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean) {
+  /** B6: other foods described with a meal, on lines of their own. Undo takes them off with the meal. */
+  const addAlso = (also: MealTrackingEntry[]) => also.forEach((e) => addSnackLog(todayDateKey, e));
+  const removeAlso = (also: MealTrackingEntry[]) => also.forEach((e) => removeSnackLog(todayDateKey, e.loggedAt));
+  const alsoText = (also: MealTrackingEntry[]) => also.map((e) => ` and ${e.note}`).join("");
+
+  function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean, also: MealTrackingEntry[] = []) {
     const previous = dayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
+    addAlso(also);
     if (entry === null) {
       setUndo(null);
       clearSlotOffer(slot);
@@ -298,7 +304,7 @@ export function TodayScreen() {
     } else {
       offerRest(slot);
     }
-    let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry);
+    let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry) + alsoText(also);
     let plansBefore: Record<string, PlannedMeal[]> | null = null;
     if (entry.status === "skipped" && meal?.mealPrep && !isLeftoverMeal(meal)) {
       // G3: a skipped cook day isn't cooked; the leftover days get their regular meals back.
@@ -341,6 +347,7 @@ export function TodayScreen() {
       message,
       undo: () => {
         setMealTracking(todayDateKey, slot, previous);
+        removeAlso(also);
         if (plansBefore) restoreDailyPlans(plansBefore);
         clearSlotOffer(slot);
         clearDayOffer();
@@ -353,20 +360,22 @@ export function TodayScreen() {
    * Swap → "Describe what you're having": it takes the planned meal's place today. The other meals stay as they
    * are; when the day is then off target, one line offers to re-size them (D7). Undo puts the planned meal and its log back.
    */
-  function handleAteSomethingElse(slot: MealSlotId, entry: MealTrackingEntry) {
+  function handleAteSomethingElse(slot: MealSlotId, entry: MealTrackingEntry, also: MealTrackingEntry[] = []) {
     const previous = ateSomethingElse(todayDateKey, slot, entry);
     if (!previous) {
-      handleLog(slot, entry, false);
+      handleLog(slot, entry, false, also);
       return;
     }
+    addAlso(also);
     offerRest(slot);
     const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
     setExpandedSlot(remaining?.slot ?? null);
     const name = entry.note?.trim() || "something else";
     showUndo({
-      message: `Logged ${name} for ${slotName(slot)}`,
+      message: `Logged ${name} for ${slotName(slot)}${alsoText(also)}`,
       undo: () => {
         restoreDay(todayDateKey, previous.meals, previous.tracking);
+        removeAlso(also);
         clearDayOffer();
       },
     });
@@ -453,12 +462,14 @@ export function TodayScreen() {
     showUndo({ message, undo: () => undoMealCeiling(result) }, 10000);
   }
 
-  function handleSnackLogged(entry: MealTrackingEntry) {
+  function handleSnackLogged(entry: MealTrackingEntry, also: MealTrackingEntry[] = []) {
     addSnackLog(todayDateKey, entry);
+    addAlso(also);
     showUndo({
-      message: `Logged ${entry.note ?? "snack"} · ${Math.round(entry.calories ?? 0).toLocaleString()} kcal`,
+      message: `Logged ${entry.note ?? "snack"}${alsoText(also)} · ${Math.round([entry, ...also].reduce((a, e) => a + (e.calories ?? 0), 0)).toLocaleString()} kcal`,
       undo: () => {
         removeSnackLog(todayDateKey, entry.loggedAt);
+        removeAlso(also);
         clearDayOffer();
       },
     });
@@ -605,10 +616,10 @@ export function TodayScreen() {
                       return open === meal.slot ? null : meal.slot;
                     })
                   }
-                  onLog={(entry) => handleLog(meal.slot, entry, entry?.status === "all")}
+                  onLog={(entry, also) => handleLog(meal.slot, entry, entry?.status === "all", also)}
                   onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}
                   onSized={(message, undoSize) => showUndo({ message, undo: undoSize }, 8000)}
-                  onAteSomethingElse={(entry) => handleAteSomethingElse(meal.slot, entry)}
+                  onAteSomethingElse={(entry, also) => handleAteSomethingElse(meal.slot, entry, also)}
                 />
               </li>
             ))}
@@ -746,7 +757,7 @@ export function TodayScreen() {
           unloggedMeals={sortedMeals.filter(
             (m) => !dayTracking?.[m.slot] && !isBoughtMeal(userProfile, slotSourceOverrides, todayDateKey, m.slot),
           )}
-          onLogSlot={(slot, entry) => handleAteSomethingElse(slot, entry)}
+          onLogSlot={handleAteSomethingElse}
           onLogPlanned={(slot, entry) => handleLog(slot, entry, false)}
           onLogExtra={handleSnackLogged}
           onClose={() => setAddMealOpen(false)}

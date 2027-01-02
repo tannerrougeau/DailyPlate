@@ -19,7 +19,7 @@ import type {
   DaySize,
   CarbVariationId,
   FatVariationId,
-  MealTrackingEntry,
+  LogMeal, MealTrackingEntry,
   PlannedMeal,
 } from "@/types";
 import {
@@ -72,12 +72,12 @@ export function TodayMealRow({
   /** D7: what today is missing with the meals still planned counted; 0 while an offer already says so. */
   dayGap?: number;
   onToggleExpand: () => void;
-  onLog: (entry: MealTrackingEntry | null) => void;
+  onLog: (entry: MealTrackingEntry | null, also?: MealTrackingEntry[]) => void;
   onMealPrep?: (recipe: PlannedMeal["recipe"], variationId?: string) => void;
   /** After "Size today" changes: a message and how to undo it. */
   onSized?: (message: string, undo: () => void) => void;
   /** Swap → "Describe what you're having": logged in this meal's place; the rest of the day re-sizes. */
-  onAteSomethingElse?: (entry: MealTrackingEntry) => void;
+  onAteSomethingElse?: LogMeal;
 }) {
   const { recipe, slot } = meal;
   const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));

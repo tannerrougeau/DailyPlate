@@ -3,8 +3,8 @@
  * Avocado Sandwich"). Also the foods a description leaves out ("no cheese"), which aren't in the meal or its name.
  */
 import { partKind } from "@/utils/dishParts";
-import { shortName } from "@/utils/foodName";
 import { foodWords } from "@/utils/foodWords";
+import { sandwichBuild } from "@/utils/sandwich";
 
 // ---------- Left out ----------
 
@@ -53,10 +53,10 @@ export function hasLeftOut(entry: string, asked: string, left: LeftOut): boolean
 
 // ---------- The meal's name ----------
 
-/** The dish a part belongs to. id: the same for every part of one dish. */
-export type Dish = { id: string; name: string };
-/** A food in the list. extra: a sauce or fat the app added for another food. */
-export type NamedFood = { name: string; dish?: Dish; extra?: boolean };
+/** The dish a part belongs to. id: the same for every part of one dish. whole: one food is the whole dish. */
+export type Dish = { id: string; name: string; whole?: boolean };
+/** A food in the list. extra: a sauce or fat the app added for another food. group: its row, or the row it was added for. */
+export type NamedFood = { name: string; group: string; dish?: Dish; extra?: boolean };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const titled = (s: string) => s.replace(/\bbarbecue\b/gi, "BBQ").split(" ").map((w) => (/^bbq$/i.test(w) ? "BBQ" : /^(and|with|of|in)$/.test(w) ? w : capital(w))).join(" ");
@@ -87,23 +87,54 @@ function mainParts(names: string[]): string[] {
   return all.filter((n) => kept.has(n));
 }
 
-/** At least two foods of one dish: shown as one meal. */
-export function isDishMeal(foods: NamedFood[]): boolean {
-  const own = foods.filter((f) => f.dish && !f.extra);
-  return own.some((f) => own.filter((o) => o.dish!.id === f.dish!.id).length >= 2);
+/** Had with a dish, not in it, also when written as "with": "a turkey sandwich with chips and a coffee". */
+export const isSideDish = (name: string, sandwich: boolean): boolean =>
+  /\b(coffee|latte|cappuccino|espresso|tea|lemonade|soda|coke|cola|pop|juice|smoothie|beer|wine|sparkling water)$/i.test(name.trim()) ||
+  (sandwich && /\b(chips|crisps|fries|soup|milk|water|cookies?|brownies?)$/i.test(name.trim()));
+
+/** A dish named in one go and found as one food: "turkey sandwich", "beef burrito". */
+export const isWholeDish = (name: string): boolean =>
+  /\b(sandwich|wrap|sub|hoagie|panini|burger|burrito|bowl|quesadilla)(e?s)?$/i.test(name.trim()) || /\w+ (bagel|toast)s?$/i.test(name.trim()) && sandwichBuild(name) != null;
+
+/** Goes on or in the food before it. */
+const isCondiment = (name: string) => !SPREAD.test(name) && (FAT.test(name) || partKind(name) === "sauce");
+
+/**
+ * B6: the list as the dish, then every other food on a line of its own, as positions in the list. Null when it isn't a
+ * dish with two or more parts, or a whole dish with other foods. A sauce or fat goes with its food.
+ */
+export function splitMeal(foods: NamedFood[]): { meal: number[]; others: number[][] } | null {
+  const groups = new Map<string, number[]>();
+  const loose: number[] = [];
+  foods.forEach((f, i) => {
+    if (!f.dish && !f.extra && isCondiment(f.name)) loose.push(i);
+    else {
+      const id = f.dish?.id ?? f.group;
+      groups.set(id, [...(groups.get(id) ?? []), i]);
+    }
+  });
+  const parts = (g: number[]) => g.filter((i) => !foods[i]!.extra);
+  const all = [...groups.values()];
+  const meal = all.find((g) => {
+    const dish = g.map((i) => foods[i]!.dish).find(Boolean);
+    return dish && (parts(g).length >= 2 || (dish.whole && (all.length > 1 || loose.length > 0)));
+  });
+  if (!meal) return null;
+  for (const i of loose) {
+    // "… and buttered toast": the butter is the toast's. Otherwise it's the dish's.
+    const before = all.filter((g) => g[0]! < i).at(-1);
+    const last = before && foods[before[0]!]!;
+    const its = before && last && !last.dish && (BREAD.test(last.name) || /^(protein|base)$/.test(partKind(last.name) ?? "")) ? before : meal;
+    its.push(i);
+    its.sort((a, b) => a - b);
+  }
+  return { meal, others: all.filter((g) => g !== meal) };
 }
 
-/** "Deli Turkey + Bacon + Avocado Sandwich"; foods that aren't in the dish follow it ("… Sandwich + Coffee"). */
+/** "Deli Turkey + Bacon + Avocado Sandwich", from the foods of one dish. */
 export function dishMealName(foods: NamedFood[]): string {
-  const own = foods.filter((f) => !f.extra);
-  const seen = new Set<string>();
-  return own
-    .flatMap(({ name, dish }) => {
-      if (!dish) return [titled(shortName(name))];
-      if (seen.has(dish.id)) return [];
-      seen.add(dish.id);
-      const names = own.filter((f) => f.dish?.id === dish.id).map((f) => f.name.replace(/^cooked /i, ""));
-      return [`${[...new Set(mainParts(names).map(titled))].join(" + ")} ${dish.name}`];
-    })
-    .join(" + ");
+  const own = foods.filter((f) => f.dish && !f.extra);
+  const { dish } = own[0]!;
+  if (dish!.whole) return titled(own[0]!.name);
+  return `${[...new Set(mainParts(own.map((f) => f.name.replace(/^cooked /i, ""))).map(titled))].join(" + ")} ${dish!.name}`;
 }
