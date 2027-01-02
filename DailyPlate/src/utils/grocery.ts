@@ -1,5 +1,5 @@
 import type { DayMealTracking, GroceryItem, PantryAmount, PlannedMeal, RecipeIngredient } from "@/types";
-import { dryGrainName, grainGrams, grainOf, grainPackage } from "@/utils/grains";
+import { dryGrainName, grainGrams, grainOf, grainPackage, pouchesToBuy } from "@/utils/grains";
 import { grainYield, roundDryGrams } from "@/utils/grainYield";
 import { amountInUnit, MASS, pantryCovers, pantryKey, VOLUME } from "@/utils/pantry";
 import { groceryItemForBeverage, resolveBeverage } from "@/utils/beverages";
@@ -119,18 +119,15 @@ export function mergeGroceryLists(lists: GroceryItem[][]): GroceryItem[] {
   return roundAndSortGrocery([...map.values()]);
 }
 
-/** A cooked grain in a recipe, which the list turns into a dry one. */
-const boughtDry = (name: string) => {
-  const grain = grainOf(name);
-  return grain != null && grain.cooked && !grain.pouch;
-};
+/** A cooked grain in a recipe. The list shows it in grams: dry, or cooked when it's sold ready-cooked. */
+const weighedGrain = (name: string) => grainOf(name)?.cooked === true;
 
 function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
   return items
     .map((item) => ({
       ...item,
-      // G7: cooked grains become a dry amount first (buyGrainsDry), so it matches the recipe's.
-      quantity: boughtDry(item.name)
+      // G7: buyGrainsDry turns these into grams, so they match the recipe's.
+      quantity: weighedGrain(item.name)
         ? item.quantity
         : roundIngredientQuantity(
             {
@@ -151,7 +148,7 @@ function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
 
 /**
  * G7: rice, pasta and other grains are bought dry. Cooked rows become one dry row in grams per grain; rows already dry stay
- * as listed, and join it when they're the same food. Microwave rice is bought cooked.
+ * as listed, and join it when they're the same food. Microwave rice and other ready-cooked grains stay cooked, in grams.
  */
 export function buyGrainsDry(items: GroceryItem[]): GroceryItem[] {
   const out: GroceryItem[] = [];
@@ -159,9 +156,10 @@ export function buyGrainsDry(items: GroceryItem[]): GroceryItem[] {
   const waiting: { item: GroceryItem; name: string; grams: number | null }[] = [];
   for (const item of items) {
     const grain = grainOf(item.name);
-    const grams = grain && !grain.pouch ? grainGrams(grain, item.quantity, item.unit, MASS, VOLUME) : null;
+    const grams = grain ? grainGrams(grain, item.quantity, item.unit, MASS, VOLUME) : null;
     const name = grain ? dryGrainName(grain) : "";
-    if (grain?.cooked && grams != null) {
+    if (grain?.pouch && grams != null) out.push({ ...item, quantity: grams, unit: "g" });
+    else if (grain?.cooked && grams != null) {
       const add = grams / grainYield(grain.id);
       const row = dry.get(name);
       if (row) {
@@ -183,7 +181,7 @@ export function buyGrainsDry(items: GroceryItem[]): GroceryItem[] {
       if (item.key !== row.key) row.from!.push(item.key);
     }
   }
-  return dry.size > 0 ? out : items;
+  return out.length === items.length && out.every((row, i) => row === items[i]) ? items : out;
 }
 
 /**
@@ -203,17 +201,17 @@ export function applyPantryAmounts(items: GroceryItem[], amounts: Record<string,
     let have = 0;
     let compared = false;
     const shown: string[] = [];
+    const grain = grainOf(item.name);
     for (const stock of mine) {
       const inUnit = amountInUnit(stock.name, { quantity: stock.left, unit: stock.unit }, item);
       if (inUnit == null) continue;
       compared = true;
       const used = Math.min(item.quantity - have, inUnit);
       have += used;
-      if (used > 0) shown.push(`${stock.shown}${grainOf(stock.name)?.cooked ? " cooked" : ""}`);
+      if (used > 0) shown.push(`${stock.shown}${grainOf(stock.name)?.cooked ? " cooked" : grain?.cooked ? " dry" : ""}`);
       if (inUnit > 0) stock.left *= (inUnit - used) / inUnit;
     }
     // A few grams short of a grain isn't another bag.
-    const grain = grainOf(item.name);
     const short = item.quantity - have;
     if (compared && short > 0 && grain && !grain.cooked && (grainGrams(grain, short, item.unit, MASS, VOLUME) ?? SMALL_GRAMS) < SMALL_GRAMS) have = item.quantity;
     done.set(
@@ -310,23 +308,23 @@ const SMALL_GRAMS = 5;
 /** "150 g" for 149.3 g. */
 const roundedText = (quantity: number, unit: string) => amountText(unit.toLowerCase() === "g" ? roundDryGrams(quantity) : quantity, unit);
 
-/** G5, G7: a dry grain in a common package, next to the amount needed: "1 lb bag (about 150 g dry to buy, you have about 100 g)". */
-function dryGrainLabel(item: GroceryItem): string | null {
+/** G5, G7: a grain in a common package, next to the amount needed: "1 lb bag (about 150 g dry to buy, you have 100 g)". */
+function grainLabel(item: GroceryItem): string | null {
   const grain = grainOf(item.name);
-  const grams = grain && !grain.cooked ? grainGrams(grain, item.quantity, item.unit, MASS, VOLUME) : null;
+  const grams = grain && (grain.pouch || !grain.cooked) ? grainGrams(grain, item.quantity, item.unit, MASS, VOLUME) : null;
   if (!grain || grams == null) return null;
-  const about = (n: number) => `about ${roundedText(n, item.unit)}`;
-  if (item.quantity <= 0) return item.needed != null ? `${about(item.needed)} dry needed (you have enough)` : null;
+  const about = (n: number) => `about ${roundedText(n, item.unit)} ${grain.pouch ? "cooked" : "dry"}`;
+  if (item.quantity <= 0) return item.needed != null ? `${about(item.needed)} needed (you have enough)` : null;
   const have = item.haveShown ? `, you have ${item.haveShown}` : item.pantryUnitMismatch && item.pantryHave ? `, you have ${pantryAmountLabel(item.pantryHave)}` : "";
-  return `${grainPackage(grain, grams)} (${about(item.quantity)} dry${item.have ? " to buy" : " needed"}${have})`;
+  return `${grain.pouch ? pouchesToBuy(grams) : grainPackage(grain, grams)} (${about(item.quantity)}${item.have ? " to buy" : " needed"}${have})`;
 }
 
 /** Grocery line volume, e.g. "~1.5 lb" or "to taste". */
 export function groceryVolumeLabel(item: GroceryItem): string {
   const unit = item.unit.trim();
   if (unit.toLowerCase() === "to taste") return "to taste";
-  const dry = dryGrainLabel(item);
-  if (dry) return dry.charAt(0).toUpperCase() + dry.slice(1);
+  const grain = grainLabel(item);
+  if (grain) return grain.charAt(0).toUpperCase() + grain.slice(1);
   const base = `~${amountText(item.quantity, unit)}`;
   // G7: what's at home was subtracted.
   if (item.have != null && item.have > 0 && item.quantity > 0) {

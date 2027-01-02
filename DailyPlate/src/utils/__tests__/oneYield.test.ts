@@ -2,12 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { recipeLibrary } from "@/recipes/recipeLibrary";
 import type { MealSlotId, PlannedMeal } from "@/types";
-import { nutritionOfLines } from "@/utils/goalPortions";
-import { buyGrainsDry, groceriesFromMeals } from "@/utils/grocery";
-import { grainOf } from "@/utils/grains";
+import { formatPortionLine, nutritionOfLines } from "@/utils/goalPortions";
+import { applyPantryAmounts, buyGrainsDry, groceriesFromMeals, groceryVolumeLabel } from "@/utils/grocery";
+import { grainOf, pantryLabel, pouchesToBuy, pouchShare } from "@/utils/grains";
 import { grainYield, roundDryGrams } from "@/utils/grainYield";
 import { cookedPerMeasured, ingredientCatalog } from "@/utils/ingredientNutrition";
 import { mealPortionLines } from "@/utils/mealPortions";
+import { splitPantryList } from "@/utils/pantryList";
 import { prepTips } from "@/utils/prepSteps";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
 import before from "./grainMealNutrition.json";
@@ -53,5 +54,49 @@ describe("G7: one yield for recipe pages and the grocery list", () => {
   it("the weigh-it-dry tips use it too", () => {
     const tip = (id: string, key: string) => prepTips(mealPortionLines(mealFor(key))).find((t) => t.id === id)?.detail;
     expect(tip("weigh-rice", "beef-broccoli-stir-fry-bowl-with-white-rice-07//1")).toMatch(/^Weigh 55 g of dry rice before cooking\. It cooks to about 155 g;/);
+  });
+});
+
+describe("G7: foods sold ready-cooked stay as sold", () => {
+  const BOWL = "chicken-burrito-bowl-11//1";
+
+  it("the Burrito Bowl's microwave rice is cooked on its page and on the grocery list, with the same amount", () => {
+    const lines = mealPortionLines(mealFor(BOWL));
+    const rice = lines.find((l) => /rice/i.test(l.ingredient.name))!;
+    expect(formatPortionLine(rice)).toBe("Microwave rice: 155 g cooked (about ⅔ of an 8.8 oz pouch)");
+    const list = buyGrainsDry(groceriesFromMeals([mealFor(BOWL)]));
+    const row = list.find((i) => /rice/i.test(i.name))!;
+    expect(groceryVolumeLabel(row)).toBe("1 × 8.8 oz pouch (about 155 g cooked needed)");
+    expect(roundDryGrams(row.quantity)).toBe(rice.grams);
+    expect(list.some((i) => i.name === "Rice (dry)")).toBe(false);
+    expect(prepTips(lines).some((tip) => tip.id === "weigh-rice")).toBe(false);
+  });
+
+  it("the page and the list agree at every size", () => {
+    for (const { key, meal } of meals.filter((m) => m.key.startsWith("chicken-burrito"))) {
+      const rice = mealPortionLines(meal).find((l) => /rice/i.test(l.ingredient.name))!;
+      expect(rice.stateLabel, key).toBe("cooked");
+      expect(roundDryGrams(buyGrainsDry(groceriesFromMeals([meal])).find((i) => /rice/i.test(i.name))!.quantity), key).toBe(rice.grams);
+    }
+  });
+
+  it("plain rice is still dry, and canned beans as sold", () => {
+    const show = (key: string, re: RegExp) => formatPortionLine(mealPortionLines(mealFor(key)).find((l) => re.test(l.ingredient.name))!);
+    expect(show("beef-broccoli-stir-fry-bowl-with-white-rice-07//1", /rice/i)).toContain("55 g dry");
+    expect(show(BOWL, /beans/i)).not.toMatch(/dry|dried/);
+  });
+
+  it("shares of a pouch", () => {
+    expect([60, 125, 155, 250, 300, 500].map(pouchShare)).toEqual(["¼ of an 8.8 oz pouch", "½ of an 8.8 oz pouch", "⅔ of an 8.8 oz pouch", "one 8.8 oz pouch", "one 8.8 oz pouch", "2 pouches (8.8 oz each)"]);
+    expect([155, 250, 470].map(pouchesToBuy)).toEqual(["1 × 8.8 oz pouch", "1 × 8.8 oz pouch", "2 × 8.8 oz pouches"]);
+  });
+
+  it("the pantry keeps it as sold too", () => {
+    expect(["microwave rice", "precooked quinoa", "rice"].map(pantryLabel)).toEqual(["Microwave rice", "Precooked quinoa", "Rice (dry)"]);
+    expect(splitPantryList("2 pouches of microwave rice")).toEqual([{ said: "microwave rice", amount: { quantity: 2, unit: "pouch" } }]);
+    const rows = buyGrainsDry(groceriesFromMeals([mealFor(BOWL)]));
+    const label = (pantry: Record<string, { quantity: number; unit: string }>) => groceryVolumeLabel(applyPantryAmounts(rows, pantry).find((i) => /rice/i.test(i.name))!);
+    expect(label({ "microwave rice": { quantity: 2, unit: "pouch" } })).toBe("About 155 g cooked needed (you have enough)");
+    expect(label({ "microwave rice": { quantity: 100, unit: "g" } })).toBe("1 × 8.8 oz pouch (about 55 g cooked to buy, you have 100 g cooked)");
   });
 });

@@ -4,6 +4,7 @@
  */
 import { USDA_GRAINS, type GrainId } from "@/utils/grainYield";
 import { foodWords } from "@/utils/foodWords";
+import { formatPracticalQty } from "@/utils/practicalScaling";
 import { firstIngredientOption, normalizeUnit } from "@/utils/ingredientNutrition";
 
 /** What each grain is called. The first names are the plain food; after "|" come kinds of it. */
@@ -37,9 +38,11 @@ for (const [id, names] of Object.entries(NAMES) as [GrainId, string][])
 
 /** Said when it's already cooked, as with leftovers. */
 const COOKED = /\b(cooked|left[- ]?overs?|steamed|boiled)\b/gi;
+/** Sold already cooked, in a pouch. */
+const READY = /\b(microwave|microwavable|pre-?cooked|ready[- ]to[- ](eat|heat|serve)|ready(?= rice)|pouch)\b/gi;
 const DRY = /\b(dry|dried|uncooked|raw)\b/gi;
 /** Says nothing about which grain it is. */
-const DETAIL = new Set(foodWords("long medium short grain grains regular enriched unenriched parboiled converted instant quick old fashioned rolled steel cut organic plain pearled roasted hulled microwave cereal cereals and of the some nfs"));
+const DETAIL = new Set(foodWords("long medium short grain grains regular enriched unenriched parboiled converted instant quick old fashioned rolled steel cut organic plain pearled roasted hulled microwave microwavable precooked ready to eat heat serve pouch cereal cereals and of the some nfs"));
 
 export type Grain = {
   id: GrainId;
@@ -55,8 +58,14 @@ export type Grain = {
 
 const tidy = (s: string) => s.replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").replace(/\s+,/g, ",").replace(/^[\s,]+|[\s,]+$/g, "");
 
-/** The grain a name stands for, or null: "rice vinegar" and "pasta sauce" are other foods. */
+const known = new Map<string, Grain | null>();
+/** The grain a name stands for, or null: "rice vinegar" and "pasta sauce" are other foods. Planning asks often, so it's kept. */
 export function grainOf(name: string): Grain | null {
+  if (!known.has(name)) known.set(name, readGrain(name));
+  return known.get(name)!;
+}
+
+function readGrain(name: string): Grain | null {
   const text = firstIngredientOption(name).toLowerCase();
   const plainText = text.replace(/\bwith(out)?\b.*$/, " ").replace(/\([^)]*\)/g, " ").replace(COOKED, " ").replace(DRY, " ");
   const words = foodWords(plainText);
@@ -64,7 +73,8 @@ export function grainOf(name: string): Grain | null {
   const found = byName.get(kind) ?? byName.get(wordKey(words));
   if (!found) return null;
   // "Cooked rice" says cooked; "uncooked" doesn't. Dry unless it says so.
-  return { ...found, kind, cooked: text.search(COOKED) >= 0, bare: tidy(plainText), pouch: /\bmicrowave\b/.test(text) };
+  const pouch = text.search(READY) >= 0;
+  return { ...found, kind, cooked: pouch || text.search(COOKED) >= 0, bare: tidy(plainText), pouch };
 }
 
 /** The same grain, whatever its state; a kind covers the plain food ("basmati rice" for rice), not another kind. */
@@ -85,6 +95,7 @@ export const isDriedBeans = (name: string) => isBeans(name) && saysDried(name);
  */
 export function pantryName(name: string): string {
   const grain = grainOf(name);
+  if (grain?.pouch) return grain.bare.search(READY) >= 0 ? grain.bare : `precooked ${grain.bare}`;
   if (grain) return grain.cooked ? `cooked ${grain.bare}` : grain.bare;
   if (isBeans(name)) {
     const bare = tidy(name.toLowerCase().replace(/\([^)]*\)/g, " ").replace(DRY, " ").replace(/\bcanned\b/g, " "));
@@ -133,10 +144,29 @@ export function grainPackage(g: Grain, grams: number): string {
   return `${Math.ceil(grams / big.grams)} × ${big.size} ${big.kind}${/x$/.test(big.kind) ? "es" : "s"}`;
 }
 
+/** A pouch of ready-cooked rice or another grain, as usually sold. */
+const POUCH = { grams: 250, size: "8.8 oz" };
+
+/** How much of a pouch to use: "⅔ of an 8.8 oz pouch", "2 pouches (8.8 oz each)". */
+export function pouchShare(grams: number): string {
+  const share = grams / POUCH.grams;
+  if (share > 1.125) return `${formatPracticalQty(Math.round(share * 2) / 2)} pouches (${POUCH.size} each)`.replace(/^1 pouches \((.*) each\)$/, "one $1 pouch");
+  const parts: [number, string][] = [[0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"], [1, ""]];
+  const [, text] = parts.reduce((a, b) => (Math.abs(b[0] - share) < Math.abs(a[0] - share) ? b : a));
+  return text ? `${text} of an ${POUCH.size} pouch` : `one ${POUCH.size} pouch`;
+}
+
+/** Pouches to buy: "1 × 8.8 oz pouch". */
+export function pouchesToBuy(grams: number): string {
+  const n = Math.max(1, Math.ceil(grams / POUCH.grams));
+  return `${n} × ${POUCH.size} ${n === 1 ? "pouch" : "pouches"}`;
+}
+
 /** Grams in an amount of a dry or cooked grain by weight or cup; the caller gives the units it knows. */
 export function grainGrams(g: Grain, quantity: number, unit: string, mass: Record<string, number>, volume: Record<string, number>): number | null {
   const u = normalizeUnit(unit);
   if (mass[u]) return quantity * mass[u]!;
+  if (g.pouch && u === "pouch") return quantity * POUCH.grams;
   const cup = grainCupGrams(g);
   return volume[u] && cup != null ? (quantity * cup * volume[u]!) / volume.cup! : null;
 }

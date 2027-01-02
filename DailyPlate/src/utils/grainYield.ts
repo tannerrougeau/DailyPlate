@@ -11,5 +11,5 @@ export const USDA_GRAINS = grainJson as Record<GrainId, { dry: Side; cooked: Sid
 /** Cooked weight ÷ dry weight: about 2.81 for white rice, 2.35 for pasta. */
 export const grainYield = (id: GrainId) => USDA_GRAINS[id].dry.kcal / USDA_GRAINS[id].cooked.kcal;
 
-/** Dry grams as shown to weigh, to the nearest 5 g. */
+/** Grams of a grain as shown to weigh or buy, to the nearest 5 g. */
 export const roundDryGrams = (grams: number) => Math.max(5, Math.round(grams / 5) * 5);
