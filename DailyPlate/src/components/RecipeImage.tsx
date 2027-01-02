@@ -19,6 +19,7 @@ const aspectClass = {
   wide: "aspect-[16/10]",
 } as const;
 
+/** Nothing when the recipe has no picture (B7); check recipeImageUrl before leaving room for one. */
 export function RecipeImage({
   recipe,
   className = "",
@@ -30,7 +31,8 @@ export function RecipeImage({
   const [failed, setFailed] = useState(false);
   const resolved = resolveRecipeForDisplay(recipe);
   const gradient = recipeImageGradient(resolved);
-  const src = recipeImageUrl(resolved, { width: 640, height: 480 });
+  const src = recipeImageUrl(resolved);
+  if (!src) return null;
 
   if (failed) {
     return (

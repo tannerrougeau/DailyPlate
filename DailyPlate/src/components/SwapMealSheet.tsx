@@ -13,6 +13,7 @@ import { tasteClash, type TasteClash } from "@/utils/conflicts";
 import { fromDateKey } from "@/utils/date";
 import type { RecipeFit } from "@/utils/macroRedistribution";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
+import { recipeImageUrl } from "@/utils/recipeImage";
 import { mealDisplayName } from "@/utils/recipeDisplay";
 import { recipesForSwap, searchSwapRecipes, suggestedSwaps } from "@/utils/swapRecipes";
 
@@ -193,9 +194,11 @@ function PickRecipe({
               onClick={() => pick(recipe)}
               className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-slate-50"
             >
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl">
-                <RecipeImage recipe={recipe} aspect="square" className="h-full w-full" />
-              </div>
+              {recipeImageUrl(recipe) && (
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl">
+                  <RecipeImage recipe={recipe} aspect="square" className="h-full w-full" />
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm font-bold text-slate-900">{recipe.name}</p>
                 <p className="mt-0.5 text-xs text-slate-500">

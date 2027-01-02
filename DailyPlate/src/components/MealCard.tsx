@@ -24,6 +24,7 @@ import { daySizeText } from "@/components/DaySizeRow";
 import { UndoToast } from "@/components/TodayMealRow";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
+import { recipeImageUrl } from "@/utils/recipeImage";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwipeableRow } from "@/components/SwipeableRow";
 import type { BeverageId, CarbVariationId, FatVariationId, LoggedFood, MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
@@ -312,9 +313,11 @@ export function MealCard({
 
   const mainContent = (
     <>
-      <div className="relative h-[72px] w-[72px] shrink-0 overflow-hidden bg-slate-100 sm:h-[96px] sm:w-[96px]">
-        <RecipeImage recipe={recipe} fill priority />
-      </div>
+      {recipeImageUrl(recipe) && (
+        <div className="relative h-[72px] w-[72px] shrink-0 overflow-hidden bg-slate-100 sm:h-[96px] sm:w-[96px]">
+          <RecipeImage recipe={recipe} fill priority />
+        </div>
+      )}
       <MealCardMainContent
         freezer={freezer}
         meal={meal}

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
+import { recipeImageUrl } from "@/utils/recipeImage";
 import { RecipeImage } from "@/components/RecipeImage";
 import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
@@ -194,9 +195,11 @@ export function LogSomethingElseSheet({
                     onClick={() => saveRecipe(recipe.id)}
                     className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-50"
                   >
-                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
-                      <RecipeImage recipe={recipe} fill />
-                    </div>
+                    {recipeImageUrl(recipe) && (
+                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                        <RecipeImage recipe={recipe} fill />
+                      </div>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-slate-900">
                         {recipe.name}

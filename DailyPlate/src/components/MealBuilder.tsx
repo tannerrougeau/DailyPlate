@@ -48,7 +48,7 @@ import { keepInPlace } from "@/utils/scrollAnchor";
 import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
 import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
 
-type Row =
+export type Row =
   /** from: what was described, and the other foods it could be (B1). */
   | { kind: "food"; key: string; line: BuilderLine; from?: Described; kept?: Omit<KeptFood, "line"> }
   /** A described food without a sure match: results null while searching. */
@@ -119,10 +119,14 @@ export function MealBuilder({
   const bought = useAppStore((s) => slot != null && isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, slot));
   /** L9: tracking-only meals, for logging only. */
   const meals = useMemo(() => (mode === "log" ? savedMeals(savedSnacks) : []), [mode, savedSnacks]);
-  const [rows, setRows] = useState<Row[]>(() => (reopened?.foods ?? []).map(({ line, ...kept }, i): Row => {
+  const [allRows, setRows] = useState<Row[]>(() => (reopened?.foods ?? []).map(({ line, ...kept }, i): Row => {
     const key = `row0.kept${i}`;
     return { kind: "food", key, line: toFill({ ...scannedLine(key, line), scanned: false }), kept };
   }));
+  /** Removed foods by their row, each with its removal's number. They stay in allRows, so Undo puts them back in place. */
+  const [gone, setGone] = useState<Record<string, number>>({});
+  const [lastRemoved, setLastRemoved] = useState<{ id: number; name: string } | null>(null);
+  const rows = useMemo(() => allRows.filter((r) => !(r.key in gone)), [allRows, gone]);
   const [name, setName] = useState(reopened?.name ?? "");
   const [nameTyped, setNameTyped] = useState(Boolean(reopened?.name));
   const [made, setMade] = useState(1);
@@ -150,8 +154,8 @@ export function MealBuilder({
   const nextBatch = useRef(reopened ? 1 : 0);
   const newBatch = () => nextBatch.current++;
   const newKey = (batch: number) => `row${batch}.${nextKey.current++}`;
-  /** Lines the user moved into or out of the dish. */
-  const [moves, setMoves] = useState<Record<string, "in" | "out">>({});
+  /** Separate lines the user added to the dish. */
+  const [joined, setJoined] = useState<string[]>([]);
   const listRef = useRef<HTMLUListElement>(null);
   /** The first and last rows just added. */
   const [show, setShow] = useState<[string, string] | null>(null);
@@ -177,7 +181,16 @@ export function MealBuilder({
   const fatKey = (key: string) => `${key}-fat`;
   /** So does the sauce of "BBQ chicken" (B5). */
   const sauceKey = (key: string) => `${key}-sauce`;
-  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key && r.key !== fatKey(key) && r.key !== sauceKey(key)));
+  const nextRemoval = useRef(1);
+  function remove(key: string, name: string) {
+    const id = nextRemoval.current++;
+    setGone((g) => ({ ...Object.fromEntries([key, fatKey(key), sauceKey(key)].filter((k) => !(k in g)).map((k) => [k, id])), ...g }));
+    setLastRemoved({ id, name });
+  }
+  function undoRemove(id: number) {
+    setGone((g) => Object.fromEntries(Object.entries(g).filter(([, n]) => n !== id)));
+    setLastRemoved(null);
+  }
 
   /** A described food in its row, with the fat its restaurant or "greasy" adds as a row of its own (F6). */
   function placeDescribed(key: string, food: FoodItem, from: Described) {
@@ -292,6 +305,8 @@ export function MealBuilder({
     if (added.length > 0) setShow([added[0]!.key, added.at(-1)!.key]);
     const placed = added.map(({ key, item }): Row => ({ kind: "unsure", key, item, dishKey, results: null, searching: false, dish: dishOf(item, key) }));
     // Always added to the list, never replacing it. A row removed meanwhile stays removed.
+    // The parts of a food removed meanwhile are removed with it, and come back with it.
+    if (replace) setGone((g) => (replace in g ? { ...g, ...Object.fromEntries(placed.map((r) => [r.key, g[replace]!])) } : g));
     setRows((rs) => (replace ? rs.flatMap((r) => (r.key === replace ? placed : [r])) : [...rs, ...placed]));
     await Promise.all(
       added.map(async ({ key, item }) => {
@@ -324,8 +339,8 @@ export function MealBuilder({
   const left = rows.length - foodLines.length;
   const total = eatenFromPot(lines, made, 1);
   // B6: a dish described with its parts is one meal with a name of its own. Other foods are lines of their own.
-  const named = namedFoods(rows, moves);
-  const split = mode === "log" ? splitMeal(named) : null;
+  const named = namedFoods(rows, joined);
+  const split = mode === "log" ? splitRows(allRows, rows, joined) : null;
   const linesOf = (group: number[]) =>
     group.flatMap((i) => {
       const r = rows[i]!;
@@ -369,19 +384,25 @@ export function MealBuilder({
 
   const trackOnly = trackChoice ?? tracksByDefault({ bought, restaurant: saidRestaurant, name, foods: isDish ? mealLines.map((l) => l.food) : foodRows.map((l) => l.food) });
 
-  /** B6: one tap moves a line into or out of the dish. Its last food stays. */
-  function moveButton(i: number): ReactNode {
-    if (!dish || named[i]!.extra) return null;
+  /** Whether this food can go: a dish, or an eaten meal, keeps its last one. */
+  function canRemove(i: number): boolean {
+    const own = (list: number[]) => list.filter((n) => !named[n]!.extra).length;
+    if (named[i]!.extra) return true;
+    return dish?.meal.includes(i) ? own(dish.meal) > 1 : dish != null || !reopened || own([...rows.keys()]) > 1;
+  }
+  /** B6: Remove on each part of the dish, Add to meal on each separate line. */
+  function partButton(i: number): ReactNode {
+    if (!dish) return null;
     const isIn = dish.meal.includes(i);
-    if (isIn && dish.meal.filter((n) => !named[n]!.extra).length < 2) return null;
-    const word = dish.dish.name.split(" ").at(-1)!.toLowerCase();
+    if (isIn ? !canRemove(i) : named[i]!.extra) return null;
+    const { key } = rows[i]!;
     return (
       <button
         type="button"
-        onClick={(e) => keepInPlace(e.currentTarget, () => setMoves((m) => ({ ...m, [named[i]!.group]: isIn ? "out" : "in" })))}
+        onClick={(e) => keepInPlace(e.currentTarget, () => (isIn ? remove(key, rowName(rows[i]!)) : setJoined((j) => [...j, named[i]!.group])))}
         className="mt-1 block min-h-[40px] text-sm font-semibold text-[#2563EB]"
       >
-        {isIn ? `Take out of the ${word}` : `Add to the ${word}`}
+        {isIn ? "Remove" : "Add to meal"}
       </button>
     );
   }
@@ -460,6 +481,14 @@ export function MealBuilder({
     </>
   );
   const notIncluded = unsureNotIncluded(left);
+  const removedNote = lastRemoved && (
+    <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-slate-100 pl-3 text-sm text-slate-700">
+      <span className="min-w-0 break-words py-2">Removed {lastRemoved.name}</span>
+      <button type="button" onClick={() => undoRemove(lastRemoved.id)} className="min-h-[40px] shrink-0 px-3 font-semibold text-[#2563EB]">
+        Undo
+      </button>
+    </p>
+  );
 
   return (
     <div className="space-y-3">
@@ -475,6 +504,7 @@ export function MealBuilder({
         </label>
       )}
 
+      {rows.length === 0 && removedNote}
       {rows.length === 0 && <DescribeBox describe={describe} readyToType={readyToType && nextKey.current === 0} matches={matches} oneBox={oneBox} />}
       {isDish && (
         <section aria-label="Your meal" className="rounded-2xl border border-[#2563EB] bg-blue-50/40 p-3">
@@ -505,14 +535,15 @@ export function MealBuilder({
                 key={r.key}
                 line={r.line}
                 onChange={(change) => updateLine(r.key, change)}
-                onRemove={() => remove(r.key)}
+                // A part of the dish has Remove below it.
+                onRemove={dish?.meal.includes(i) || !canRemove(i) ? undefined : () => remove(r.key, rowName(r))}
                 choices={
                   <>
                     {r.from && hasSliceSizes(r.from, r.line) && <SliceSizes line={r.line} onChange={(change) => updateLine(r.key, change)} />}
                     {r.from && !(isNamedBread(r.from.item.name) && hasSliceSizes(r.from, r.line)) && (
                       <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f, label) => placeDescribed(r.key, f, { ...asEdited(r.from!, r.line), picked: true, called: nameAfterPick(r.from!.item.name, f.name, label) })} />
                     )}
-                    {moveButton(i)}
+                    {partButton(i)}
                   </>
                 }
               />
@@ -526,7 +557,7 @@ export function MealBuilder({
                 searching={r.searching}
                 onSearch={() => setRows((rs) => rs.map((x) => (x.key === r.key && x.kind === "unsure" ? { ...x, searching: !x.searching } : x)))}
                 onPick={(f) => placeDescribed(r.key, f, { item: r.item, dishKey: r.dishKey, results: r.results ?? [], dish: r.dish })}
-                onRemove={() => remove(r.key)}
+                onRemove={() => remove(r.key, rowName(r))}
               />
             ),
           )}
@@ -595,6 +626,7 @@ export function MealBuilder({
           )}
 
           <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white px-4 py-3">
+            {removedNote}
             <MoreBox describe={describe} matches={matches} />
             <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">
               {Math.round(total.calories)} kcal · {Math.round(total.protein)} g protein
@@ -647,19 +679,29 @@ export function MealBuilder({
 }
 
 /** The foods the meal is named from (B6), as described. Sauces and fats the app added don't count. */
-const namedFoods = (rows: Row[], moves: Record<string, "in" | "out">): NamedFood[] =>
+const namedFoods = (rows: Row[], joined: string[]): NamedFood[] =>
   rows.map((r) =>
     r.kind === "unsure"
-      ? { name: r.item.name, group: r.key, batch: batchOf(r.key), dish: r.dish, move: moves[r.key] }
+      ? { name: r.item.name, group: r.key, batch: batchOf(r.key), dish: r.dish, joined: joined.includes(r.key) }
       : {
           name: r.from?.called ?? r.from?.item.name ?? r.kept?.called ?? r.line.food.name,
           group: r.kept?.group ?? ownerKey(r.key),
           batch: batchOf(r.key),
-          move: moves[r.kept?.group ?? r.key],
+          joined: joined.includes(r.kept?.group ?? ownerKey(r.key)),
           dish: r.from?.dish ?? r.kept?.dish ?? dishOfRow(rows, ownerKey(r.key)),
           extra: isAddedFat(r.line.food) || r.line.note != null,
         },
   );
+const rowName = (r: Row): string => (r.kind === "unsure" ? r.item.name : shortName(r.line.food.name));
+/** The dish and the separate lines among `rows`. Foods removed still tell what the dish was, so it stays one to its last part. */
+export function splitRows(allRows: Row[], rows: Row[], joined: string[]): ReturnType<typeof splitMeal> {
+  const split = splitMeal(namedFoods(allRows, joined));
+  if (!split) return null;
+  const at = new Map(rows.map((r, i) => [r.key, i]));
+  const left = (group: number[]) => group.flatMap((i) => at.get(allRows[i]!.key) ?? []);
+  const meal = left(split.meal);
+  return meal.length > 0 ? { dish: split.dish, meal, others: split.others.map(left).filter((g) => g.length > 0) } : null;
+}
 const batchOf = (key: string) => Number(/^row(\d+)\./.exec(key)?.[1] ?? 0);
 /** B1: a bread named by its kind, or picked from the choices, comes in USDA's slice sizes. */
 const hasSliceSizes = (from: Described, line: BuilderLine) =>
@@ -842,14 +884,14 @@ export function SavedMealRows({ meals, adds, onPick }: { meals: SavedMeal[]; add
 }
 
 /** L9, B6: what a saved meal is, in one question. A restaurant's is only for tracking; plans can use the user's recipe. */
-export function PlanOrTrack({ trackOnly, onChange }: { trackOnly: boolean; onChange: (trackOnly: boolean) => void }) {
+export function PlanOrTrack({ trackOnly, onChange }: { trackOnly: boolean | null; onChange: (trackOnly: boolean) => void }) {
   return (
     <div>
       <p className="mb-1 text-sm text-slate-700">Is this from a restaurant, or your own recipe?</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="What it's saved as">
         {[
-          { label: "Restaurant (for tracking)", on: trackOnly, value: true },
-          { label: "My recipe (can be planned)", on: !trackOnly, value: false },
+          { label: "Restaurant (for tracking)", on: trackOnly === true, value: true },
+          { label: "My recipe (can be planned)", on: trackOnly === false, value: false },
         ].map((c) => (
           <button
             key={c.label}
@@ -864,9 +906,9 @@ export function PlanOrTrack({ trackOnly, onChange }: { trackOnly: boolean; onCha
           </button>
         ))}
       </div>
-      <p className="mt-1 text-xs text-slate-600">
+      {trackOnly != null && <p className="mt-1 text-xs text-slate-600">
         {trackOnly ? "Quick to log again, and never put into a plan." : "Plans and swaps can use it."}
-      </p>
+      </p>}
     </div>
   );
 }
@@ -1017,7 +1059,8 @@ export function FoodRow({
 }: {
   line: BuilderLine;
   onChange: (change: (line: BuilderLine) => BuilderLine) => void;
-  onRemove: () => void;
+  /** Omitted when it has Remove of its own, or can't be removed. */
+  onRemove?: () => void;
   /** The other foods a described one could be (B1). */
   choices?: ReactNode;
 }) {
@@ -1032,7 +1075,7 @@ export function FoodRow({
           {food.brand ? <span className="font-normal text-slate-500"> · {food.brand}</span> : null}
           {food.credit ? <span className="block text-[11px] font-normal text-slate-400">Data: {food.credit}</span> : null}
         </p>
-        <RemoveButton name={food.name} onClick={onRemove} />
+        {onRemove && <RemoveButton name={food.name} onClick={onRemove} />}
       </div>
       {line.loading ? (
         <p className="mt-1 text-xs text-slate-500">Loading portions…</p>

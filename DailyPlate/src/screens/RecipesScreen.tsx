@@ -6,6 +6,7 @@ import { MyMeals } from "@/components/MyMeals";
 import { AddRecipeSheet } from "@/components/AddRecipeSheet";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
+import { recipeImageUrl } from "@/utils/recipeImage";
 import { RecipeImage } from "@/components/RecipeImage";
 import { RecipePreferencesSheet } from "@/components/RecipePreferencesSheet";
 import { UsageNote } from "@/components/UsageNote";
@@ -264,7 +265,8 @@ export function RecipesScreen() {
                     className="w-full transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="p-3">
+                {/* Without a photo the name starts under the like buttons. */}
+                <div className={recipeImageUrl(recipe) ? "p-3" : "p-3 pt-11"}>
                   <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">
                     {recipe.name}
                     {recipe.isUserRecipe && (

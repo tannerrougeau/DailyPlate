@@ -12,6 +12,8 @@ import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@
 import { additionLabel } from "@/utils/freeAdditions";
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
+import { recipeImageUrl } from "@/utils/recipeImage";
+import { SaveMealButton } from "@/components/SaveMealButton";
 import { MealLines } from "@/components/MealLines";
 import { MealParts } from "@/components/MealParts";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
@@ -278,9 +280,11 @@ export function TodayMealRow({
           aria-expanded={described ? undefined : expanded}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
-          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-            <RecipeImage recipe={recipe} fill />
-          </div>
+          {recipeImageUrl(recipe) && (
+            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+              <RecipeImage recipe={recipe} fill />
+            </div>
+          )}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {SLOT_LABELS[slot]}
@@ -328,6 +332,11 @@ export function TodayMealRow({
       </div>
 
       <MealLines entries={mealLines} onRemove={onRemoveLine} />
+      {described && trackingEntry && !noNutrition && (
+        <div className="border-t border-slate-100 px-3 py-1">
+          <SaveMealButton entry={trackingEntry} title={loggedTitle(trackingEntry, meal)} slot={slot} />
+        </div>
+      )}
 
       {(actions.ateIt || actions.swap || actions.dislike || noNutrition || skipped) && (
         <div className="flex items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5">
