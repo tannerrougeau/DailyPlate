@@ -55,7 +55,7 @@ export function prepTips(lines: PortionLine[]): PrepTip[] {
   }
   const rice = lines.find((l) => l.stateLabel === "dry" && /rice/i.test(l.ingredient.name));
   if (rice && rice.grams != null) {
-    const cooked = Math.round((rice.grams * cookedPerMeasured(rice.ingredient.name)) / 5) * 5;
+    const cooked = Math.round((rice.nutritionGrams ?? rice.grams * cookedPerMeasured(rice.ingredient.name)) / 5) * 5;
     tips.push({
       id: "weigh-rice",
       title: "Weigh the rice dry",
@@ -67,7 +67,7 @@ export function prepTips(lines: PortionLine[]): PrepTip[] {
     tips.push({
       id: "weigh-pasta",
       title: "Weigh the pasta dry",
-      detail: `Weigh ${pasta.grams} g of dry pasta before boiling. Cooked pasta weighs about 2½ times as much, depending on how long it cooks.`,
+      detail: `Weigh ${pasta.grams} g of dry pasta before boiling. It cooks to about ${Math.round((pasta.grams * cookedPerMeasured(pasta.ingredient.name)) / 5) * 5} g, depending on how long it cooks.`,
     });
   }
   if (has(/peanut butter|almond butter|cheese|cheddar|parmesan|feta/)) {

@@ -1,14 +1,10 @@
 /**
- * G7: rice, pasta and other grains are bought dry, and recipes often list them cooked. Cooked ÷ dry weight comes from
- * USDA's calories for both (src/data/grains.json, scripts/fetchGrains.ts): the water adds none.
+ * G7: rice, pasta and other grains are bought dry, and recipes often list them cooked. How much they gain is in
+ * grainYield.ts.
  */
-import grainJson from "@/data/grains.json";
+import { USDA_GRAINS, type GrainId } from "@/utils/grainYield";
 import { foodWords } from "@/utils/foodWords";
 import { firstIngredientOption, normalizeUnit } from "@/utils/ingredientNutrition";
-
-type Side = { fdcId: number; description: string; kcal: number; cupGrams: number | null };
-type GrainId = keyof typeof grainJson;
-const USDA = grainJson as Record<GrainId, { dry: Side; cooked: Side }>;
 
 /** What each grain is called. The first names are the plain food; after "|" come kinds of it. */
 const NAMES: Record<GrainId, string> = {
@@ -71,14 +67,11 @@ export function grainOf(name: string): Grain | null {
   return { ...found, kind, cooked: text.search(COOKED) >= 0, bare: tidy(plainText), pouch: /\bmicrowave\b/.test(text) };
 }
 
-/** Cooked weight ÷ dry weight: about 2.8 for white rice, 2.35 for pasta. */
-export const grainYield = (id: GrainId) => USDA[id].dry.kcal / USDA[id].cooked.kcal;
-
 /** The same grain, whatever its state; a kind covers the plain food ("basmati rice" for rice), not another kind. */
 export const grainCovers = (have: Grain, need: Grain) => have.id === need.id && (need.plain || have.kind === need.kind);
 
 /** Weight of a cup, dry or cooked; null when USDA has none. */
-export const grainCupGrams = (g: Grain) => USDA[g.id][g.cooked ? "cooked" : "dry"].cupGrams;
+export const grainCupGrams = (g: Grain) => USDA_GRAINS[g.id][g.cooked ? "cooked" : "dry"].cupGrams;
 
 /** Beans are canned unless the user says dried. */
 const BEANS = /\b(black|kidney|pinto|navy|cannellini|garbanzo|lima|great northern|butter|white|mixed) beans?\b|^\s*(canned |dried |dry |cooked )*beans?\b|\bchickpeas?\b/i;

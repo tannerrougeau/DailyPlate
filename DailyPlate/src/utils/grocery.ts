@@ -1,5 +1,6 @@
 import type { DayMealTracking, GroceryItem, PantryAmount, PlannedMeal, RecipeIngredient } from "@/types";
-import { dryGrainName, grainGrams, grainOf, grainPackage, grainYield } from "@/utils/grains";
+import { dryGrainName, grainGrams, grainOf, grainPackage } from "@/utils/grains";
+import { grainYield, roundDryGrams } from "@/utils/grainYield";
 import { amountInUnit, MASS, pantryCovers, pantryKey, VOLUME } from "@/utils/pantry";
 import { groceryItemForBeverage, resolveBeverage } from "@/utils/beverages";
 import { batchServings, mealPortionLines } from "@/utils/mealPortions";
@@ -118,19 +119,28 @@ export function mergeGroceryLists(lists: GroceryItem[][]): GroceryItem[] {
   return roundAndSortGrocery([...map.values()]);
 }
 
+/** A cooked grain in a recipe, which the list turns into a dry one. */
+const boughtDry = (name: string) => {
+  const grain = grainOf(name);
+  return grain != null && grain.cooked && !grain.pouch;
+};
+
 function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
   return items
     .map((item) => ({
       ...item,
-      quantity: roundIngredientQuantity(
-        {
-          name: item.name,
-          unit: item.unit,
-          quantity: item.quantity,
-          category: item.category,
-        },
-        item.quantity,
-      ),
+      // G7: cooked grains become a dry amount first (buyGrainsDry), so it matches the recipe's.
+      quantity: boughtDry(item.name)
+        ? item.quantity
+        : roundIngredientQuantity(
+            {
+              name: item.name,
+              unit: item.unit,
+              quantity: item.quantity,
+              category: item.category,
+            },
+            item.quantity,
+          ),
     }))
     .filter((item) => item.quantity > 0)
     .sort((a, b) => {
@@ -298,7 +308,7 @@ export function pantryAmountLabel(a: PantryAmount): string {
 const SMALL_GRAMS = 5;
 
 /** "150 g" for 149.3 g. */
-const roundedText = (quantity: number, unit: string) => amountText(unit.toLowerCase() === "g" ? Math.max(5, Math.round(quantity / 5) * 5) : quantity, unit);
+const roundedText = (quantity: number, unit: string) => amountText(unit.toLowerCase() === "g" ? roundDryGrams(quantity) : quantity, unit);
 
 /** G5, G7: a dry grain in a common package, next to the amount needed: "1 lb bag (about 150 g dry to buy, you have about 100 g)". */
 function dryGrainLabel(item: GroceryItem): string | null {

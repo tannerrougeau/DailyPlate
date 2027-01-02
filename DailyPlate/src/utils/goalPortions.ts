@@ -1,3 +1,4 @@
+import { grainYield, roundDryGrams, USDA_GRAINS, type GrainId } from "@/utils/grainYield";
 import type {
   DailyTargets,
   GoalPortion,
@@ -174,13 +175,16 @@ export type PortionLine = {
   count: number | null;
 };
 
-function shownAsDry(name: string): { cookedPerDry: number; dryCupGrams?: number } | null {
+/**
+ * Cooked grains are planned in steps of 13 g cooked. Only their dry weight depends on the yield, so a better yield never
+ * changes a meal's nutrition.
+ */
+const COOKED_GRAIN_STEP = 13;
+
+/** A grain that recipes list cooked and the app shows dry. */
+function shownAsDry(name: string): GrainId | null {
   const food = matchIngredient(name);
-  const y = food?.yield;
-  if (food?.state === "cooked" && y && y.cookedPerRaw > 1 && y.dryCupGrams) {
-    return { cookedPerDry: y.cookedPerRaw, dryCupGrams: y.dryCupGrams };
-  }
-  return null;
+  return food?.state === "cooked" ? (food.yield?.grain ?? null) : null;
 }
 
 function roundTspTbsp(name: string, unit: string, grams: number): { qty: number; unit: string } | null {
@@ -244,12 +248,11 @@ export function roundPortionLine(ing: RecipeIngredient, rawQty: number, role: In
   const rawGrams = rawQty * perUnit;
   const dry = shownAsDry(name);
   if (dry) {
-    const dryGrams = Math.max(5, Math.round(rawGrams / dry.cookedPerDry / 5) * 5);
-    const cooked = dryGrams * dry.cookedPerDry;
+    const cooked = Math.max(1, Math.round(rawGrams / COOKED_GRAIN_STEP)) * COOKED_GRAIN_STEP;
     return {
       ...base,
       ingredient: { ...ing, quantity: cooked / perUnit },
-      grams: dryGrams,
+      grams: roundDryGrams(cooked / grainYield(dry)),
       nutritionGrams: cooked,
       stateLabel: "dry",
       count: null,
@@ -424,7 +427,8 @@ function householdMeasure(line: PortionLine): string | null {
   if (line.grams == null) return null;
   const name = line.ingredient.name;
   const dry = shownAsDry(name);
-  if (dry?.dryCupGrams) return cupsText(snapCup(line.grams / dry.dryCupGrams));
+  const dryCup = dry && USDA_GRAINS[dry].dry.cupGrams;
+  if (dryCup) return cupsText(snapCup(line.grams / dryCup));
   const unit = normalizeUnit(line.ingredient.unit);
   if (unit === "oz") {
     const oz = Math.round((line.grams / 28.3495) * 2) / 2;
