@@ -39,8 +39,8 @@ describe("G7: pantry amounts", () => {
   });
 
   it("plural units and plain words", () => {
-    expect(groceryVolumeLabel({ ...row("Rice", 2, "cup"), needed: 3, have: 1 })).toBe("Buy about 2 cups (you have about 1 cup)");
-    expect(groceryVolumeLabel({ ...row("Rice", 0.5, "cup"), needed: 2.5, have: 2 })).toBe("Buy about ½ cup (you have about 2 cups)");
+    expect(groceryVolumeLabel({ ...row("Salsa", 2, "cup"), needed: 3, have: 1 })).toBe("Buy about 2 cups (you have about 1 cup)");
+    expect(groceryVolumeLabel({ ...row("Salsa", 0.5, "cup"), needed: 2.5, have: 2 })).toBe("Buy about ½ cup (you have about 2 cups)");
     expect(groceryVolumeLabel(row("Bread", 3, "slice"))).toBe("~3 slices");
     expect(groceryVolumeLabel(row("Onion", 2, "medium"))).toBe("~2 medium");
     expect(groceryVolumeLabel(row("Oil", 3, "tbsp"))).toBe("~3 tbsp");

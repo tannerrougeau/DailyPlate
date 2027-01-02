@@ -6,6 +6,7 @@ import type { PantryAmount } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { shortName } from "@/utils/foodName";
 import type { FoodSearchOutcome } from "@/utils/foodSearch";
+import { grainOf, isDriedBeans, pantryName } from "@/utils/grains";
 import { foodWords, nameTier } from "@/utils/foodWords";
 import { saysBerries } from "@/utils/snackFoodPick";
 
@@ -80,4 +81,12 @@ export function avoidWord(m: FoodMatch): string {
   const own = m.said.toLowerCase();
   if (!m.food || (!m.changed && nameTier(foodWords(m.said), foodWords(m.food.name)) < 3)) return own;
   return shortName(m.food.name).split(/[,(]/)[0]!.trim().toLowerCase();
+}
+
+/** G7: the name a pantry item is kept under. Rice and other grains are dry unless the user said, or picked, cooked. */
+export function pantryWord(m: FoodMatch): string {
+  const word = avoidWord(m);
+  const from = m.changed && m.food ? m.food.name : m.said;
+  if (grainOf(word)) return pantryName(grainOf(from)?.cooked ? `cooked ${word}` : word);
+  return isDriedBeans(from) ? pantryName(`dried ${word}`) : pantryName(word);
 }

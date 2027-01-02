@@ -4,6 +4,7 @@
  * one added by name has no unit and covers every row of that food.
  */
 import type { GroceryItem, PantryAmount } from "@/types";
+import { grainCovers, grainGrams, grainOf, grainYield, isDriedBeans, pantryLabel, pantryName } from "@/utils/grains";
 import { foodWords } from "@/utils/foodWords";
 import { firstIngredientOption, gramsPerUnit, normalizeUnit } from "@/utils/ingredientNutrition";
 
@@ -49,26 +50,34 @@ function foodIdentity(name: string): { core: string; kinds: string[] } {
   if (core.some((w) => NAMED_CHEESE.has(w))) core = core.filter((w) => w !== "cheese");
   // Canned and fresh tomatoes aren't bought for each other.
   if (core.includes("tomato") && /\bcanned\b/i.test(name)) core = [...core, "canned"];
+  // Dried beans aren't canned ones (G7).
+  if (isDriedBeans(name)) core = [...core.filter((w) => w !== "dried"), "dried"];
   return { core: [...new Set(core)].sort().join(" "), kinds: kinds.sort() };
 }
 
 /** "rice" covers cooked white rice, not rice vinegar; "eggs" doesn't cover egg whites. */
-export function pantryCovers(pantryName: string, groceryName: string): boolean {
-  if (pantryKey(pantryName) === pantryKey(groceryName)) return true;
-  const a = foodIdentity(pantryName);
+export function pantryCovers(onHand: string, groceryName: string): boolean {
+  if (pantryKey(onHand) === pantryKey(groceryName)) return true;
+  const have = grainOf(onHand);
+  const need = grainOf(groceryName);
+  if (have && need) return grainCovers(have, need);
+  const a = foodIdentity(onHand);
   const b = foodIdentity(groceryName);
   return a.core !== "" && a.core === b.core && (a.kinds.length === 0 || b.kinds.length === 0 || a.kinds.join() === b.kinds.join());
 }
 
 /** The same pantry item under another wording ("egg", "large eggs"): adding it again replaces it. */
 function sameItem(a: string, b: string): boolean {
+  const [ga, gb] = [grainOf(a), grainOf(b)];
+  // Leftover rice and a bag of rice are two items.
+  if (ga && gb) return ga.cooked === gb.cooked && ga.id === gb.id && (ga.kind === gb.kind || (ga.plain && gb.plain));
   return pantryCovers(a, b) && foodIdentity(a).kinds.join() === foodIdentity(b).kinds.join();
 }
 
 // ── Amounts ──────────────────────────────────────────────────────────────────
 
-const MASS: Record<string, number> = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
-const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 4.929, tbsp: 14.787, "fl oz": 29.574, cup: 236.588, pint: 473.176, quart: 946.353, gallon: 3785.41 };
+export const MASS: Record<string, number> = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 };
+export const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 4.929, tbsp: 14.787, "fl oz": 29.574, cup: 236.588, pint: 473.176, quart: 946.353, gallon: 3785.41 };
 /** One of something, whatever its size. */
 const COUNT = new Set(["", "each", "whole", "small", "medium", "large", "pcs", "piece"]);
 
@@ -81,11 +90,23 @@ function gramsPer(name: string, unit: string): number | null {
 }
 
 /** An amount at home in a grocery row's unit; null when it can't be compared (never guessed). */
-export function amountInUnit(pantryName: string, amount: PantryAmount, row: Pick<GroceryItem, "name" | "unit">): number | null {
+export function amountInUnit(onHand: string, amount: PantryAmount, row: Pick<GroceryItem, "name" | "unit">): number | null {
+  const haveGrain = grainOf(onHand);
+  const needGrain = grainOf(row.name);
+  if (haveGrain && needGrain) {
+    // G7: a dry amount and a cooked one are compared through USDA's yield.
+    const haveGrams = grainGrams(haveGrain, amount.quantity, amount.unit, MASS, VOLUME);
+    const perGrams = grainGrams(needGrain, 1, row.unit, MASS, VOLUME);
+    if (haveGrams != null && perGrams != null) {
+      const times = haveGrain.cooked === needGrain.cooked ? 1 : needGrain.cooked ? grainYield(needGrain.id) : 1 / grainYield(needGrain.id);
+      return (haveGrams * times) / perGrams;
+    }
+    return haveGrain.cooked === needGrain.cooked && normalizeUnit(amount.unit) === normalizeUnit(row.unit) ? amount.quantity : null;
+  }
   const from = normalizeUnit(amount.unit);
   const to = normalizeUnit(row.unit);
   if (from === to) return amount.quantity;
-  const have = gramsPer(pantryName, from) ?? gramsPer(row.name, from);
+  const have = gramsPer(onHand, from) ?? gramsPer(row.name, from);
   const per = gramsPer(row.name, to);
   if (have != null && per != null) return (amount.quantity * have) / per;
   if (VOLUME[from] && VOLUME[to]) return (amount.quantity * VOLUME[from]!) / VOLUME[to]!;
@@ -104,7 +125,7 @@ export function pantryItems({ groceryOwnedKeys, pantryAmounts }: PantryState): P
   const byName = new Map<string, PantryItem>();
   const at = (name: string) => {
     const key = pantryKey(name);
-    if (!byName.has(key)) byName.set(key, { name: key, label: key.charAt(0).toUpperCase() + key.slice(1), amount: null, ownedKeys: [], amountKeys: [] });
+    if (!byName.has(key)) byName.set(key, { name: key, label: pantryLabel(key), amount: null, ownedKeys: [], amountKeys: [] });
     return byName.get(key)!;
   };
   for (const key of groceryOwnedKeys) at(ownedParts(key).name).ownedKeys.push(key);
@@ -118,19 +139,19 @@ export function pantryItems({ groceryOwnedKeys, pantryAmounts }: PantryState): P
 }
 
 /** A row that's at home without an amount: marked on the list, or added by name. */
-export function ownedFor(row: Pick<GroceryItem, "key" | "name">, ownedKeys: string[]): string[] {
+export function ownedFor(row: Pick<GroceryItem, "key" | "name" | "from">, ownedKeys: string[]): string[] {
   return ownedKeys.filter((key) => {
-    if (key === row.key) return true;
+    if (key === row.key || row.from?.includes(key)) return true;
     const { name, unit } = ownedParts(key);
     return unit === "" && pantryCovers(name, row.name);
   });
 }
 
 /** The saved entries that cover a grocery row. */
-export function entriesForRow(row: Pick<GroceryItem, "key" | "name">, state: PantryState): PantryEntries {
+export function entriesForRow(row: Pick<GroceryItem, "key" | "name" | "from">, state: PantryState): PantryEntries {
   return {
     ownedKeys: ownedFor(row, state.groceryOwnedKeys),
-    amountKeys: Object.keys(state.pantryAmounts).filter((name) => pantryCovers(name, row.name)),
+    amountKeys: Object.keys(state.pantryAmounts).filter((name) => pantryCovers(name, row.name)).sort((a, b) => Number(sameItem(b, row.name)) - Number(sameItem(a, row.name))),
   };
 }
 
@@ -143,7 +164,7 @@ export function withoutEntries(state: PantryState, gone: PantryEntries): PantryS
 
 /** Add or change one food. `replaces` is the item being edited. */
 export function withPantryItem(state: PantryState, name: string, amount: PantryAmount | null, replaces?: PantryItem): PantryState {
-  const key = pantryKey(name.replace(/::/g, " "));
+  const key = pantryKey(pantryName(name.replace(/::/g, " ")));
   if (!key) return state;
   const old = pantryItems(state).filter((i) => i.name === replaces?.name || sameItem(i.name, key));
   const rest = old.reduce<PantryState>(withoutEntries, state);

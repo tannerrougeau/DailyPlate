@@ -5,7 +5,7 @@ import { FoodListBox } from "@/components/FoodListBox";
 import { usePantryRemoval } from "@/components/PantryUndoToast";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useAppStore } from "@/store/useAppStore";
-import { avoidWord } from "@/utils/foodList";
+import { pantryWord } from "@/utils/foodList";
 import { pantryAmountLabel } from "@/utils/grocery";
 import { pantryItems, type PantryItem } from "@/utils/pantry";
 
@@ -59,7 +59,7 @@ export function PantrySheet({
           )}
         </div>
         <p className="mb-4 text-sm text-slate-500">
-          Foods you have at home. Your grocery list subtracts the amounts. Without an amount, it counts as enough.
+          Foods you have at home. Your grocery list subtracts the amounts. Without an amount, it counts as enough. Rice, pasta and other grains are dry unless you say cooked.
         </p>
 
         {adding ? (
@@ -68,7 +68,7 @@ export function PantrySheet({
               kind="pantry"
               placeholder="rice, about 500 g; a dozen eggs"
               onAdd={async (foods) => {
-                for (const f of foods) setPantryItem(avoidWord(f), f.amount ?? null);
+                for (const f of foods) setPantryItem(pantryWord(f), f.amount ?? null);
                 return [];
               }}
             />

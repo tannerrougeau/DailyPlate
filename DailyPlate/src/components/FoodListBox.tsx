@@ -5,8 +5,9 @@ import { choiceChip } from "@/components/choiceChip";
 import { MicButton, MicHint, useDictation } from "@/components/Dictation";
 import { FoodResults } from "@/components/FoodSearchPanel";
 import { useAppStore } from "@/store/useAppStore";
-import { avoidWord, matchFoodList, matchFoods, type FoodMatch } from "@/utils/foodList";
+import { avoidWord, matchFoodList, matchFoods, pantryWord, type FoodMatch } from "@/utils/foodList";
 import { OFFLINE_MESSAGE, SEARCH_FAILED_MESSAGE, searchFoods } from "@/utils/foodSearch";
+import { pantryLabel } from "@/utils/grains";
 import { pantryAmountLabel } from "@/utils/grocery";
 import { splitPantryList } from "@/utils/pantryList";
 import { BERRIES, berryFood, snackFoodName } from "@/utils/snackFoodPick";
@@ -18,7 +19,8 @@ type ListKind = "snack" | "avoid" | "pantry";
 
 /** What a chip says: the snack food's short name, or the word kept in a list of foods to avoid or at home. */
 export function matchLabel(m: FoodMatch, kind: ListKind): string {
-  if (kind !== "snack") {
+  if (kind === "pantry") return pantryLabel(pantryWord(m));
+  if (kind === "avoid") {
     const word = avoidWord(m);
     return word.charAt(0).toUpperCase() + word.slice(1);
   }
