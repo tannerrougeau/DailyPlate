@@ -25,6 +25,7 @@ export function BoughtMealCard({
   target,
   trackingEntry,
   mealLines = [],
+  canRemoveLine,
   onRemoveLine,
   onEdit,
   onLog,
@@ -37,6 +38,7 @@ export function BoughtMealCard({
   trackingEntry?: MealTrackingEntry;
   /** B6: other foods logged with this meal. */
   mealLines?: MealTrackingEntry[];
+  canRemoveLine?: (entry: MealTrackingEntry) => boolean;
   onRemoveLine?: (entry: MealTrackingEntry) => void;
   /** L11: change what was logged. */
   onEdit?: (change: () => MealTrackingEntry, also?: MealTrackingEntry[]) => void;
@@ -85,7 +87,7 @@ export function BoughtMealCard({
               />,
               document.body,
             )}
-          <MealLines entries={mealLines} onRemove={onRemoveLine} />
+          <MealLines entries={mealLines} onRemove={onRemoveLine} canRemove={canRemoveLine} />
           {isDescribedLog(trackingEntry) && !noNutrition && <SaveMealButton entry={trackingEntry!} title={loggedTitle(trackingEntry!)} slot={slot} />}
           {noNutrition ? (
             <button type="button" onClick={() => setSearchOpen(true)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">

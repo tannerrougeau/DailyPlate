@@ -8,3 +8,6 @@ dist
 
 # Sample photos for npm run scan:smoke (kept local)
 scripts/scan-samples/
+
+# Data exports from the app (personal, kept local)
+dailyplate-export*.json

@@ -24,6 +24,7 @@ import { daySizeText } from "@/components/DaySizeRow";
 import { UndoToast } from "@/components/TodayMealRow";
 import { SwapMealSheet } from "@/components/SwapMealSheet";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
+import { shownMeal } from "@/utils/loggedDish";
 import { recipeImageUrl } from "@/utils/recipeImage";
 import { RecipeImage } from "@/components/RecipeImage";
 import { SwipeableRow } from "@/components/SwipeableRow";
@@ -199,8 +200,10 @@ export function MealCard({
   const householdMult = householdMultiplierFor(userProfile, householdCounts);
 
   const loggedEntry = trackingEntry ?? storedEntry;
+  /** B6: separate foods that make a sandwich show as one meal. Past days stay as they were logged (D8). */
+  const shown = shownMeal(meal, loggedEntry, linesOfMeal(dayLogs, slot), effectiveDateKey < todayDateKey);
   // An eaten meal shows what was logged, not the plan (L1).
-  const loggedMacros = loggedNutrition(meal, loggedEntry);
+  const loggedMacros = loggedNutrition(meal, shown.entry);
   const macros = loggedMacros ?? mealMacrosWithBeverage(meal);
   const noNutrition = loggedMacros != null && hasNoNutrition(loggedMacros);
   const serving = servingSummary(meal, householdMult);
@@ -320,7 +323,7 @@ export function MealCard({
       )}
       <MealCardMainContent
         freezer={freezer}
-        meal={meal}
+        meal={shown.meal}
         recipe={recipe}
         slot={slot}
         mealLocked={mealLocked}
@@ -345,7 +348,7 @@ export function MealCard({
         onPortionTap={() => setDetailsOpen(true)}
         beverageId={resolveBeverage(meal.beverageId).id}
         onBeverageChange={(id) => changeRecipe(() => setMealBeverage(effectiveDateKey, slot, id))}
-        trackingEntry={trackingEntry}
+        trackingEntry={trackingEntry && shown.entry}
         showEatenSkip={showEatenSkip}
         onEaten={onEaten}
         onSkip={onSkip}
@@ -504,7 +507,7 @@ export function MealCard({
           </button>
         )}
 
-        {detailsOpen && described && <LoggedFoods foods={loggedEntry?.foods} />}
+        {detailsOpen && described && <LoggedFoods foods={shown.entry?.foods} />}
         {detailsOpen && !described && (
           <div
             id={`meal-details-${slot}`}
@@ -649,9 +652,9 @@ export function MealCard({
         loggedEntry &&
         createPortal(
           <EatenMealSheet
-            entry={loggedEntry}
-            title={loggedTitle(loggedEntry, meal)}
-            also={linesOfMeal(dayLogs, slot)}
+            entry={shown.entry!}
+            title={loggedTitle(shown.entry!, shown.meal)}
+            also={shown.lines}
             dateKey={effectiveDateKey}
             slot={slot}
             onSave={(entry, also) => editEaten(() => entry, also)}

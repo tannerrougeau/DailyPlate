@@ -8,6 +8,7 @@ import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
 import { isEatenInstead } from "@/utils/mealActions";
 import { mealName } from "@/utils/mealBuilder";
+import { splitPlace } from "@/utils/mealPlace";
 
 /** Eaten and logged by its foods, not as a recipe. */
 export function isDescribedLog(entry: MealTrackingEntry | undefined, meal?: Pick<PlannedMeal, "recipe">): boolean {
@@ -44,7 +45,7 @@ function lineOf(f: LoggedFood): AddedLine {
 }
 
 /** The whole log as one food, for logs from before their foods were saved. */
-const wholeOf = (name: string, e: MealTrackingEntry): LoggedFood => ({
+export const wholeOf = (name: string, e: MealTrackingEntry): LoggedFood => ({
   name,
   amount: 1,
   unit: "serving",
@@ -61,15 +62,16 @@ const wholeOf = (name: string, e: MealTrackingEntry): LoggedFood => ({
 
 /** called: what the meal's name calls it. group: foods that stay together. dish: the one it's a part of (B6). */
 export type KeptFood = { line: AddedLine; group: string; called?: string; dish?: Dish };
-/** name: "" when it's the one its foods give, so it follows them as they change. */
-export type ReopenedMeal = { name: string; foods: KeptFood[] };
+/** name: "" when it's the one its foods give, so it follows them as they change. place: where it's from, kept in that name (B6). */
+export type ReopenedMeal = { name: string; place?: string; foods: KeptFood[] };
 
 const DISH = /^(.+?) ((?:burrito |poke |taco |grain |breakfast |buddha |power )?(?:bowl|salad|plate)|sandwich|wrap|sub|hoagie|panini|bagel|toast|burger|burrito|quesadilla)$/i;
 
 /** A logged meal and the foods on lines of their own in it, as a list to change. */
 export function reopenMeal(entry: MealTrackingEntry, title: string, also: MealTrackingEntry[] = []): ReopenedMeal {
   const own = entry.foods?.length ? entry.foods : [wholeOf(title, entry)];
-  const said = DISH.exec(title);
+  const { base, place } = splitPlace(title);
+  const said = DISH.exec(base);
   const whole = own.length === 1 ? { whole: true } : {};
   const dish: Dish | undefined = said ? { id: "kept", name: said[2]!, ...whole } : also.length > 0 ? { id: "kept", name: "Meal", ...whole } : undefined;
 
@@ -81,12 +83,12 @@ export function reopenMeal(entry: MealTrackingEntry, title: string, also: MealTr
     const found = free.find((f) => words.every((w) => f.has.includes(w))) ?? free.find((f) => f.has.includes(words.at(-1)!));
     if (found) called.set(found.i, label);
   }
-  if (own.length === 1) called.set(0, title);
+  if (own.length === 1) called.set(0, base);
   const foods: KeptFood[] = [
     ...own.map((f, i) => ({ line: lineOf(f), group: dish ? `kept${i}` : "kept", called: called.get(i), dish })),
     ...also.flatMap((e) => (e.foods?.length ? e.foods : [wholeOf(e.note ?? "Food", e)]).map((f) => ({ line: lineOf(f), group: `line-${e.loggedAt}` }))),
   ];
-  return { name: own.length > 1 && givenName(foods, dish) === title ? "" : title, foods };
+  return { name: own.length > 1 && givenName(foods, dish) === base ? "" : title, ...(place ? { place } : {}), foods };
 }
 
 function givenName(foods: KeptFood[], dish: Dish | undefined): string {

@@ -4,7 +4,7 @@ import { BuildRow, FoodResults, FoodSearchPanel, LabelEntry } from "@/components
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
 import type { DailyTargets, LogMeal, MealSlotId, Recipe } from "@/types";
-import { addedMealEntry, eatenFromPot, linesTotal, ownLineEntries, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
+import { addedMealEntry, eatenFoods, eatenFromPot, linesTotal, ownLineEntries, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
 import type { KeptFood, ReopenedMeal } from "@/utils/eatenMeal";
@@ -43,6 +43,9 @@ import {
 import { itemQuery, portionLabel, unsureNotIncluded } from "@/utils/scan/scanFlow";
 import { asSandwichPart, BREAD_FOOD, buildFoods, offeredBuild, type Build } from "@/utils/sandwich";
 import { isBoughtMeal } from "@/utils/boughtMeals";
+import { PlaceField, UpdateQuestion } from "@/components/SaveQuestions";
+import { withPlace } from "@/utils/mealPlace";
+import { findSavedCopy, updateSavedCopy } from "@/utils/savedCopy";
 import { matchingSavedMeals, sameName, savedMealEntry, savedMeals, takeSavedMeal, tracksByDefault, type SavedMeal } from "@/utils/savedMeals";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
@@ -134,6 +137,10 @@ export function MealBuilder({
   const [saveRecipe, setSaveRecipe] = useState(false);
   /** "My recipe" or "Restaurant" (for tracking only); null until the user picks, then the default follows the foods. */
   const [trackChoice, setTrackChoice] = useState<boolean | null>(null);
+  /** Where a restaurant's meal is from, for its name (B6). */
+  const [from, setFrom] = useState("");
+  /** The saved meal's name the user said Update for. */
+  const [updateFor, setUpdateFor] = useState<string | null>(null);
   const [saidRestaurant, setSaidRestaurant] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
   const [labelOpen, setLabelOpen] = useState(false);
@@ -360,7 +367,8 @@ export function MealBuilder({
     const foods = dish!.others[i]!.map((n) => named[n]!);
     return [{ name: foods.some((f) => f.dish) ? dishMealName(foods, foods.find((f) => f.dish)!.dish!) : shortName(lines[0]!.food.name), lines }];
   });
-  const suggested = dish ? dishMealName(dish.meal.map((i) => named[i]!), dish.dish) : mealName("", lines);
+  const ownName = dish ? dishMealName(dish.meal.map((i) => named[i]!), dish.dish) : mealName("", lines);
+  const suggested = ownName && withPlace(ownName, reopened?.place ?? "");
   const loggedName = name.trim() || suggested;
   const canSave =
     foodLines.length > 0 && !busy && (mode === "log" || name.trim() !== "");
@@ -383,6 +391,11 @@ export function MealBuilder({
   );
 
   const trackOnly = trackChoice ?? tracksByDefault({ bought, restaurant: saidRestaurant, name, foods: isDish ? mealLines.map((l) => l.food) : foodRows.map((l) => l.food) });
+
+  /** What it's saved and logged as. A saved meal with that name changes only when the user says Update. */
+  const savedName = trackOnly ? withPlace(loggedName, from) : loggedName;
+  const mealEaten = mealLines.length > 0 ? linesTotal(mealLines) : null;
+  const alreadySaved = saveRecipe && !busy && mealEaten ? findSavedCopy(savedName, { ...mealEaten, foods: eatenFoods(mealLines, 1, 1) }, savedSnacks, userRecipes) : null;
 
   /** Whether this food can go: a dish, or an eaten meal, keeps its last one. */
   function canRemove(i: number): boolean {
@@ -433,10 +446,12 @@ export function MealBuilder({
   function log() {
     if (!canSave) return;
     rememberFoods();
-    if (saveRecipe && trackOnly) saveTrackingMeal({ name: loggedName, slot: slot ?? "dinner", lines: mealLines });
+    if (alreadySaved) {
+      if (!alreadySaved.same && updateFor === savedName) updateSavedCopy(alreadySaved.copy, mealLines, { saveTrackingMeal, addUserRecipe });
+    } else if (saveRecipe && trackOnly) saveTrackingMeal({ name: savedName, slot: slot ?? "dinner", lines: mealLines });
     else if (saveRecipe) makeRecipe();
     // The oil or butter isn't kept in My foods; it's part of this meal only.
-    const entry = addedMealEntry({ dateKey, slot, name: loggedName, lines: mealLines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" });
+    const entry = addedMealEntry({ dateKey, slot, name: saveRecipe ? savedName : loggedName, lines: mealLines, made: 1, ate: 1, source: foodRows.some((l) => l.scanned) ? "scan" : "manual" });
     onLog(entry, ownLineEntries(dateKey, slot, others, entry.loggedAt));
   }
 
@@ -621,6 +636,8 @@ export function MealBuilder({
                 Save this meal
               </label>
               {saveRecipe && <PlanOrTrack trackOnly={trackOnly} onChange={setTrackChoice} />}
+              {saveRecipe && trackOnly && <PlaceField value={from} onChange={setFrom} />}
+              {alreadySaved && !alreadySaved.same && <UpdateQuestion update={updateFor === savedName} onChoose={(update) => setUpdateFor(update ? savedName : null)} />}
               {!isDish && nameField}
             </>
           )}
