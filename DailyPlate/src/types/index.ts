@@ -176,6 +176,8 @@ export interface PlannedMeal {
   portion?: GoalPortion;
   /** User chose Keep on the "doesn't fit" notice for this meal. */
   kept?: boolean;
+  /** F7: a snack made from the foods the user picked, and whose turn it was. It's sized from those foods (snackFoods.ts). */
+  pickedSnack?: { turn: number };
   /** Actual cooked batch weight the user entered (g). Shared by every day of the same batch. */
   weighedBatchGrams?: number;
   /** Whole-food sides added to reach the meal target (user's serving only). */

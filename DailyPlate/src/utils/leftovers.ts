@@ -8,6 +8,7 @@
  * the meals they replace. Each leftover day remembers the regular meal it replaced; if the cook day is
  * skipped, those meals go back on the plan and the grocery list (G3).
  */
+import { isKept } from "@/utils/snackFoods";
 import type { DayMealTracking, MealSlotId, PlannedMeal } from "@/types";
 import { mealFoodNutrition, dayHouseholdServings, isPackagedRecipe } from "@/utils/mealPortions";
 import { FRIDGE_DAYS, isMealPrepFriendly } from "@/utils/mealPrep";
@@ -52,7 +53,7 @@ function openFor(view: PlanView, dateKey: string, slot: MealSlotId, batchId: str
   if (!meal) return false;
   if (meal.mealPrep?.batchId === batchId) return false;
   if (meal.mealPrep) return false;
-  if (meal.kept) return false;
+  if (isKept(meal)) return false;
   if (view.mealTracking[dateKey]?.[slot]) return false;
   if (view.lockedDays.includes(dateKey) || view.lockedMeals.includes(`${dateKey}:${slot}`)) return false;
   if (view.isBought(dateKey, slot)) return false;

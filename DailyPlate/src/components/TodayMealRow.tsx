@@ -7,6 +7,7 @@ import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { BoughtMealCard } from "@/components/BoughtMealCard";
 import { isBoughtMeal, isSourceSlot } from "@/utils/boughtMeals";
 import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
+import { isKept } from "@/utils/snackFoods";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
@@ -144,7 +145,7 @@ export function TodayMealRow({
   const mealLocked = useAppStore((s) => isMealLocked(s.lockedMeals, dateKey, slot));
   const dayLocked = useAppStore((s) => s.lockedDays.includes(dateKey));
   // Eaten, kept or locked meals keep their amounts, so there's nothing to resize.
-  const canSizeToday = !trackingEntry && !meal.kept && !mealLocked;
+  const canSizeToday = !trackingEntry && !isKept(meal) && !mealLocked;
   function chooseDaySize(size: DaySize | null) {
     const previous = setMealDaySize(dateKey, slot, size);
     if (previous === undefined || previous === size) return;
@@ -196,6 +197,7 @@ export function TodayMealRow({
     logged: Boolean(trackingEntry),
     locked: mealLocked || dayLocked,
     eatenInstead: isEatenInstead(recipe),
+    pickedSnack: meal.pickedSnack != null,
   });
   /** Q3: dislike this recipe; the store takes it off today (if not eaten) and future days, with Undo. */
   function thumbsDown() {
@@ -499,7 +501,7 @@ export function TodayMealRow({
             </select>
           </label>
           )}
-          {!isEatenInstead(recipe) && (
+          {!isEatenInstead(recipe) && !meal.pickedSnack && (
           <div className="mt-2 flex gap-1">
             <button
               type="button"

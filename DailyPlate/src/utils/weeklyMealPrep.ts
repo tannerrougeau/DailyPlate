@@ -6,7 +6,7 @@ import {
   slotsForMealsPerDay,
   type GenerateOptions,
 } from "@/utils/generateDayPlan";
-import { recipeFitsSlot } from "@/utils/planningPrefs";
+import { isSnackPlanSlot, recipeFitsSlot } from "@/utils/planningPrefs";
 import { recipeExcludedByDislikeChips } from "@/utils/chipMatching";
 import { recipeHasMealPrepOption } from "@/utils/mealPrep";
 import { createPlannedMeal, resolveRecipeMacros } from "@/utils/recipeDisplay";
@@ -96,6 +96,9 @@ export function applyWeeklyMealPrepToPlans(
   if ((prepSlot === "breakfast" || prepSlot === "lunch" || prepSlot === "dinner") && profile.mealSources?.[prepSlot] === "buy") {
     return dailyPlans;
   }
+
+  // F7: snacks come from the user's picked foods.
+  if (options.snackFoods && isSnackPlanSlot(prepSlot)) return dailyPlans;
 
   const slot = profile.weeklyMealPrepSlot;
   const repeatCount = profile.weeklyMealPrepRepeatCount ?? 3;

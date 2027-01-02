@@ -34,7 +34,8 @@ type MealActionsMenuProps = {
   onRegenerate: () => void;
   onRemove: () => void;
   onAddNote?: () => void;
-  onToggleFavorite: () => void;
+  /** Omitted for a snack made from picked foods (F7), which isn't a recipe. */
+  onToggleFavorite?: () => void;
   onToggleLock: () => void;
   onMealPrep?: () => void;
   onDetails?: () => void;
@@ -175,12 +176,14 @@ export function MealActionsMenu({
               onClick={() => run(onAddNote)}
             />
           )}
-          <MenuAction
-            icon={<Heart className={`h-5 w-5 ${favorite ? "fill-current text-red-500" : ""}`} />}
-            label={favorite ? "Remove favorite" : "Favorite"}
-            hint="Save to your favorites"
-            onClick={() => run(onToggleFavorite)}
-          />
+          {onToggleFavorite && (
+            <MenuAction
+              icon={<Heart className={`h-5 w-5 ${favorite ? "fill-current text-red-500" : ""}`} />}
+              label={favorite ? "Remove favorite" : "Favorite"}
+              hint="Save to your favorites"
+              onClick={() => run(onToggleFavorite)}
+            />
+          )}
 
           <div className="my-2 border-t border-slate-100" />
 

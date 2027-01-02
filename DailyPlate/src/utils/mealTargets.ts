@@ -384,6 +384,8 @@ export function splitMealTargets(input: {
   custom?: CustomShares | null;
   /** D2: day pattern. */
   pattern?: DayPattern | null;
+  /** F7: what picked snacks couldn't reach (below 0: went over), for the open main meals by their shares. */
+  passOn?: DailyTargets | null;
 }): Partial<Record<MealSlotId, DailyTargets>> {
   const cooked = input.slots.filter((s) => s.kind === "cooked");
   const out: Partial<Record<MealSlotId, DailyTargets>> = {};
@@ -448,6 +450,15 @@ export function splitMealTargets(input: {
     return typeof d === "number" && d > 0 && d < 1 ? d : 1;
   };
   const open = cooked.map((_, i) => i).filter((i) => sizeOf(i) === 1);
+  if (input.passOn) {
+    const mains = cooked.map((_, i) => i).filter((i) => isMain(cooked[i]!.slot));
+    const to = mains.some((i) => sizeOf(i) === 1) ? mains.filter((i) => sizeOf(i) === 1) : mains;
+    for (const key of KEYS) {
+      const amount = whole(input.passOn, key);
+      const add = splitInteger(Math.abs(amount), to.map((i) => weights[i]!));
+      to.forEach((i, j) => (parts[key][i] = Math.max(0, parts[key][i]! + Math.sign(amount) * add[j]!)));
+    }
+  }
   for (const key of KEYS) {
     const arr = parts[key];
     let removed = 0;

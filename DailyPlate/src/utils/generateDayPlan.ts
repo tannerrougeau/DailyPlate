@@ -22,6 +22,7 @@ import {
 } from "@/utils/planningPrefs";
 import { getProteinSource } from "@/utils/recipeProteinSource";
 import { createPlannedMeal } from "@/utils/recipeDisplay";
+import { pickedSnackMeal, snackTurn, type SnackFood } from "@/utils/snackFoods";
 import { pickPreferredVariationId } from "@/utils/variationPrefs";
 import {
   budgetWeight,
@@ -188,6 +189,8 @@ export interface GenerateOptions {
   /** When true, prefer simpler recipes and plan leftovers across the week. */
   lowComplexity?: boolean;
   snackStyle?: SnackStyle;
+  /** F7: snacks come only from these foods. Null = any snack. */
+  snackFoods?: SnackFood[] | null;
   maxPrepMinutes?: number | null;
   preferredProteinSources?: string[];
   avoidedProteinSources?: string[];
@@ -226,19 +229,33 @@ export function generateDayPlan(
   options: GenerateOptions,
 ): PlannedMeal[] {
   const used = new Set<string>();
-  const raw: { slot: MealSlotId; recipe: Recipe; variationId?: string }[] = [];
+  return fillSlots(recipes, options, options.slots, used);
+}
 
+/** F7: the snack whose turn it is, from the user's picked foods. Null for a main meal, or with any snack allowed. */
+export function pickedSnackFor(slot: MealSlotId, options: GenerateOptions, turn = snackTurn(options.dateKey, slot, options.slots)): PlannedMeal | null {
+  if (!options.snackFoods || !isSnackPlanSlot(slot)) return null;
+  return pickedSnackMeal(slot, options.snackFoods, turn, options.slotTargets?.[slot]?.calories ?? 200);
+}
+
+function fillSlots(recipes: Recipe[], options: GenerateOptions, slots: MealSlotId[], used: Set<string>): PlannedMeal[] {
+  const out: PlannedMeal[] = [];
   const live: GenerateOptions = {
     ...options,
     pickedIngredientNames: new Set(options.pickedIngredientNames),
   };
 
-  for (const slot of live.slots) {
+  for (const slot of slots) {
+    const snack = pickedSnackFor(slot, live);
+    if (snack) {
+      out.push(snack);
+      continue;
+    }
     const recipe = pickSlotRecipe(recipes, slot, live, used);
     if (!recipe) continue;
     used.add(recipe.id);
     rememberIngredients(live, recipe);
-    raw.push({
+    out.push(...toPlannedMeals([{
       slot,
       recipe,
       variationId: pickPreferredVariationId(
@@ -249,10 +266,10 @@ export function generateDayPlan(
         live.snackStyle,
         live.budget,
       ),
-    });
+    }]));
   }
 
-  return toPlannedMeals(raw);
+  return out;
 }
 
 function rememberIngredients(options: GenerateOptions, recipe: Recipe) {
@@ -376,33 +393,7 @@ export function generateSlotsPlan(
 ): PlannedMeal[] {
   if (slots.length === 0) return [];
 
-  const used = new Set(usedRecipeIds);
-  const raw: { slot: MealSlotId; recipe: Recipe; variationId?: string }[] = [];
-  const live: GenerateOptions = {
-    ...options,
-    pickedIngredientNames: new Set(options.pickedIngredientNames),
-  };
-
-  for (const slot of slots) {
-    const recipe = pickSlotRecipe(recipes, slot, live, used);
-    if (!recipe) continue;
-    used.add(recipe.id);
-    rememberIngredients(live, recipe);
-    raw.push({
-      slot,
-      recipe,
-      variationId: pickPreferredVariationId(
-        recipe,
-        slot,
-        live.dislikedChips,
-        live.dislikedCustom,
-        live.snackStyle,
-        live.budget,
-      ),
-    });
-  }
-
-  return toPlannedMeals(raw);
+  return fillSlots(recipes, options, slots, new Set(usedRecipeIds));
 }
 
 /** Pick one replacement recipe for a slot (used by Regenerate). */

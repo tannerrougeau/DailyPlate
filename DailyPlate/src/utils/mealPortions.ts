@@ -19,6 +19,7 @@ import { hasLabelNutrition } from "@/utils/labelNutrition";
 import { ADD_ON_NAMES, withSlotAddOns } from "@/utils/slotAddOns";
 import { SNACK_PAIR_NAMES, sidesNutrition, snackPairing, suggestSides, type SideSuggestion } from "@/utils/mealSides";
 import { isSnackPlanSlot } from "@/utils/planningPrefs";
+import { isPickedSnack, pickedSnackMeal, pickedSnackText, type SnackFood } from "@/utils/snackFoods";
 import { splitMealTargets, type MealTargetSlot } from "@/utils/mealTargets";
 import {
   effectiveCarbVariationId,
@@ -233,6 +234,15 @@ function toTargets(n: NutrientVector): DailyTargets {
   };
 }
 
+const ZERO_TARGETS: DailyTargets = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+
+/** F7: the picked snack for its share of the day. What the user added to it counts like on any meal (S9). */
+function sizePickedSnack(meal: PlannedMeal, foods: SnackFood[], target: DailyTargets): PlannedMeal {
+  const kcal = Math.max(0, target.calories - additionsSizingExtra(meal.additions).calories);
+  const next = pickedSnackMeal(meal.slot, foods, meal.pickedSnack!.turn, kcal, meal);
+  return { ...next, portion: { ...next.portion!, target: toTargets(mealFoodNutrition(next)) } };
+}
+
 function addTargets(a: DailyTargets, b: Partial<DailyTargets> | null | undefined): DailyTargets {
   if (!b) return a;
   return {
@@ -298,6 +308,8 @@ export function applyGoalPortions(
     fixedNutrition?: Map<MealSlotId, DailyTargets>;
     /** D2: day pattern. */
     pattern?: import("@/types/profile").DayPattern | null;
+    /** F7: the foods picked snacks are made from; without them (or on a locked day) they stay as they are. */
+    snackFoods?: SnackFood[] | null;
   } = {},
 ): PlannedMeal[] {
   if (meals.length === 0 || !(daily.calories > 0)) return meals;
@@ -323,7 +335,7 @@ export function applyGoalPortions(
   const isFixed = (m: PlannedMeal) =>
     opts.lockedSlots?.has(m.slot) ||
     opts.fixedSlots?.has(m.slot) ||
-    (m.kept === true && m.portion != null);
+    (isPickedSnack(m) && opts.snackFoods ? false : m.kept === true && m.portion != null);
   const drinks = addTargets(drinkTotals(meals), opts.extraFixed);
   const split = {
     daily,
@@ -344,18 +356,37 @@ export function applyGoalPortions(
     }
     return { slot: m.slot, kind: "cooked", daySize: m.daySize };
   };
-  // Pass 1: packaged items share the day like cooked meals, then are sized to their share
-  // (whole units, maybe a pairing). Pass 2 counts them at what they came to.
+  // Pass 1: picked snacks (F7), then packaged items, share the day like cooked meals and are sized to their share
+  // (whole units, maybe a pairing). Pass 2 counts them at what they came to, so the main meals take the rest.
   const packaged = new Map<MealSlotId, PlannedMeal>();
-  if (meals.some((m) => isPackagedRecipe(m.recipe) && !isFixed(m))) {
+  const isPicked = (m: PlannedMeal) => isPickedSnack(m) && !isFixed(m);
+  let unreached: DailyTargets | null = null;
+  if (meals.some(isPicked)) {
     const first = splitMealTargets({ ...split, slots: meals.map((m) => slotFor(m)) });
+    for (const m of meals.filter(isPicked)) {
+      const t = first[m.slot] ?? daily;
+      const sized = sizePickedSnack(m, opts.snackFoods!, t);
+      packaged.set(m.slot, sized);
+      const n = sized.portion!.target;
+      unreached = addTargets(unreached ?? ZERO_TARGETS, {
+        calories: t.calories - n.calories,
+        protein: t.protein - n.protein,
+        carbs: t.carbs - n.carbs,
+        fat: t.fat - n.fat,
+        fiber: (t.fiber ?? 0) - (n.fiber ?? 0),
+      });
+    }
+  }
+  if (meals.some((m) => isPackagedRecipe(m.recipe) && !isFixed(m))) {
+    const first = splitMealTargets({ ...split, slots: meals.map((m) => slotFor(m, packaged)) });
     for (const m of meals) {
       if (!isPackagedRecipe(m.recipe) || isFixed(m)) continue;
       const t = first[m.slot];
       packaged.set(m.slot, sizeMealToTarget(m, t ?? daily, { packagedSnackTarget: t }));
     }
   }
-  const targets = splitMealTargets({ ...split, slots: meals.map((m) => slotFor(m, packaged)) });
+  // With freed share declined (D4) each meal keeps its own share, so what the snack can't reach is passed on here.
+  const targets = splitMealTargets({ ...split, slots: meals.map((m) => slotFor(m, packaged)), passOn: opts.declineFreed ? unreached : null });
   return meals.map((m) => {
     if (isFixed(m)) return m;
     const pkg = packaged.get(m.slot);
@@ -469,6 +500,7 @@ export type ServingSummary = {
  */
 export function servingSummary(meal: PlannedMeal, householdMult = 1): ServingSummary | null {
   if (isPackagedRecipe(meal.recipe)) return null;
+  if (meal.pickedSnack) return { text: `Your serving: ${pickedSnackText(meal.recipe)}`, grams: null };
   const lines = mealPortionLines(meal, 1);
   if (lines.length === 0) return null;
   const count = dishCount(meal.recipe, lines);
