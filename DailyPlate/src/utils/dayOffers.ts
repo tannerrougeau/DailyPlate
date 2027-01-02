@@ -2,6 +2,7 @@
 import type { DayMealTracking, MealSlotId, PlannedMeal } from "@/types";
 import { isMealLocked } from "@/utils/mealLocks";
 import { joinWords, slotName } from "@/utils/mealTargets";
+import { isKept } from "@/utils/snackFoods";
 
 export const slotList = (slots: MealSlotId[]): string => joinWords(slots.map(slotName));
 
@@ -12,7 +13,7 @@ export function openMeals(
   lockedMeals: Parameters<typeof isMealLocked>[0],
   dateKey: string,
 ): PlannedMeal[] {
-  return meals.filter((m) => !tracking?.[m.slot] && !m.kept && !isMealLocked(lockedMeals, dateKey, m.slot));
+  return meals.filter((m) => !tracking?.[m.slot] && !isKept(m) && !isMealLocked(lockedMeals, dateKey, m.slot));
 }
 
 /** D10: "Move lunch's 650 kcal to dinner?" Null when there's nothing to move, or nowhere to move it. */

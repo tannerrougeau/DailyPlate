@@ -59,6 +59,8 @@ export function mealCardActions(input: {
   locked: boolean;
   /** A one-off "eaten instead" meal: not a recipe to swap or dislike. */
   eatenInstead?: boolean;
+  /** F7: made from the user's picked foods: it can be swapped, but isn't a recipe to dislike. */
+  pickedSnack?: boolean;
 }): MealCardActions {
   const open = !input.logged;
   const pickRecipe = !input.isPast && open && !input.locked && !input.eatenInstead;
@@ -67,6 +69,6 @@ export function mealCardActions(input: {
     skip: input.isToday && open,
     swap: pickRecipe || (input.isToday && open),
     pickRecipe,
-    dislike: !input.eatenInstead,
+    dislike: !input.eatenInstead && !input.pickedSnack,
   };
 }

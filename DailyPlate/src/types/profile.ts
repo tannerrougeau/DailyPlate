@@ -101,6 +101,9 @@ export interface UserProfile {
   /** Cap on prep+cook minutes per cook event. */
   maxPrepMinutes?: number | null;
   snackStyle?: SnackStyle;
+  /** F7: plan snacks only from snackFoods. Missing = any snack. The list is kept while it's off. */
+  snackFrom?: "any" | "picked";
+  snackFoods?: import("@/utils/snackFoods").SnackFood[];
   preferredProteinSources?: string[];
   avoidedProteinSources?: string[];
   kitchenEquipment?: KitchenEquipmentId[];

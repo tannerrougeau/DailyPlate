@@ -3,7 +3,7 @@ import type { LoggedFood, PlannedMeal, Recipe, RecipeIngredient } from "@/types"
 import { resolveBeverage } from "@/utils/beverages";
 import type { PortionLine } from "@/utils/goalPortions";
 import { gramsForIngredient, gramsPerUnit, nutritionForGrams } from "@/utils/ingredientNutrition";
-import { hasLabelNutrition } from "@/utils/labelNutrition";
+import { hasLabelNutrition, PICKED_SNACK_TAG } from "@/utils/labelNutrition";
 import { mealFoodNutrition, mealPortionLines } from "@/utils/mealPortions";
 import { sideLines, sidesNutrition } from "@/utils/mealSides";
 import { partFields, scaleLoggedFood, tidyLoggedFood } from "@/utils/loggedFoods";
@@ -19,8 +19,9 @@ export function mealFoodParts(meal: PlannedMeal): FoodPart[] {
   const sides = partsOfLines(sideLines(extras)).filter(isPart);
   const lines = partsOfLines(mealPortionLines(meal));
   const matched = lines.filter(isPart);
-  const incomplete = lines.length === 0 || matched.length < lines.length;
   const { recipe } = meal;
+  // F7: a picked snack has its foods' own nutrients, also when a name is in the ingredient data.
+  const incomplete = lines.length === 0 || matched.length < lines.length || recipe.tags.includes(PICKED_SNACK_TAG);
   if (incomplete || hasLabelNutrition(recipe, effectiveVariationId(meal))) {
     const total = mealFoodNutrition(meal).calories - sidesNutrition(extras).calories;
     // Built from searched foods, or something eaten instead: its own nutrients, scaled like its calories.
@@ -28,6 +29,7 @@ export function mealFoodParts(meal: PlannedMeal): FoodPart[] {
       const own: FoodPart = { kcal: recipe.calories, micros: recipe.micros, ...(recipe.microGaps ? { gaps: recipe.microGaps } : {}) };
       return [scalePart(own, recipe.calories > 0 ? total / recipe.calories : 1), ...sides];
     }
+    if (recipe.tags.includes(PICKED_SNACK_TAG)) return [...sides, { kcal: Math.max(1, total), micros: {} }];
     const rest = total - matched.reduce((a, p) => a + p.kcal, 0);
     if (rest >= 1 || incomplete) return [...matched, ...sides, { kcal: Math.max(1, rest), micros: {} }];
   }
@@ -58,7 +60,7 @@ function mealFoods(meal: PlannedMeal): LoggedFood[] {
   const extras = [...(meal.sides ?? []), ...(meal.additions ?? [])];
   const sides = sideLines(extras).map(of);
   const lines = mealPortionLines(meal);
-  const incomplete = lines.length === 0 || lines.some((l) => partForGrams(l.ingredient.name, l.nutritionGrams) == null);
+  const incomplete = lines.length === 0 || lines.some((l) => partForGrams(l.ingredient.name, l.nutritionGrams) == null) || recipe.tags.includes(PICKED_SNACK_TAG);
   const label = hasLabelNutrition(recipe, effectiveVariationId(meal));
   if (!incomplete && !label) return [...lines.map(of), ...sides];
   const all = mealFoodNutrition(meal);

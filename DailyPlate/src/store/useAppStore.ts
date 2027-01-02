@@ -9,12 +9,13 @@ import {
   generateDayPlan,
   generateSlotsPlan,
   pickRecipeForSlot,
+  pickedSnackFor,
   slotsForMealsPerDay,
   sumPlannedMacros,
 } from "@/utils/generateDayPlan";
 import { closeMessageIn, type ClosedMessages } from "@/utils/closedMessages";
 import { isMealLocked, mealLockKey } from "@/utils/mealLocks";
-import { withPlanningDefaults } from "@/utils/planningPrefs";
+import { isSnackPlanSlot, withPlanningDefaults } from "@/utils/planningPrefs";
 import { CHECK_IN_SCALE_MAX, normalizeCheckInHistory } from "@/utils/checkInScale";
 import type {
   CalorieRecommendation,
@@ -41,6 +42,7 @@ import {
   applyLowComplexityFromDay,
   applyLowComplexityToPlans,
 } from "@/utils/lowComplexityPlan";
+import { isKept, pickedSnackFoods, type SnackFood } from "@/utils/snackFoods";
 import { applyGoalPortions, isPackagedRecipe, loggedFixedNutrition, mealFoodNutrition, samePortions } from "@/utils/mealPortions";
 import { isEatenInstead, recipeFromEaten } from "@/utils/mealActions";
 import {
@@ -160,7 +162,7 @@ export function upcomingRecipeMeals(
     if (s.lockedDays.includes(dateKey)) continue;
     const meals = mealsForDate(s, dateKey);
     for (const m of meals) {
-      if (m.recipe.id !== recipeId || m.kept) continue;
+      if (m.recipe.id !== recipeId || isKept(m)) continue;
       if (s.mealTracking[dateKey]?.[m.slot]) continue;
       if (isMealLocked(s.lockedMeals, dateKey, m.slot)) continue;
       out.push({ dateKey, slot: m.slot });
@@ -246,6 +248,35 @@ function plansAfterMealSlotChange(
   return changed
     ? { dailyPlans: working.dailyPlans, plannedMeals: working.plannedMeals, mealTracking: working.mealTracking }
     : null;
+}
+
+/**
+ * F7: the snacks still to come, today and later, after the Snacks setting changed: made from the picked foods, or normal
+ * ones again. Eaten, skipped, kept and locked snacks stay (D8), as do days without a plan.
+ */
+function plansAfterSnackChange(s: AppState): Pick<AppState, "dailyPlans" | "plannedMeals"> {
+  const library = recipesFor(s);
+  const picked = pickedSnackFoods(s.userProfile) != null;
+  let working: AppState = s;
+  const keys = new Set(Object.keys(s.dailyPlans).filter((k) => k >= s.todayDateKey));
+  keys.add(s.todayDateKey);
+  for (const dateKey of [...keys].sort()) {
+    if (s.lockedDays.includes(dateKey)) continue;
+    const opts = buildGenerateOptions(working, undefined, dateKey);
+    if (!opts) continue;
+    let meals = mealsForDate(working, dateKey);
+    for (const m of meals) {
+      if (!isSnackPlanSlot(m.slot) || isKept(m) || (!picked && !m.pickedSnack)) continue;
+      if (s.mealTracking[dateKey]?.[m.slot] || isMealLocked(s.lockedMeals, dateKey, m.slot)) continue;
+      const others = new Set(meals.filter((x) => x.slot !== m.slot).map((x) => x.recipe.id));
+      const [next] = generateSlotsPlan(library, opts, [m.slot], others);
+      if (!next) continue;
+      const fresh: PlannedMeal = { ...next, beverageId: m.beverageId, ...(m.daySize ? { daySize: m.daySize } : {}) };
+      meals = meals.map((x) => (x.slot === m.slot ? fresh : x));
+    }
+    if (meals.length > 0) working = { ...working, ...setDayMeals(working, dateKey, meals) };
+  }
+  return { dailyPlans: working.dailyPlans, plannedMeals: working.plannedMeals };
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -634,6 +665,7 @@ function buildGenerateOptions(
     minimumProteinGrams,
     lowComplexity,
     snackStyle: s.userProfile.snackStyle ?? "both",
+    snackFoods: pickedSnackFoods(s.userProfile),
     maxPrepMinutes: s.userProfile.maxPrepMinutes,
     preferredProteinSources: s.userProfile.preferredProteinSources ?? [],
     avoidedProteinSources: s.userProfile.avoidedProteinSources ?? [],
@@ -784,6 +816,8 @@ export interface AppState {
   setNav: (tab: NavTab) => void;
   setTargets: (t: Partial<DailyTargets>) => void;
   setUserProfile: (p: UserProfile) => void;
+  /** F7: what snacks are planned from. Open snacks today and later follow at once. */
+  setSnackFoods: (from: "any" | "picked", foods: SnackFood[]) => void;
   normalizeProfileDefaults: () => void;
   /** Set by src/sync/account.ts from the Supabase session. Signing out never clears local data. */
   setAuthSession: (session: AuthSession | null) => void;
@@ -1110,6 +1144,16 @@ export const useAppStore = create<AppState>()(
         }
         const insight = computePersonalizationInsight(get(), "profile");
         if (insight) set({ personalizationInsight: insight });
+      },
+
+      setSnackFoods: (from, foods) => {
+        const s = get();
+        if (!s.userProfile) return;
+        const before = pickedSnackFoods(s.userProfile);
+        const userProfile: UserProfile = { ...s.userProfile, snackFrom: from, snackFoods: foods };
+        const after = pickedSnackFoods(userProfile);
+        // An empty list plans any snack, so choosing it changes nothing yet.
+        set({ userProfile, ...(before || after ? plansAfterSnackChange({ ...s, userProfile }) : {}) });
       },
 
       /** Backfills fields older saves predate, so every profile behaves like a new one. */
@@ -2219,7 +2263,7 @@ export const useAppStore = create<AppState>()(
           before
             .filter((m) => {
               const entry = tracking[m.slot];
-              return m.kept === true || (entry != null && entry.status !== "skipped");
+              return isKept(m) || (entry != null && entry.status !== "skipped");
             })
             .map((m) => m.slot),
         );
@@ -2603,6 +2647,16 @@ export const useAppStore = create<AppState>()(
         if (!opts) return;
         const base = mealsForDate(state, targetDateKey);
         const others = base.filter((m) => m.slot !== slot);
+        const old = base.find((m) => m.slot === slot);
+        // F7: the next of the user's picked foods.
+        const snack = pickedSnackFor(slot, opts, old?.pickedSnack && old.pickedSnack.turn + 1);
+        if (snack) {
+          set((s) => ({
+            ...setDayMeals(s, targetDateKey, old ? base.map((m) => (m === old ? { ...snack, beverageId: old.beverageId } : m)) : [...base, snack]),
+            mealTracking: clearSlotTracking(s.mealTracking, targetDateKey, slot),
+          }));
+          return;
+        }
         const exclude = new Set(others.map((m) => m.recipe.id));
         const pick = pickRecipeForSlot(recipesFor(state), slot, opts, exclude);
         if (!pick) return;
@@ -3036,7 +3090,7 @@ function plannedNutrition(meal: PlannedMeal, eaten: DailyTargets | null): DailyT
   return { calories: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber };
 }
 
-type SizingState = Pick<AppState, "userProfile" | "targets" | "lockedMeals" | "mealTracking" | "snackLogs">;
+type SizingState = Pick<AppState, "userProfile" | "targets" | "lockedMeals" | "mealTracking" | "snackLogs"> & Partial<Pick<AppState, "lockedDays">>;
 
 /** One day's meals at their share of the targets, given what was logged, skipped and locked. */
 function resizeDay(s: SizingState, dateKey: string, meals: PlannedMeal[]): PlannedMeal[] {
@@ -3082,6 +3136,7 @@ function resizeDay(s: SizingState, dateKey: string, meals: PlannedMeal[]): Plann
     extraFixed,
     addOns: s.userProfile?.slotAddOns,
     autoAddSides: s.userProfile?.autoAddSides === true,
+    snackFoods: s.lockedDays?.includes(dateKey) ? null : pickedSnackFoods(s.userProfile),
   });
 }
 

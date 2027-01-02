@@ -113,7 +113,7 @@ export function roleOfFood(food: FoodItem): IngredientRole {
   return "carb";
 }
 
-function categoryOfFood(food: FoodItem, role: IngredientRole): IngredientCategory {
+export function categoryOfFood(food: FoodItem, role: IngredientRole): IngredientCategory {
   if (DAIRY.test(food.name)) return "Dairy";
   if (role === "protein") return "Protein";
   if (role === "vegetable") return "Produce";

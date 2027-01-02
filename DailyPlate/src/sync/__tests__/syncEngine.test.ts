@@ -6,6 +6,8 @@ import { localDoc, stampAll } from "@/sync/merge";
 import { accountGate } from "@/sync/accountGate";
 import { usdaRows } from "@/utils/__tests__/savedMealFixture";
 import { savedMealFrom, savedMeals } from "@/utils/savedMeals";
+import { fruit } from "@/utils/__tests__/snackFoodFixture";
+import { pickedSnackMeal } from "@/utils/snackFoods";
 import { clock, defaults, fakeRemote, log, makeStore, meal, memoryStorage, profile, TODAY } from "./helpers";
 
 const USER = "user-1";
@@ -489,5 +491,26 @@ describe("Item 78: a meal described in Swap syncs with its original plan", () =>
     await b.engine.syncNow();
     await a.engine.syncNow();
     expect(a.store.getState().dailyPlans[TODAY]!.find((m) => m.slot === "lunch")).toEqual(JSON.parse(JSON.stringify(sushi)));
+  });
+});
+
+describe("Item 91: the foods snacks are planned from sync (F7)", () => {
+  it("reach the other device with the planned snack, and a device without the setting passes both on unchanged", async () => {
+    const remote = fakeRemote();
+    const c = clock();
+    const snack = pickedSnackMeal("snack", fruit, 0, 220);
+    const userProfile = { ...profile("maintain"), snackFrom: "picked", snackFoods: fruit };
+    const a = device(onboarded("maintain", { userProfile, dailyPlans: { [TODAY]: [snack] } }), remote, c);
+    await a.engine.start(USER, "a@b.c");
+    const b = device({}, remote, c);
+    await b.engine.start(USER, "a@b.c");
+    expect(b.store.getState().userProfile).toMatchObject(JSON.parse(JSON.stringify({ snackFrom: "picked", snackFoods: fruit })));
+    expect(b.store.getState().dailyPlans[TODAY]).toEqual([JSON.parse(JSON.stringify(snack))]);
+
+    c.advance(1);
+    b.store.setState({ userProfile: { ...b.store.getState().userProfile!, goal: "lose" } } as never);
+    await b.engine.syncNow();
+    await a.engine.syncNow();
+    expect(a.store.getState().userProfile).toMatchObject(JSON.parse(JSON.stringify({ goal: "lose", snackFrom: "picked", snackFoods: fruit })));
   });
 });

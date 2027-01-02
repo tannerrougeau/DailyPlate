@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { MealActionsMenu } from "@/components/MealActionsMenu";
 import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
+import { isKept } from "@/utils/snackFoods";
 import { EatenMealSheet } from "@/components/EatenMealSheet";
 import { AdjustServingsSheet } from "@/components/AdjustServingsSheet";
 import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
@@ -224,6 +225,7 @@ export function MealCard({
     logged: Boolean(loggedEntry),
     locked: actionsDisabled,
     eatenInstead: isEatenInstead(recipe),
+    pickedSnack: meal.pickedSnack != null,
   });
 
   function handleAteIt() {
@@ -372,22 +374,26 @@ export function MealCard({
 
   const actionButtons = (
     <div className="relative z-10 flex shrink-0 flex-col items-center gap-0 px-1 py-2.5">
-      <QuickAction
-        label={fav ? "Remove from favorites" : "Favorite"}
-        onClick={() => toggleFavorite(recipe.id)}
-        active={fav}
-        activeClass="text-red-500"
-      >
-        <Heart className={`h-[18px] w-[18px] ${fav ? "fill-current" : ""}`} />
-      </QuickAction>
-      <QuickAction
-        label={dislike ? "Remove dislike" : "Dislike"}
-        onClick={() => toggleDislike(recipe.id)}
-        active={dislike}
-        activeClass="text-slate-700"
-      >
-        <ThumbsDown className={`h-[18px] w-[18px] ${dislike ? "fill-current" : ""}`} />
-      </QuickAction>
+      {!meal.pickedSnack && (
+        <>
+          <QuickAction
+            label={fav ? "Remove from favorites" : "Favorite"}
+            onClick={() => toggleFavorite(recipe.id)}
+            active={fav}
+            activeClass="text-red-500"
+          >
+            <Heart className={`h-[18px] w-[18px] ${fav ? "fill-current" : ""}`} />
+          </QuickAction>
+          <QuickAction
+            label={dislike ? "Remove dislike" : "Dislike"}
+            onClick={() => toggleDislike(recipe.id)}
+            active={dislike}
+            activeClass="text-slate-700"
+          >
+            <ThumbsDown className={`h-[18px] w-[18px] ${dislike ? "fill-current" : ""}`} />
+          </QuickAction>
+        </>
+      )}
       <button
         type="button"
         aria-label="More actions"
@@ -590,7 +596,7 @@ export function MealCard({
             disliked={dislike}
             onRemove={handleRemove}
             onAddNote={onAddNote ?? onTrackTap}
-            onToggleFavorite={() => toggleFavorite(recipe.id)}
+            onToggleFavorite={meal.pickedSnack ? undefined : () => toggleFavorite(recipe.id)}
             onToggleLock={() => toggleMealLock(effectiveDateKey, slot)}
             onMealPrep={
               onMealPrep && !isLeftoverMeal(meal) && variationIsMealPrep(recipe, variationId)
@@ -600,7 +606,7 @@ export function MealCard({
             onDetails={
               inlineDetailsDropdown ? undefined : () => (described && eatenToday ? setEditOpen(true) : setDetailsOpen(true))
             }
-            onAddToMeal={actionsDisabled || mealLocked || trackingEntry || meal.kept ? undefined : () => setAddOpen(true)}
+            onAddToMeal={actionsDisabled || mealLocked || trackingEntry || isKept(meal) ? undefined : () => setAddOpen(true)}
             moveTargets={
               // S10: a leftover not eaten yet can move within its fridge window.
               !actionsDisabled && !mealLocked && !trackingEntry && isLeftoverMeal(meal)
@@ -620,7 +626,7 @@ export function MealCard({
             }}
             onDaySize={
               // Eaten, kept or locked meals (and past or locked days) keep their amounts.
-              actionsDisabled || mealLocked || trackingEntry || meal.kept
+              actionsDisabled || mealLocked || trackingEntry || isKept(meal)
                 ? undefined
                 : (size) => {
                     const previous = setMealDaySize(effectiveDateKey, slot, size);

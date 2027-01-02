@@ -28,6 +28,7 @@ import { MinimumProteinSettings } from "@/components/MinimumProteinSettings";
 import { MACRO_SPLIT_OPTIONS } from "@/utils/macroSplit";
 import { DisplaySettings } from "@/components/DisplaySettings";
 import { HowIEatSettings } from "@/components/HowIEatSettings";
+import { SnackSettings } from "@/components/SnackSettings";
 import { GoalWeightSettings } from "@/components/GoalWeightSettings";
 import { PersonalizationSettings } from "@/components/PersonalizationSettings";
 import { ScanSettings } from "@/components/ScanSettings";
@@ -322,6 +323,10 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
           <CookingShoppingSection value={planningPrefs} onChange={setPlanningPrefs} />
+        </section>
+
+        <section className="border-b border-slate-100 pb-5">
+          <SnackSettings />
         </section>
 
         <section className="space-y-4 border-b border-slate-100 pb-5">
