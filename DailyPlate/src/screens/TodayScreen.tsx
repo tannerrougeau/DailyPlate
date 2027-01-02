@@ -47,6 +47,7 @@ import {
   resolveHouseholdCounts,
   householdMultiplierFor,
 } from "@/utils/household";
+import { linesOfMeal, logsOutsideMeals } from "@/utils/mealLines";
 import { mealsForDateKey, sumTrackedMacros, trackingLabel } from "@/utils/mealTracking";
 import { remainingToday } from "@/utils/snackItems";
 import { QuestionCard } from "@/components/QuestionCard";
@@ -127,6 +128,7 @@ export function TodayScreen() {
   const snackLogs = useAppStore((s) => s.snackLogs);
   const addSnackLog = useAppStore((s) => s.addSnackLog);
   const removeSnackLog = useAppStore((s) => s.removeSnackLog);
+  const logMealLines = useAppStore((s) => s.logMealLines);
   const todayNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.today);
   const dismissUsageNote = useAppStore((s) => s.dismissUsageNote);
   const lockedMeals = useAppStore((s) => s.lockedMeals);
@@ -190,6 +192,8 @@ export function TodayScreen() {
   const sortedMeals = [...mealsForViewDate].sort(
     (a, b) => slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot),
   );
+  /** B6: a food logged with a meal shows there, not under Snacks. */
+  const listedSnacks = logsOutsideMeals(todaySnacks, sortedMeals);
   const nextUnlogged = sortedMeals.find((meal) => !dayTracking?.[meal.slot])?.slot ?? null;
   const resolvedExpanded: MealSlotId | null =
     expandedSlot === "init" ? nextUnlogged : expandedSlot;
@@ -279,15 +283,13 @@ export function TodayScreen() {
   }
   const clearDayOffer = () => setOffer((o) => (o?.kind === "day" ? null : o));
 
-  /** B6: other foods described with a meal, on lines of their own. Undo takes them off with the meal. */
-  const addAlso = (also: MealTrackingEntry[]) => also.forEach((e) => addSnackLog(todayDateKey, e));
-  const removeAlso = (also: MealTrackingEntry[]) => also.forEach((e) => removeSnackLog(todayDateKey, e.loggedAt));
   const alsoText = (also: MealTrackingEntry[]) => also.map((e) => ` and ${e.note}`).join("");
 
-  function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean, also: MealTrackingEntry[] = []) {
+  function handleLog(slot: MealSlotId, entry: MealTrackingEntry | null, fromCircle: boolean, also?: MealTrackingEntry[]) {
     const previous = dayTracking?.[slot] ?? null;
     setMealTracking(todayDateKey, slot, entry);
-    addAlso(also);
+    // B6: only a described meal says what else was had with it.
+    const undoLines = also && logMealLines(todayDateKey, slot, also);
     if (entry === null) {
       setUndo(null);
       clearSlotOffer(slot);
@@ -304,7 +306,7 @@ export function TodayScreen() {
     } else {
       offerRest(slot);
     }
-    let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry) + alsoText(also);
+    let message = fromCircle && entry.status === "all" ? "Marked eaten" : trackingLabel(entry) + alsoText(also ?? []);
     let plansBefore: Record<string, PlannedMeal[]> | null = null;
     if (entry.status === "skipped" && meal?.mealPrep && !isLeftoverMeal(meal)) {
       // G3: a skipped cook day isn't cooked; the leftover days get their regular meals back.
@@ -347,7 +349,7 @@ export function TodayScreen() {
       message,
       undo: () => {
         setMealTracking(todayDateKey, slot, previous);
-        removeAlso(also);
+        undoLines?.();
         if (plansBefore) restoreDailyPlans(plansBefore);
         clearSlotOffer(slot);
         clearDayOffer();
@@ -366,7 +368,7 @@ export function TodayScreen() {
       handleLog(slot, entry, false, also);
       return;
     }
-    addAlso(also);
+    const undoLines = logMealLines(todayDateKey, slot, also);
     offerRest(slot);
     const remaining = sortedMeals.find((meal) => meal.slot !== slot && !dayTracking?.[meal.slot]);
     setExpandedSlot(remaining?.slot ?? null);
@@ -375,7 +377,7 @@ export function TodayScreen() {
       message: `Logged ${name} for ${slotName(slot)}${alsoText(also)}`,
       undo: () => {
         restoreDay(todayDateKey, previous.meals, previous.tracking);
-        removeAlso(also);
+        undoLines();
         clearDayOffer();
       },
     });
@@ -464,12 +466,12 @@ export function TodayScreen() {
 
   function handleSnackLogged(entry: MealTrackingEntry, also: MealTrackingEntry[] = []) {
     addSnackLog(todayDateKey, entry);
-    addAlso(also);
+    const undoLines = logMealLines(todayDateKey, undefined, also);
     showUndo({
       message: `Logged ${entry.note ?? "snack"}${alsoText(also)} · ${Math.round([entry, ...also].reduce((a, e) => a + (e.calories ?? 0), 0)).toLocaleString()} kcal`,
       undo: () => {
         removeSnackLog(todayDateKey, entry.loggedAt);
-        removeAlso(also);
+        undoLines();
         clearDayOffer();
       },
     });
@@ -610,6 +612,11 @@ export function TodayScreen() {
                   upNext={nextUnlogged === meal.slot}
                   trackingEntry={dayTracking?.[meal.slot]}
                   dayGap={cardGap}
+                  mealLines={linesOfMeal(todaySnacks, meal.slot)}
+                  onRemoveLine={(e) => {
+                    removeSnackLog(todayDateKey, e.loggedAt);
+                    clearDayOffer();
+                  }}
                   onToggleExpand={() =>
                     setExpandedSlot((current) => {
                       const open = current === "init" ? nextUnlogged : current;
@@ -696,11 +703,11 @@ export function TodayScreen() {
       )}
       </section>
 
-      {todaySnacks.length > 0 && (
+      {listedSnacks.length > 0 && (
         <section aria-label="Snacks logged today" className="section-gap">
           <h2 className="px-1 text-lg font-bold text-slate-900">Snacks</h2>
           <ul className="mt-2 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white">
-            {todaySnacks.map((entry) => (
+            {listedSnacks.map((entry) => (
               <li key={entry.loggedAt} className="flex items-center gap-2 px-3 py-2">
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-sm font-semibold text-slate-900">{entry.note}</span>

@@ -10,6 +10,7 @@ import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
+import { MealLines } from "@/components/MealLines";
 import { MealParts } from "@/components/MealParts";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
 import { RecipeImage } from "@/components/RecipeImage";
@@ -58,6 +59,8 @@ export function TodayMealRow({
   upNext,
   trackingEntry,
   dayGap,
+  mealLines = [],
+  onRemoveLine,
   onToggleExpand,
   onLog,
   onMealPrep,
@@ -71,6 +74,9 @@ export function TodayMealRow({
   trackingEntry?: MealTrackingEntry;
   /** D7: what today is missing with the meals still planned counted; 0 while an offer already says so. */
   dayGap?: number;
+  /** B6: other foods logged with this meal, on lines of their own. */
+  mealLines?: MealTrackingEntry[];
+  onRemoveLine?: (entry: MealTrackingEntry) => void;
   onToggleExpand: () => void;
   onLog: (entry: MealTrackingEntry | null, also?: MealTrackingEntry[]) => void;
   onMealPrep?: (recipe: PlannedMeal["recipe"], variationId?: string) => void;
@@ -188,6 +194,8 @@ export function TodayMealRow({
         dateKey={dateKey}
         target={meal.portion?.target ?? { calories: macros.calories, protein: macros.protein }}
         trackingEntry={trackingEntry}
+        mealLines={mealLines}
+        onRemoveLine={onRemoveLine}
         onLog={onLog}
         onCookInstead={cookToday}
       />
@@ -284,6 +292,8 @@ export function TodayMealRow({
           <MoreHorizontal className="h-5 w-5" />
         </button>
       </div>
+
+      <MealLines entries={mealLines} onRemove={onRemoveLine} />
 
       {(actions.ateIt || actions.swap || actions.dislike || noNutrition || skipped) && (
         <div className="flex items-center gap-1.5 border-t border-slate-100 px-2.5 py-1.5">

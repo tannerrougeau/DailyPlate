@@ -6,6 +6,7 @@
 import type { DailyTargets, DayMealTracking, MealSlotId, MealTrackingEntry, PlannedMeal, Recipe } from "@/types";
 import type { BiologicalSex } from "@/types/profile";
 import { drinkParts, fiberKnown, mealFoodParts } from "@/utils/mealNutrients";
+import { isMealLine } from "@/utils/mealLines";
 import { isEatenInstead } from "@/utils/mealActions";
 import { loggedNutrition, macrosForMeal, trackingMultiplier } from "@/utils/mealTracking";
 import { loggedPart, scalePart, silentKcal, sumMicros, type FoodPart } from "@/utils/micros";
@@ -209,9 +210,12 @@ export function dayDetails(input: DayInput): { meals: MealDetail[]; rows: Nutrie
       fiber: entry.fiber ?? 0,
     });
     addAll(logged, eaten);
-    meals.push({
+    // B6: a food logged with a meal comes right after it, and after the others logged with it.
+    const own = isMealLine(entry) ? SLOT_LABELS[entry.slot!] : null;
+    const at = own ? meals.map((m) => m.label).lastIndexOf(own) : -1;
+    meals.splice(at < 0 ? meals.length : at + 1, 0, {
       key: `logged-${entry.loggedAt}-${meals.length}`,
-      label: entry.slot === "snack" ? "Snack" : "Extra meal",
+      label: own ?? (entry.slot === "snack" ? "Snack" : "Extra meal"),
       name: entry.note?.trim() || "Something else",
       state: "eaten",
       planned: null,

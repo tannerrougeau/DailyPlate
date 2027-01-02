@@ -11,6 +11,12 @@ import { dishMealName, isLeftOut, isWholeDish, splitMeal, leftOut, withoutLeftOu
 import { describedMatch, describedOutcome, refineDescribed, type CheckedFood } from "@/utils/describeMatch";
 import { everydayForms, isNamedBread, knownPortions } from "@/utils/everydayForms";
 import { newLine, sizedLine, sliceSizes, withPortions } from "@/utils/mealBuilder";
+import { openMeals } from "@/utils/dayOffers";
+import { linesOfMeal, logsOutsideMeals } from "@/utils/mealLines";
+import { sumTrackedMacros } from "@/utils/mealTracking";
+import { asSandwichPart } from "@/utils/sandwich";
+import { recentSnacks } from "@/utils/snackItems";
+import type { MealTrackingEntry } from "@/types";
 import { matchingSavedMeals } from "@/utils/savedMeals";
 import type { FoodItem } from "@/utils/foodTypes";
 
@@ -30,12 +36,12 @@ const made = (text: string, foods: ReturnType<typeof f>[]): CheckedFood[] =>
     return out.kind === "build" ? out.foods : [x];
   });
 const named = (foods: CheckedFood[]) =>
-  foods.map((x, i) => ({ name: x.name, group: `r${i}`, dish: x.dish ? { id: "d", name: x.dish } : isWholeDish(x.name) ? { id: `r${i}`, name: x.name, whole: true } : undefined }));
+  foods.map((x, i) => ({ name: x.name, group: `r${i}`, batch: 0, dish: x.dish ? { id: "d", name: x.dish } : isWholeDish(x.name) ? { id: `r${i}`, name: x.name, whole: true } : undefined }));
 /** The meal's name and its foods, and the names of the foods on lines of their own. */
 const mealOf = (foods: CheckedFood[]) => {
   const all = named(foods);
   const split = splitMeal(all);
-  return split && { name: dishMealName(split.meal.map((i) => all[i]!)), foods: split.meal.map((i) => foods[i]!.name), others: split.others.map((g) => g.map((i) => foods[i]!.name)) };
+  return split && { name: dishMealName(split.meal.map((i) => all[i]!), split.dish), foods: split.meal.map((i) => foods[i]!.name), others: split.others.map((g) => g.map((i) => foods[i]!.name)) };
 };
 const nameOf = (text: string, foods: ReturnType<typeof f>[]) => mealOf(made(text, foods))?.name ?? null;
 
@@ -159,18 +165,18 @@ describe("B6: one meal, named from its main parts and the dish", () => {
     expect(of("turkey sandwich and a coffee", f("turkey sandwich"), f("coffee", 1))).toMatchObject({ name: "Deli Turkey Sandwich", others: [["coffee"]] });
     expect(of("turkey sandwich with avocado, chips and a coffee", f("turkey sandwich"), f("avocado"), f("chips"), f("coffee", 1))).toMatchObject({ name: "Turkey + Avocado Sandwich".replace("Turkey", "Deli Turkey"), others: [["chips"], ["coffee"]] });
     expect(of("chicken burrito bowl with rice and a coke", f("chicken burrito bowl"), f("rice"), f("coke", 1))).toMatchObject({ name: "Chicken + Rice Burrito Bowl", others: [["coke"]] });
-    // Mustard added later goes on the sandwich; the toast keeps its butter.
+    // Mustard goes on the sandwich; the toast keeps its butter.
     const sandwich = named(made(TEXT, SPLITS["one food"]));
-    const own = (name: string, i: number) => ({ name, group: `x${i}` });
-    expect(splitMeal([...sandwich, own("coffee", 1), own("mustard", 2)])).toEqual({ meal: [0, 1, 2, 3, 4, 6], others: [[5]] });
+    const own = (name: string, i: number) => ({ name, group: `x${i}`, batch: 0 });
+    expect(splitMeal([...sandwich, own("coffee", 1), own("mustard", 2)])).toMatchObject({ meal: [0, 1, 2, 3, 4, 6], others: [[5]] });
     expect(splitMeal([...sandwich, own("toast", 1), own("butter", 2)])!.others).toEqual([[5, 6]]);
   });
 
   it("a sandwich found as one food isn't saved with the coffee either", () => {
     const whole = { id: "a", name: "turkey sandwich", whole: true };
-    const foods = [{ name: "turkey sandwich", group: "a", dish: whole }, { name: "coffee", group: "b" }];
-    expect(splitMeal(foods)).toEqual({ meal: [0], others: [[1]] });
-    expect(dishMealName([foods[0]!])).toBe("Turkey Sandwich");
+    const foods = [{ name: "turkey sandwich", group: "a", batch: 0, dish: whole }, { name: "coffee", group: "b", batch: 0 }];
+    expect(splitMeal(foods)).toMatchObject({ meal: [0], others: [[1]] });
+    expect(dishMealName([foods[0]!], whole)).toBe("Turkey Sandwich");
     expect(splitMeal(foods.slice(0, 1))).toBeNull();
     expect(["turkey sandwich", "beef burrito", "smoked salmon bagel"].map(isWholeDish)).toEqual([true, true, true]);
     expect(["bagel", "toast", "blueberry bagel", "coffee", "sandwich bread"].map(isWholeDish)).toEqual([false, false, false, false, false]);
@@ -180,6 +186,115 @@ describe("B6: one meal, named from its main parts and the dish", () => {
     const builder = readFileSync(new URL("../../components/MealBuilder.tsx", import.meta.url), "utf8");
     expect(builder.match(/describeMeal\(/g)).toHaveLength(1);
     expect(readFileSync(new URL("../describedDish.ts", import.meta.url), "utf8")).not.toMatch(/fetch|describeClient/);
+  });
+});
+
+describe("B1: a form picked from the choices", () => {
+  it("sandwich, then sourdough: 2 medium slices, the same as when it's named", () => {
+    const bread = made("turkey sandwich", [f("turkey sandwich")]).find((x) => x.name === "sandwich bread")!;
+    for (const c of everydayForms("sandwich bread")) {
+      const line = withPortions(newLine("k", c.food, { ...bread }), knownPortions(c.food)!);
+      expect([line.amount, line.unit], c.label).toEqual(["2", "medium or regular slice"]);
+    }
+  });
+});
+
+describe("B6: foods added later, and moving a line", () => {
+  const sandwich = () => named(made("turkey sandwich and a coffee", [f("turkey sandwich"), f("coffee", 1)]));
+  const later = (name: string, batch = 1, move?: "in" | "out") => ({ name, group: `later-${name}`, batch, move });
+  const names = (foods: Parameters<typeof splitMeal>[0]) => {
+    const s = splitMeal(foods)!;
+    return { meal: s.meal.map((i) => foods[i]!.name), others: s.others.map((g) => g.map((i) => foods[i]!.name)), name: dishMealName(s.meal.map((i) => foods[i]!), s.dish) };
+  };
+
+  it("a usual part of a sandwich joins it, another food gets its own line", () => {
+    for (const part of ["tomato", "Tomatoes, raw", "bacon", "ham", "cheddar cheese", "Cheese, cheddar", "avocado", "lettuce", "red onion", "mustard", "mayonnaise", "hummus", "bbq sauce"]) {
+      expect(names([...sandwich(), later(part)]).meal, part).toContain(part);
+    }
+    for (const other of ["chips", "apple", "Soup, tomato", "tomato soup", "Macaroni and cheese", "cookie", "2% milk", "fries", "coke"]) {
+      expect(names([...sandwich(), later(other)]).others, other).toEqual([["coffee"], [other]]);
+    }
+    // Named after what's in it now; the tomato isn't a main part.
+    expect(names([...sandwich(), later("tomato"), later("bacon")]).name).toBe("Deli Turkey + Bacon Sandwich");
+    // Described with the sandwich but not in it: still its own line.
+    expect(names([...sandwich(), later("apple", 0)]).others).toEqual([["coffee"], ["apple"]]);
+  });
+
+  it("a bowl takes what bowls are made of", () => {
+    const bowl = named(made("bowl with chicken and rice", [f("chicken"), f("rice")]));
+    expect(names([...bowl, later("black beans"), later("coke")])).toMatchObject({ meal: ["chicken", "rice", "black beans"], others: [["coke"]] });
+  });
+
+  it("a tomato added to a sandwich is 2 slices, and nothing else comes with it", () => {
+    expect(asSandwichPart(f("tomato"), false).map((x) => [x.name, x.amount, x.unit])).toEqual([["tomato", 2, "slice"]]);
+    expect(asSandwichPart(f("bacon", 2, "slices"), false).map((x) => [x.name, x.amount])).toEqual([["cooked bacon", 2]]);
+  });
+
+  it("moving a line in and out changes the dish's total", () => {
+    const kcal: Record<string, number> = { "sandwich bread": 150, "deli turkey": 60, mayonnaise: 94, coffee: 5, chips: 160 };
+    const total = (foods: Parameters<typeof splitMeal>[0]) => names(foods).meal.reduce((a, n) => a + kcal[n]!, 0);
+    const base = sandwich();
+    expect(total([...base, later("chips")])).toBe(304);
+    expect(total([...base, later("chips", 1, "in")])).toBe(464);
+    expect(total([...base, later("chips", 1, "out")])).toBe(304);
+    const noMayo = base.map((x) => (x.name === "mayonnaise" ? { ...x, move: "out" as const } : x));
+    expect(total(noMayo)).toBe(210);
+    expect(names(noMayo).others).toEqual([["mayonnaise"], ["coffee"]]);
+  });
+});
+
+describe("B6: separate lines stay in the meal", () => {
+  const day = async () => {
+    const { loadStore } = await import("@/store/__tests__/storeHelpers");
+    const { useAppStore: s } = await loadStore();
+    s.setState({ todayDateKey: "2027-01-01", autoPlannedDateKey: null });
+    s.getState().planTodayIfEmpty();
+    const meals = s.getState().dailyPlans["2027-01-01"]!;
+    const custom = (note: string, calories: number, slot: "dinner" | "snack" | undefined, loggedAt: string) =>
+      ({ status: "custom", note, calories, protein: 1, carbs: 1, fat: 1, slot, loggedAt, portionMultiplier: 1, source: "manual" }) as MealTrackingEntry;
+    const old = [custom("Old coffee", 5, undefined, "2027-01-01T10:00:00.000Z"), custom("My bar", 200, "snack", "2027-01-01T11:00:00.000Z")];
+    old.forEach((e) => s.getState().addSnackLog("2027-01-01", e));
+    const dinner = custom("Deli Turkey Sandwich", 304, "dinner", "2027-01-01T18:00:00.000Z");
+    const coffee = custom("Coffee", 5, "dinner", "2027-01-01T18:00:00.001Z");
+    return { s, meals, old, dinner, coffee, logs: () => s.getState().snackLogs["2027-01-01"] ?? [] };
+  };
+
+  it("the coffee is under dinner, old logs stay under Snacks, and the planned snack is still planned", async () => {
+    const { s, meals, old, dinner, coffee, logs } = await day();
+    s.getState().ateSomethingElse("2027-01-01", "dinner", dinner);
+    s.getState().logMealLines("2027-01-01", "dinner", [coffee]);
+    expect(linesOfMeal(logs(), "dinner")).toEqual([coffee]);
+    expect(logsOutsideMeals(logs(), meals)).toEqual(old);
+    const tracking = s.getState().mealTracking["2027-01-01"]!;
+    expect(Object.keys(tracking)).toEqual(["dinner"]);
+    // D7: the snack is still to come, so its calories are still in the plan.
+    expect(meals.some((m) => m.slot === "snack")).toBe(true);
+    expect(openMeals(meals, tracking, [], "2027-01-01").map((m) => m.slot)).toContain("snack");
+    expect(sumTrackedMacros(s.getState().dailyPlans["2027-01-01"]!, tracking, logs()).eaten.calories).toBe(304 + 5 + 205);
+    expect(recentSnacks({ d: logs() }).map((r) => r.name)).not.toContain("Coffee");
+    // A meal that isn't on the day any more doesn't hide its line.
+    expect(logsOutsideMeals(logs(), [])).toContain(coffee);
+  });
+
+  it("undo removes the meal and its lines; describing again replaces them, with its own undo", async () => {
+    const { s, old, dinner, coffee, logs } = await day();
+    const get = () => s.getState();
+    const before = get().ateSomethingElse("2027-01-01", "dinner", dinner)!;
+    const undo = get().logMealLines("2027-01-01", "dinner", [coffee]);
+    const tea = { ...coffee, note: "Tea", loggedAt: "2027-01-01T19:00:00.000Z" };
+    const undoAgain = get().logMealLines("2027-01-01", "dinner", [tea]);
+    expect(linesOfMeal(logs(), "dinner")).toEqual([tea]);
+    undoAgain();
+    expect(linesOfMeal(logs(), "dinner")).toEqual([coffee]);
+    get().restoreDay("2027-01-01", before.meals, before.tracking);
+    undo();
+    expect(get().mealTracking["2027-01-01"]?.dinner).toBeUndefined();
+    expect(logs()).toEqual(old);
+    // Un-logging the meal on its card does the same.
+    get().setMealTracking("2027-01-01", "dinner", dinner);
+    get().logMealLines("2027-01-01", "dinner", [coffee]);
+    get().setMealTracking("2027-01-01", "dinner", null);
+    expect(logs()).toEqual(old);
   });
 });
 

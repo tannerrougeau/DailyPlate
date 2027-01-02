@@ -1,3 +1,4 @@
+import { MealLines } from "@/components/MealLines";
 import { MealParts } from "@/components/MealParts";
 import { useState } from "react";
 import { Check } from "lucide-react";
@@ -19,6 +20,8 @@ export function BoughtMealCard({
   dateKey,
   target,
   trackingEntry,
+  mealLines = [],
+  onRemoveLine,
   onLog,
   onCookInstead,
 }: {
@@ -27,6 +30,9 @@ export function BoughtMealCard({
   dateKey: string;
   target: Pick<DailyTargets, "calories" | "protein">;
   trackingEntry?: MealTrackingEntry;
+  /** B6: other foods logged with this meal. */
+  mealLines?: MealTrackingEntry[];
+  onRemoveLine?: (entry: MealTrackingEntry) => void;
   onLog: (entry: MealTrackingEntry | null, also?: MealTrackingEntry[]) => void;
   onCookInstead: () => void;
 }) {
@@ -35,7 +41,10 @@ export function BoughtMealCard({
   const logged = trackingEntry && trackingEntry.status !== "skipped" && trackingEntry.calories != null;
   const eaten = logged ? { calories: trackingEntry.calories ?? 0, protein: trackingEntry.protein ?? 0 } : null;
   const noNutrition = eaten != null && hasNoNutrition(eaten);
-  const add = eaten && !noNutrition ? proteinTopUp(Math.round(target.protein - eaten.protein)) : null;
+  const sum = (k: "calories" | "protein") => mealLines.reduce((a, e) => a + (e[k] ?? 0), eaten?.[k] ?? 0);
+  /** With the foods on their own lines: the same meal (B6). */
+  const whole = { calories: sum("calories"), protein: sum("protein") };
+  const add = eaten && !noNutrition ? proteinTopUp(Math.round(target.protein - whole.protein)) : null;
 
   return (
     <article className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm" aria-label={`Buying ${slot}`}>
@@ -48,12 +57,13 @@ export function BoughtMealCard({
             {noNutrition ? "No calories found." : `${Math.round(eaten.calories)} kcal · ${Math.round(eaten.protein)} g protein`}
           </p>
           <MealParts foods={trackingEntry?.foods} />
+          <MealLines entries={mealLines} onRemove={onRemoveLine} />
           {noNutrition ? (
             <button type="button" onClick={() => setSearchOpen(true)} className="mt-1 min-h-[36px] text-sm font-semibold text-[#2563EB]">
               Fix it
             </button>
           ) : (
-            <p className="mt-1 text-sm leading-relaxed text-slate-700">{fitLine(eaten, target, slot)}</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-700">{fitLine(whole, target, slot)}</p>
           )}
           {add && <p className="mt-1 text-sm leading-relaxed text-slate-700">{add}</p>}
           <button type="button" onClick={() => onLog(null)} className="mt-2 block text-xs font-semibold text-slate-500">
