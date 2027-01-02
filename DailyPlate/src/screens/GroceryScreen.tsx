@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
-  ChevronDown,
   Package,
-  RotateCcw,
 } from "lucide-react";
 import { UsageNote } from "@/components/UsageNote";
 import { RollingWeekCalendar } from "@/components/RollingWeekCalendar";
@@ -11,7 +9,9 @@ import { ClearDatesButton } from "@/components/ClearDatesButton";
 import { cookedMeals } from "@/utils/boughtMeals";
 import { batchPrepFor } from "@/utils/batchPrep";
 import { useAppStore } from "@/store/useAppStore";
-import { applyPantryAmounts, batchAlreadyCooked, formatQty, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, pantryKey, simplifyGroceryList } from "@/utils/grocery";
+import { applyPantryAmounts, batchAlreadyCooked, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, simplifyGroceryList } from "@/utils/grocery";
+import { usePantryRemoval } from "@/components/PantryUndoToast";
+import { entriesForRow, ownedFor, pantrySummary } from "@/utils/pantry";
 import { PantryAmountSheet } from "@/components/PantryAmountSheet";
 import {
   appDay,
@@ -29,7 +29,6 @@ import { mealsForDateKey } from "@/utils/mealTracking";
 import { PantrySheet } from "@/components/PantrySheet";
 import { useIsWide } from "@/hooks/useIsWide";
 import type { GroceryItem, IngredientCategory } from "@/types";
-import { keepInPlace } from "@/utils/scrollAnchor";
 
 const CATEGORY_ORDER: IngredientCategory[] = [
   "Produce",
@@ -67,7 +66,8 @@ export function GroceryScreen() {
   const purchasedKeys = useAppStore((s) => s.groceryCheckedKeys);
   const savedOwnedKeys = useAppStore((s) => s.groceryOwnedKeys);
   const pantryAmounts = useAppStore((s) => s.pantryAmounts);
-  const setPantryAmount = useAppStore((s) => s.setPantryAmount);
+  const setPantryItem = useAppStore((s) => s.setPantryItem);
+  const pantry = usePantryRemoval();
   const [amountFor, setAmountFor] = useState<GroceryItem | null>(null);
   const todayHouseholdOverride = useAppStore((s) => s.todayHouseholdOverride);
   const groceryNoteDismissed = useAppStore((s) => s.dismissedUsageNotes.grocery);
@@ -76,15 +76,10 @@ export function GroceryScreen() {
   const toggleGroceryDateSelected = useAppStore((s) => s.toggleGroceryDateSelected);
   const setGrocerySelectedDateKeys = useAppStore((s) => s.setGrocerySelectedDateKeys);
   const togglePurchased = useAppStore((s) => s.toggleGroceryItemChecked);
-  const toggleOwned = useAppStore((s) => s.toggleGroceryItemOwned);
-  const pantryCheckedKeys = useAppStore((s) => s.pantryCheckedKeys);
-  const togglePantryChecked = useAppStore((s) => s.togglePantryItemChecked);
   const [pantrySheetOpen, setPantrySheetOpen] = useState(false);
   const isWide = useIsWide();
-  const [pantrySectionOpen, setPantrySectionOpen] = useState(true);
   const [extraFutureWeeks, setExtraFutureWeeks] = useState(0);
   const initialWeekDefaultApplied = useRef(false);
-  const prevOwnedCount = useRef(0);
 
   useEffect(() => {
     const pruned = selectedDateKeys.filter((key) => isDateKeyOnOrAfter(key, todayDateKey));
@@ -184,22 +179,11 @@ export function GroceryScreen() {
     () => items.filter((i) => i.have != null && i.quantity <= 0).map((i) => i.key),
     [items],
   );
-  const ownedKeys = useMemo(
-    () => [...new Set([...savedOwnedKeys, ...coveredKeys])],
-    [savedOwnedKeys, coveredKeys],
+  const ownedSet = useMemo(
+    () => new Set([...coveredKeys, ...items.filter((i) => ownedFor(i, savedOwnedKeys).length > 0).map((i) => i.key)]),
+    [items, savedOwnedKeys, coveredKeys],
   );
-  const ownedSet = useMemo(() => new Set(ownedKeys), [ownedKeys]);
-  function removeFromPantry(key: string) {
-    const item = items.find((i) => i.key === key);
-    if (item && coveredKeys.includes(key)) setPantryAmount(item.name, null);
-    if (savedOwnedKeys.includes(key)) toggleOwned(key);
-  }
-  const pantryCheckedSet = useMemo(() => new Set(pantryCheckedKeys), [pantryCheckedKeys]);
-
-  const pantryItems = useMemo(
-    () => sortByName(items.filter((item) => ownedSet.has(item.key))),
-    [items, ownedSet],
-  );
+  const removeFromPantry = (item: GroceryItem) => pantry.remove(item.name, entriesForRow(item, { groceryOwnedKeys: savedOwnedKeys, pantryAmounts }));
 
   const groupedItems = useMemo(() => {
     const grouped = items.reduce<Record<string, GroceryItem[]>>((acc, item) => {
@@ -226,13 +210,6 @@ export function GroceryScreen() {
     (item) => purchasedSet.has(item.key) || ownedSet.has(item.key),
   ).length;
   const progressPct = shoppingTotal > 0 ? (checkedCount / shoppingTotal) * 100 : 0;
-
-  useEffect(() => {
-    if (pantryItems.length > prevOwnedCount.current) {
-      setPantrySectionOpen(true);
-    }
-    prevOwnedCount.current = pantryItems.length;
-  }, [pantryItems.length]);
 
   function toggleWeek(week: Date[]) {
     const keys = weekKeys(week).filter((key) => isDateKeyOnOrAfter(key, todayDateKey));
@@ -288,11 +265,11 @@ export function GroceryScreen() {
           onClick={() => setPantrySheetOpen(true)}
           className="min-h-[44px] rounded-full border-2 border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-900 lg:hidden"
         >
-          View Pantry
+          Pantry · {pantrySummary({ groceryOwnedKeys: savedOwnedKeys, pantryAmounts })}
         </button>
       </div>
       <p className="mb-4 text-xs leading-relaxed text-slate-500">
-        Update pantry if this isn’t accurate.
+        What’s in your pantry is subtracted or checked off.
       </p>
 
       {selectedRangeLabel && (
@@ -371,12 +348,12 @@ export function GroceryScreen() {
                           const purchased = purchasedSet.has(item.key);
                           if (purchased || owned) {
                             if (purchased) togglePurchased(item.key);
-                            if (owned) toggleOwned(item.key);
+                            if (owned) removeFromPantry(item);
                           } else {
                             togglePurchased(item.key);
                           }
                         }}
-                        onMoveToPantry={() => (ownedSet.has(item.key) ? removeFromPantry(item.key) : setAmountFor(item))}
+                        onMoveToPantry={() => (ownedSet.has(item.key) ? removeFromPantry(item) : setAmountFor(item))}
                       />
                     </li>
                   ))}
@@ -384,45 +361,6 @@ export function GroceryScreen() {
               </section>
             );
           })}
-
-          <CollapsibleGrocerySection
-            title="Pantry"
-            subtitle={
-              ownedKeys.length === 0
-                ? "Always available — mark items you already have"
-                : `${ownedKeys.length} item${ownedKeys.length === 1 ? "" : "s"} at home`
-            }
-            icon={<Package className="h-4 w-4 text-amber-700" aria-hidden />}
-            iconWrapClassName="bg-amber-50"
-            open={pantrySectionOpen}
-            onToggleOpen={() => setPantrySectionOpen((o) => !o)}
-            tone="pantry"
-          >
-            {ownedKeys.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Nothing saved yet. Use Pantry on any grocery row, or open the pantry sheet.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {(pantryItems.length > 0 ? pantryItems : ownedKeys.map((key) => ({
-                  key,
-                  name: key.split("::")[1] ?? key,
-                  quantity: 0,
-                  unit: key.split("::")[2] ?? "",
-                  category: "Pantry" as IngredientCategory,
-                }))).map((item) => (
-                  <li key={item.key}>
-                    <PantryItemRow
-                      item={item}
-                      checked={pantryCheckedSet.has(item.key)}
-                      onToggleChecked={() => togglePantryChecked(item.key)}
-                      onRestore={() => removeFromPantry(item.key)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CollapsibleGrocerySection>
         </div>
       )}
 
@@ -431,11 +369,6 @@ export function GroceryScreen() {
         <aside className="lg:sticky lg:top-4">
           <PantrySheet
             inline
-            items={items}
-            ownedKeys={ownedKeys}
-            checkedKeys={pantryCheckedKeys}
-            onToggleChecked={togglePantryChecked}
-            onRemoveFromPantry={removeFromPantry}
             onClose={() => undefined}
           />
         </aside>
@@ -445,94 +378,26 @@ export function GroceryScreen() {
       {amountFor && (
         <PantryAmountSheet
           item={amountFor}
-          current={pantryAmounts[pantryKey(amountFor.name)] ?? null}
+          current={pantryAmounts[entriesForRow(amountFor, { groceryOwnedKeys: [], pantryAmounts }).amountKeys[0] ?? ""] ?? null}
           onAllOfIt={() => {
-            toggleOwned(amountFor.key);
+            setPantryItem(amountFor.name, null);
             setAmountFor(null);
           }}
           onSave={(amount) => {
-            setPantryAmount(amountFor.name, amount);
+            if (amount) setPantryItem(amountFor.name, amount);
+            else removeFromPantry(amountFor);
             setAmountFor(null);
           }}
           onClose={() => setAmountFor(null)}
         />
       )}
+      {pantry.toast}
       {pantrySheetOpen && !isWide && (
         <PantrySheet
-          items={items}
-          ownedKeys={ownedKeys}
-          checkedKeys={pantryCheckedKeys}
-          onToggleChecked={togglePantryChecked}
-          onRemoveFromPantry={removeFromPantry}
           onClose={() => setPantrySheetOpen(false)}
         />
       )}
     </div>
-  );
-}
-
-function CollapsibleGrocerySection({
-  title,
-  subtitle,
-  icon,
-  iconWrapClassName,
-  open,
-  onToggleOpen,
-  tone,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  icon: ReactNode;
-  iconWrapClassName: string;
-  open: boolean;
-  onToggleOpen: () => void;
-  tone: "purchased" | "pantry";
-  children: ReactNode;
-}) {
-  const borderTone =
-    tone === "purchased" ? "border-emerald-100" : "border-amber-100";
-  const headerTone =
-    tone === "purchased" ? "hover:bg-emerald-50/40" : "hover:bg-amber-50/40";
-
-  return (
-    <section className={`card-surface overflow-hidden border ${borderTone}`}>
-      <button
-        type="button"
-        onClick={(e) => keepInPlace(e.currentTarget, onToggleOpen)}
-        aria-expanded={open}
-        className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${headerTone}`}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconWrapClassName}`}
-          >
-            {icon}
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800">{title}</p>
-            <p className="text-xs text-slate-500">{subtitle}</p>
-          </div>
-        </div>
-        <ChevronDown
-          className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
-          }`}
-          aria-hidden
-        />
-      </button>
-      <div
-        className={`grid transition-[grid-template-rows] duration-200 ease-out ${
-          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-        }`}
-      >
-        <div className="overflow-hidden">
-          {open && (
-            <div className="border-t border-slate-100 px-4 pb-4 pt-3">{children}</div>
-          )}
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -628,55 +493,6 @@ function GroceryItemRow({
       >
         <Package className="h-3.5 w-3.5" aria-hidden />
         {inPantry ? "In pantry" : "Pantry"}
-      </button>
-    </div>
-  );
-}
-
-function PantryItemRow({
-  item,
-  checked,
-  onToggleChecked,
-  onRestore,
-}: {
-  item: GroceryItem;
-  checked: boolean;
-  onToggleChecked: () => void;
-  onRestore: () => void;
-}) {
-  return (
-    <div
-      className={`flex min-h-[48px] items-center gap-3 rounded-xl border px-3 py-2 ${
-        checked ? "border-amber-100 bg-amber-50/60" : "border-amber-100/80 bg-amber-50/40"
-      }`}
-    >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={checked}
-        aria-label={`Mark ${item.name} ${checked ? "unchecked" : "checked"} in pantry`}
-        onClick={onToggleChecked}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ${
-          checked ? "border-amber-600 bg-amber-600 text-white" : "border-amber-300 bg-white"
-        }`}
-      >
-        {checked ? "✓" : ""}
-      </button>
-      <span
-        className={`min-w-0 flex-1 text-sm ${checked ? "text-slate-500" : "text-slate-700"}`}
-      >
-        {(item.needed ?? item.quantity) > 0 && (
-          <span className="font-medium tabular-nums">{formatQty(item.needed ?? item.quantity)} </span>
-        )}
-        {item.unit} {item.name}
-      </span>
-      <button
-        type="button"
-        onClick={onRestore}
-        className="flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-slate-200 transition-colors hover:bg-primary/5"
-      >
-        <RotateCcw className="h-3 w-3" aria-hidden />
-        Remove
       </button>
     </div>
   );

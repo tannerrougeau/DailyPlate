@@ -164,6 +164,7 @@ The list covers only what still needs buying for the days selected.
 - **G5. Amounts** match the scaled batch amounts, sides included, shown in common package sizes (e.g., 1 lb ground turkey, a dozen eggs) next to the exact amount needed. Package sizes vary by store and region, so this will be refined later. A recipe with variations uses its default variation until the user picks one. *Live (package sizes: Proposed)*
 - **G6. Pantry items** stay visible, shown pre-checked, never hidden. *Live*
 - **G7. Pantry amounts:** each pantry item can carry an amount (e.g., about 500 g of rice left), and the grocery list subtracts it so only the shortfall is bought. *Live*
+- **G8. Pantry screen:** reached from the Grocery screen and from a Pantry section in Settings, it lists the foods on hand. Add foods takes a Describe it list, typed or spoken ("rice, about 500 g; a dozen eggs; olive oil"), split and matched with the food search (L3) with no AI call, shown as chips to confirm; amounts are optional (G7). Each item can be changed or removed, and the grocery list updates at once. *Live*
 
 ## Accounts and sync
 

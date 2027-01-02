@@ -24,7 +24,7 @@ describe("Q8: Settings in sections", () => {
     const shown = text(html);
     expect(shown).toContain("Your goal");
     expect(shown).toContain("Current weight");
-    const titles = ["Calories and protein", "Meals", "Snacks", "How I eat", "Cooking and shopping", "Foods I like", "Foods to avoid", "Household", "Display", "Personalization", "Scanning", "Check-in", "Account and sync"];
+    const titles = ["Calories and protein", "Meals", "Snacks", "How I eat", "Cooking and shopping", "Pantry", "Foods I like", "Foods to avoid", "Household", "Display", "Personalization", "Scanning", "Check-in", "Account and sync"];
     for (const t of titles) expect(shown).toMatch(new RegExp(`\\|${t}\\| · [^|]+\\|`));
     // The sections, and the two Change buttons for goal and weight: all closed.
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(titles.length + 2);

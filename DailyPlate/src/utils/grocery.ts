@@ -1,5 +1,5 @@
 import type { DayMealTracking, GroceryItem, PantryAmount, PlannedMeal, RecipeIngredient } from "@/types";
-import { gramsForIngredient } from "@/utils/ingredientNutrition";
+import { amountInUnit, pantryCovers, pantryKey } from "@/utils/pantry";
 import { groceryItemForBeverage, resolveBeverage } from "@/utils/beverages";
 import { batchServings, mealPortionLines } from "@/utils/mealPortions";
 import type { PortionLine } from "@/utils/goalPortions";
@@ -139,56 +139,38 @@ function roundAndSortGrocery(items: GroceryItem[]): GroceryItem[] {
 }
 
 /**
- * G7: subtract what's at home. Pantry amounts are keyed by grocery name; the amount is converted to
- * each row's unit (directly for the same unit, otherwise through grams from ingredients.json) and
- * used up across rows, so a name listed in two units is subtracted once. A row with nothing left to
- * buy keeps quantity 0 and `have`, and shows as in the pantry (G6: never hidden).
+ * G7: subtract what's at home. An amount covers the rows of its food (pantryCovers), converted to each row's unit, and is
+ * used up across rows, so a food listed in two units is subtracted once. A row with nothing left to buy keeps quantity 0
+ * and `have`, and shows as in the pantry (G6: never hidden).
  */
 export function applyPantryAmounts(items: GroceryItem[], amounts: Record<string, PantryAmount>): GroceryItem[] {
-  const left = new Map<string, { grams: number | null; quantity: number; unit: string; entered: { quantity: number; unit: string } }>();
-  for (const [name, a] of Object.entries(amounts)) {
-    if (!(a.quantity > 0)) continue;
-    left.set(pantryKey(name), {
-      grams: gramsForIngredient({ name, quantity: a.quantity, unit: a.unit }),
-      quantity: a.quantity,
-      unit: a.unit.toLowerCase(),
-      entered: { quantity: a.quantity, unit: a.unit },
-    });
-  }
-  if (left.size === 0) return items;
-  return items.map((item) => {
-    const stock = left.get(pantryKey(item.name));
-    if (!stock) return item;
-    let haveInUnit: number | null = null;
-    if (stock.unit === item.unit.toLowerCase()) {
-      haveInUnit = stock.quantity;
-    } else {
-      const perUnit = gramsForIngredient({ name: item.name, quantity: 1, unit: item.unit });
-      const stockGrams = stock.grams ?? gramsForIngredient({ name: item.name, quantity: stock.quantity, unit: stock.unit });
-      if (perUnit && perUnit > 0 && stockGrams != null) haveInUnit = stockGrams / perUnit;
+  const stocks = Object.entries(amounts).flatMap(([name, a]) => (a.quantity > 0 ? [{ name, left: a.quantity, unit: a.unit }] : []));
+  if (stocks.length === 0) return items;
+  // A row's own name first, so "red onion" at home goes to the red onions before the other onions.
+  const exact = (item: GroceryItem) => stocks.some((s) => s.name === pantryKey(item.name));
+  const done = new Map<GroceryItem, GroceryItem>();
+  for (const item of [...items.filter(exact), ...items.filter((i) => !exact(i))]) {
+    const mine = stocks.filter((s) => pantryCovers(s.name, item.name)).sort((a, b) => Number(b.name === pantryKey(item.name)) - Number(a.name === pantryKey(item.name)));
+    if (mine.length === 0) continue;
+    let have = 0;
+    let compared = false;
+    for (const stock of mine) {
+      const inUnit = amountInUnit(stock.name, { quantity: stock.left, unit: stock.unit }, item);
+      if (inUnit == null) continue;
+      compared = true;
+      const used = Math.min(item.quantity - have, inUnit);
+      have += used;
+      if (inUnit > 0) stock.left *= (inUnit - used) / inUnit;
     }
-    // Not converted, never guessed: the full amount is bought, with what's at home shown beside it.
-    if (haveInUnit == null) return { ...item, pantryUnitMismatch: true, pantryHave: stock.entered };
-    const used = Math.min(item.quantity, haveInUnit);
-    // What's left at home after this row, in the pantry's own unit.
-    const remainingShare = haveInUnit > 0 ? (haveInUnit - used) / haveInUnit : 0;
-    stock.quantity *= remainingShare;
-    if (stock.grams != null) stock.grams *= remainingShare;
-    return { ...item, needed: item.quantity, have: used, quantity: Math.max(0, item.quantity - used) };
-  });
-}
-
-/** The key a pantry amount is stored under (same as the grocery name match). */
-export function pantryKey(name: string): string {
-  return normalizeGroceryName(name);
-}
-
-function normalizeGroceryName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    done.set(
+      item,
+      compared
+        ? { ...item, needed: item.quantity, have, quantity: Math.max(0, item.quantity - have) }
+        : // Not converted, never guessed: the full amount is bought, with what's at home shown beside it.
+          { ...item, pantryUnitMismatch: true, pantryHave: { quantity: mine[0]!.left, unit: mine[0]!.unit } },
+    );
+  }
+  return items.map((item) => done.get(item) ?? item);
 }
 
 function isTinyFragment(item: GroceryItem): boolean {
@@ -214,10 +196,10 @@ export function simplifyGroceryList(items: GroceryItem[]): GroceryItem[] {
       foldedSpices = true;
       continue;
     }
-    const nameKey = normalizeGroceryName(item.name);
+    const nameKey = pantryKey(item.name);
     const unitKey = item.unit.toLowerCase();
     const existing = kept.find(
-      (row) => normalizeGroceryName(row.name) === nameKey && row.unit.toLowerCase() === unitKey,
+      (row) => pantryKey(row.name) === nameKey && row.unit.toLowerCase() === unitKey,
     );
     if (existing) {
       existing.quantity += item.quantity;
@@ -264,6 +246,11 @@ function amountText(quantity: number, unit: string): string {
   return `${shown} ${shown === "1" ? unit.trim() : unitWord(unit, quantity)}`.trim();
 }
 
+/** What's at home: "500 g", "½ bag", "12" eggs. */
+export function pantryAmountLabel(a: PantryAmount): string {
+  return amountText(a.quantity, a.unit === "each" ? "" : a.unit);
+}
+
 /** Grocery line volume, e.g. "~1.5 lb" or "to taste". */
 export function groceryVolumeLabel(item: GroceryItem): string {
   const unit = item.unit.trim();
@@ -273,9 +260,10 @@ export function groceryVolumeLabel(item: GroceryItem): string {
   if (item.have != null && item.have > 0 && item.quantity > 0) {
     return `Buy about ${amountText(item.quantity, unit)} (you have about ${amountText(item.have, unit)})`;
   }
+  if (item.have != null && item.needed != null && item.quantity <= 0) return `~${amountText(item.needed, unit)} (you have enough)`;
   // G7: units that can't be converted: the full amount, and what's at home as entered.
   if (item.pantryUnitMismatch && item.pantryHave) {
-    return `${base} (you have ${amountText(item.pantryHave.quantity, item.pantryHave.unit)})`;
+    return `${base} (you have ${pantryAmountLabel(item.pantryHave)})`;
   }
   return base;
 }

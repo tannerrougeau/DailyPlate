@@ -3,6 +3,8 @@ import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { X } from "lucide-react";
 import { AccountSection, syncStatusText } from "@/components/AccountSection";
 import { AvoidList } from "@/components/FoodListBox";
+import { PantrySheet } from "@/components/PantrySheet";
+import { pantrySummary } from "@/utils/pantry";
 import { SettingsSection } from "@/components/SettingsSection";
 import { useSyncUi } from "@/sync/syncEngine";
 import { customTokens } from "@/utils/chipMatching";
@@ -90,6 +92,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const setUserProfile = useAppStore((s) => s.setUserProfile);
   const setTargets = useAppStore((s) => s.setTargets);
   const targets = useAppStore((s) => s.targets);
+  const groceryOwnedKeys = useAppStore((s) => s.groceryOwnedKeys);
+  const pantryAmounts = useAppStore((s) => s.pantryAmounts);
+  const [pantryOpen, setPantryOpen] = useState(false);
   const removePreference = useAppStore((s) => s.removePreference);
   const scanCorrections = useAppStore((s) => s.scanCorrections);
   const signedIn = useAppStore((s) => s.authSession != null);
@@ -402,6 +407,13 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           <CookingShoppingSection value={planningPrefs} onChange={setPlanningPrefs} hideTitle />
         </SettingsSection>
 
+        <SettingsSection title="Pantry" summary={pantrySummary({ groceryOwnedKeys, pantryAmounts })}>
+          <p className="text-sm text-slate-600">Foods you have at home. Your grocery list subtracts them.</p>
+          <button type="button" onClick={() => setPantryOpen(true)} className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 text-sm font-semibold text-slate-700">
+            Open pantry
+          </button>
+        </SettingsSection>
+
         <SettingsSection title="Foods I like" summary={likesSummary(userProfile)}>
           <LikedProteinsPref value={planningPrefs} onChange={setPlanningPrefs} />
           <CuisinePreferenceSection selected={preferredCuisines} onChange={setPreferredCuisines} />
@@ -509,6 +521,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </div>
+    {pantryOpen && <PantrySheet onClose={() => setPantryOpen(false)} />}
     {feedbackOpen && <CheckInSheet onClose={() => setFeedbackOpen(false)} />}
     {devOpen && <DevPanel onClose={() => setDevOpen(false)} />}
     </>

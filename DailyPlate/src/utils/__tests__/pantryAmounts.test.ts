@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GroceryItem } from "@/types";
-import { applyPantryAmounts, groceryVolumeLabel, pantryKey } from "@/utils/grocery";
+import { applyPantryAmounts, groceryVolumeLabel } from "@/utils/grocery";
+import { pantryKey } from "@/utils/pantry";
 import { gramsForIngredient } from "@/utils/ingredientNutrition";
 
 const row = (name: string, quantity: number, unit: string): GroceryItem => ({

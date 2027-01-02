@@ -2,6 +2,7 @@
  * Q8: "kiwi, apples and berries" as separate foods, each matched with the food search (L3). No AI: a list in Settings
  * is only split on commas, "and" and "or".
  */
+import type { PantryAmount } from "@/types";
 import type { FoodItem } from "@/utils/foodTypes";
 import { shortName } from "@/utils/foodName";
 import type { FoodSearchOutcome } from "@/utils/foodSearch";
@@ -13,12 +14,20 @@ export const FOOD_LIST_MAX = 12;
 const ONE_FOOD = /\b(half|mac|macaroni) and (half|cheese)\b/gi;
 const LEAD = /^(no|any|some|a|an|the|also|please|plus|and|or)\s+/i;
 
+/** The pieces between commas, semicolons, lines, "and" and "or". */
+export function foodParts(text: string): string[] {
+  return text
+    .replace(ONE_FOOD, (m) => m.replace(/ and /i, " + "))
+    .split(/[,;\n]+|\s+(?:and|or)\s+|\.(?:\s|$)/i)
+    .map((part) => part.trim().replace(" + ", " and "))
+    .filter(Boolean);
+}
+
 export function splitFoodList(text: string): string[] {
   const out: string[] = [];
-  for (const part of text.replace(ONE_FOOD, (m) => m.replace(/ and /i, " + ")).split(/[,;\n]+|\s+(?:and|or)\s+|\.(?:\s|$)/i)) {
-    let food = part.trim();
+  for (const part of foodParts(text)) {
+    let food = part;
     while (LEAD.test(food)) food = food.replace(LEAD, "");
-    food = food.replace(" + ", " and ");
     if (food.length >= 2 && !out.some((f) => f.toLowerCase() === food.toLowerCase())) out.push(food);
   }
   return out.slice(0, FOOD_LIST_MAX);
@@ -38,6 +47,8 @@ export type FoodMatch = {
   changed?: boolean;
   /** The name to keep for a picked kind ("Mixed berries"). */
   name?: string;
+  /** G8: how much is at home, when said. */
+  amount?: PantryAmount | null;
 };
 
 /** Saved foods only when they have exactly that name; otherwise USDA, then Open Food Facts, then other saved foods. */
@@ -47,11 +58,16 @@ export function bestMatch(said: string, { local, remote }: FoodSearchOutcome): F
 }
 
 export async function matchFoodList(text: string, search: (query: string) => Promise<FoodSearchOutcome>, opts: { askBerries?: boolean } = {}): Promise<FoodMatch[]> {
+  return matchFoods(splitFoodList(text).map((said) => ({ said })), search, opts);
+}
+
+/** Each food matched with the food search. */
+export async function matchFoods(foods: { said: string; amount?: PantryAmount | null }[], search: (query: string) => Promise<FoodSearchOutcome>, opts: { askBerries?: boolean } = {}): Promise<FoodMatch[]> {
   return Promise.all(
-    splitFoodList(text).map(async (said): Promise<FoodMatch> => {
+    foods.map(async ({ said, amount }): Promise<FoodMatch> => {
       if (opts.askBerries && saysBerries(said)) return { said, outcome: { local: [], remote: [], offline: false }, food: null, askBerries: true };
       const outcome = await search(said);
-      return { said, outcome, food: bestMatch(said, outcome), askBerries: false };
+      return { said, outcome, food: bestMatch(said, outcome), askBerries: false, ...(amount ? { amount } : {}) };
     }),
   );
 }

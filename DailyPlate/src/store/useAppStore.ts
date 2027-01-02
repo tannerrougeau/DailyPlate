@@ -126,7 +126,7 @@ import {
 import { isBoughtMeal, withSlotSourceOverride, type SlotSourceOverrides } from "@/utils/boughtMeals";
 import { nextStepDue, pickNextStep, type DayLog } from "@/utils/nextBestStep";
 import { splitFollowUp, targetFollowUp } from "@/utils/targetFollowUp";
-import { pantryKey } from "@/utils/grocery";
+import { withoutEntries, withPantryItem, type PantryEntries, type PantryItem } from "@/utils/pantry";
 import { isLeftoverMeal, leftoverMoveTargets, moveLeftover, placeLeftovers, restoreSkippedBatch, withReplacedMeal, type PlanView } from "@/utils/leftovers";
 import { applyFitAnswers, type FitAnswers } from "@/utils/fitYourLife";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -998,7 +998,9 @@ export interface AppState {
   restoreDailyPlans: (plans: Record<string, PlannedMeal[]>) => void;
   /** D11: tap "Assumed" to unmark a meal for that day. */
   /** G7: set (or clear with null) how much of an ingredient is at home. */
-  setPantryAmount: (name: string, amount: PantryAmount | null) => void;
+  setPantryItem: (name: string, amount: PantryAmount | null, replaces?: PantryItem) => void;
+  /** G8: take something out of the pantry. Returns the undo. */
+  removePantryEntries: (gone: PantryEntries) => () => void;
   /** Remove one side from a meal. */
   removeMealSide: (dateKey: string, slot: MealSlotId, index: number) => void;
   /** S9: "Add to this meal". */
@@ -1021,8 +1023,6 @@ export interface AppState {
   toggleGroceryDateSelected: (dateKey: string) => void;
   setGrocerySelectedDateKeys: (keys: string[]) => void;
   toggleGroceryItemChecked: (itemKey: string) => void;
-  toggleGroceryItemOwned: (itemKey: string) => void;
-  togglePantryItemChecked: (itemKey: string) => void;
   setMealTracking: (
     dateKey: string,
     slot: MealSlotId,
@@ -2546,14 +2546,20 @@ export const useAppStore = create<AppState>()(
       restoreDailyPlans: (plans) =>
         set((s) => ({ dailyPlans: plans, plannedMeals: plans[s.todayDateKey] ?? s.plannedMeals })),
 
-      setPantryAmount: (name, amount) =>
-        set((s) => {
-          const key = pantryKey(name);
-          const next = { ...s.pantryAmounts };
-          if (amount && amount.quantity > 0) next[key] = amount;
-          else delete next[key];
-          return { pantryAmounts: next };
-        }),
+      setPantryItem: (name, amount, replaces) => set((s) => withPantryItem(s, name, amount, replaces)),
+
+      removePantryEntries: (gone) => {
+        const before = get();
+        const ownedKeys = before.groceryOwnedKeys.filter((k) => gone.ownedKeys.includes(k));
+        const amounts = Object.entries(before.pantryAmounts).filter(([k]) => gone.amountKeys.includes(k));
+        set(withoutEntries(before, gone));
+        // Only these come back; anything added since stays.
+        return () =>
+          set((s) => ({
+            groceryOwnedKeys: [...new Set([...s.groceryOwnedKeys, ...ownedKeys])],
+            pantryAmounts: { ...Object.fromEntries(amounts), ...s.pantryAmounts },
+          }));
+      },
 
       addMealSides: (dateKey, slot, sides) => {
         const meal = mealsForDate(get(), dateKey).find((m) => m.slot === slot);
@@ -2744,23 +2750,6 @@ export const useAppStore = create<AppState>()(
           groceryCheckedKeys: s.groceryCheckedKeys.includes(itemKey)
             ? s.groceryCheckedKeys.filter((k) => k !== itemKey)
             : [...s.groceryCheckedKeys, itemKey],
-        })),
-
-      toggleGroceryItemOwned: (itemKey) =>
-        set((s) => {
-          const owned = s.groceryOwnedKeys.includes(itemKey);
-          return {
-            groceryOwnedKeys: owned
-              ? s.groceryOwnedKeys.filter((k) => k !== itemKey)
-              : [...s.groceryOwnedKeys, itemKey],
-          };
-        }),
-
-      togglePantryItemChecked: (itemKey) =>
-        set((s) => ({
-          pantryCheckedKeys: s.pantryCheckedKeys.includes(itemKey)
-            ? s.pantryCheckedKeys.filter((k) => k !== itemKey)
-            : [...s.pantryCheckedKeys, itemKey],
         })),
 
       setMealTracking: (dateKey, slot, entry) => {
