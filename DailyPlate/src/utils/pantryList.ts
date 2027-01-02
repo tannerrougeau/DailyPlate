@@ -1,6 +1,7 @@
 /** G8: "rice, about 500 g; a dozen eggs; olive oil" as foods with simple amounts. No AI. */
 import type { PantryAmount } from "@/types";
 import { foodParts } from "@/utils/foodList";
+import { grainOf, pantryName } from "@/utils/grains";
 
 const PANTRY_LIST_MAX = 30;
 
@@ -57,6 +58,7 @@ function amountOf(number: string, unit: string | undefined): PantryAmount | null
 /** "a dozen" → "12", "½" → "1/2", "one and a half" → "1.5", so that amounts aren't split apart. */
 function plainNumbers(text: string): string {
   return text
+    .replace(/\bleft[- ]overs?\b/gi, "leftover")
     .replace(/(\d),(?=\d{3}\b)/g, "$1")
     .replace(/(\d)?([½¼¾⅓⅔])/g, (_, n: string | undefined, f: string) => `${n ? `${n} ` : ""}${FRACTIONS[f]}`)
     .replace(/\b(oz|lbs?|tbsp|tsp|fl)\.(?=\s|,|;|$)/gi, "$1")
@@ -82,6 +84,13 @@ export function splitPantryList(text: string): { said: string; amount: PantryAmo
   for (const part of foodParts(plainNumbers(text))) {
     const { food, amount } = readAmount(part);
     const said = food.replace(/^(the|also|please|plus|and|or)\s+/i, "");
+    // "rice, cooked, 300 g": how the food before it is kept.
+    if (out.length > 0 && /^(cooked|left ?overs?|dry|dried|uncooked|canned)$/i.test(said)) {
+      const last = out[out.length - 1]!;
+      last.said = `${said} ${last.said}`;
+      last.amount ??= amount;
+      continue;
+    }
     if (said.length < 2) {
       // Only an amount: it belongs to the food before it ("rice, about 500 g"), or to the next one.
       const last = out[out.length - 1];
@@ -92,5 +101,6 @@ export function splitPantryList(text: string): { said: string; amount: PantryAmo
     if (!out.some((f) => f.said.toLowerCase() === said.toLowerCase())) out.push({ said, amount: amount ?? waiting });
     waiting = null;
   }
-  return out.slice(0, PANTRY_LIST_MAX);
+  // "leftover rice" is found as "cooked rice".
+  return out.slice(0, PANTRY_LIST_MAX).map((f) => (grainOf(f.said) ? { ...f, said: pantryName(f.said) } : f));
 }

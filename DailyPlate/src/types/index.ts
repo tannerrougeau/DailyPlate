@@ -310,10 +310,14 @@ export interface GroceryItem {
   quantity: number;
   unit: string;
   category: IngredientCategory;
+  /** G7: a dry grain: the keys of the cooked rows it stands for, which older saves may have marked. */
+  from?: string[];
   /** G7: amount needed before the pantry amount was subtracted (set only when some is at home). */
   needed?: number;
   /** G7: the pantry amount, in this item's unit, that was subtracted. */
   have?: number;
+  /** G7: what's at home as entered, for a dry grain: "100 g and 300 g cooked". */
+  haveShown?: string;
   /** G7: a pantry amount is set but its unit can't be compared with this item's unit. */
   pantryUnitMismatch?: boolean;
   /** G7: with a unit mismatch, the pantry amount as entered (shown next to the full amount). */

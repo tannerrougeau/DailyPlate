@@ -1,0 +1,282 @@
+{
+  "rice": {
+    "dry": {
+      "fdcId": 168877,
+      "description": "Rice, white, long-grain, regular, raw, enriched",
+      "kcal": 365,
+      "cupGrams": 185
+    },
+    "cooked": {
+      "fdcId": 168878,
+      "description": "Rice, white, long-grain, regular, enriched, cooked",
+      "kcal": 130,
+      "cupGrams": 158
+    }
+  },
+  "brown rice": {
+    "dry": {
+      "fdcId": 169703,
+      "description": "Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)",
+      "kcal": 367,
+      "cupGrams": 185
+    },
+    "cooked": {
+      "fdcId": 169704,
+      "description": "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
+      "kcal": 123,
+      "cupGrams": 202
+    }
+  },
+  "wild rice": {
+    "dry": {
+      "fdcId": 169726,
+      "description": "Wild rice, raw",
+      "kcal": 357,
+      "cupGrams": 160
+    },
+    "cooked": {
+      "fdcId": 168897,
+      "description": "Wild rice, cooked",
+      "kcal": 101,
+      "cupGrams": 164
+    }
+  },
+  "pasta": {
+    "dry": {
+      "fdcId": 169736,
+      "description": "Pasta, dry, enriched",
+      "kcal": 371,
+      "cupGrams": 95
+    },
+    "cooked": {
+      "fdcId": 169737,
+      "description": "Pasta, cooked, enriched, without added salt",
+      "kcal": 158,
+      "cupGrams": 107
+    }
+  },
+  "whole wheat pasta": {
+    "dry": {
+      "fdcId": 169738,
+      "description": "Pasta, whole-wheat, dry (Includes foods for USDA's Food Distribution Program)",
+      "kcal": 352,
+      "cupGrams": 95
+    },
+    "cooked": {
+      "fdcId": 168910,
+      "description": "Pasta, whole-wheat, cooked (Includes foods for USDA's Food Distribution Program)",
+      "kcal": 149,
+      "cupGrams": 97
+    }
+  },
+  "egg noodles": {
+    "dry": {
+      "fdcId": 169731,
+      "description": "Noodles, egg, dry, enriched",
+      "kcal": 384,
+      "cupGrams": 38
+    },
+    "cooked": {
+      "fdcId": 169732,
+      "description": "Noodles, egg, enriched, cooked",
+      "kcal": 138,
+      "cupGrams": 160
+    }
+  },
+  "rice noodles": {
+    "dry": {
+      "fdcId": 169742,
+      "description": "Rice noodles, dry",
+      "kcal": 364,
+      "cupGrams": null
+    },
+    "cooked": {
+      "fdcId": 168914,
+      "description": "Rice noodles, cooked",
+      "kcal": 108,
+      "cupGrams": 176
+    }
+  },
+  "soba": {
+    "dry": {
+      "fdcId": 168906,
+      "description": "Noodles, japanese, soba, dry",
+      "kcal": 336,
+      "cupGrams": null
+    },
+    "cooked": {
+      "fdcId": 168907,
+      "description": "Noodles, japanese, soba, cooked",
+      "kcal": 99,
+      "cupGrams": 114
+    }
+  },
+  "oats": {
+    "dry": {
+      "fdcId": 173904,
+      "description": "Cereals, oats, regular and quick, not fortified, dry",
+      "kcal": 379,
+      "cupGrams": 81
+    },
+    "cooked": {
+      "fdcId": 173905,
+      "description": "Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",
+      "kcal": 71,
+      "cupGrams": 234
+    }
+  },
+  "quinoa": {
+    "dry": {
+      "fdcId": 168874,
+      "description": "Quinoa, uncooked",
+      "kcal": 368,
+      "cupGrams": 170
+    },
+    "cooked": {
+      "fdcId": 168917,
+      "description": "Quinoa, cooked",
+      "kcal": 120,
+      "cupGrams": 185
+    }
+  },
+  "couscous": {
+    "dry": {
+      "fdcId": 169699,
+      "description": "Couscous, dry",
+      "kcal": 376,
+      "cupGrams": 173
+    },
+    "cooked": {
+      "fdcId": 169700,
+      "description": "Couscous, cooked",
+      "kcal": 112,
+      "cupGrams": 157
+    }
+  },
+  "bulgur": {
+    "dry": {
+      "fdcId": 170688,
+      "description": "Bulgur, dry",
+      "kcal": 342,
+      "cupGrams": 140
+    },
+    "cooked": {
+      "fdcId": 170287,
+      "description": "Bulgur, cooked",
+      "kcal": 83,
+      "cupGrams": 182
+    }
+  },
+  "barley": {
+    "dry": {
+      "fdcId": 170284,
+      "description": "Barley, pearled, raw",
+      "kcal": 352,
+      "cupGrams": 200
+    },
+    "cooked": {
+      "fdcId": 170285,
+      "description": "Barley, pearled, cooked",
+      "kcal": 123,
+      "cupGrams": 157
+    }
+  },
+  "millet": {
+    "dry": {
+      "fdcId": 169702,
+      "description": "Millet, raw",
+      "kcal": 378,
+      "cupGrams": 200
+    },
+    "cooked": {
+      "fdcId": 168871,
+      "description": "Millet, cooked",
+      "kcal": 119,
+      "cupGrams": 174
+    }
+  },
+  "farro": {
+    "dry": {
+      "fdcId": 169745,
+      "description": "Spelt, uncooked",
+      "kcal": 338,
+      "cupGrams": 174
+    },
+    "cooked": {
+      "fdcId": 169746,
+      "description": "Spelt, cooked",
+      "kcal": 127,
+      "cupGrams": 194
+    }
+  },
+  "buckwheat": {
+    "dry": {
+      "fdcId": 170685,
+      "description": "Buckwheat groats, roasted, dry",
+      "kcal": 346,
+      "cupGrams": 164
+    },
+    "cooked": {
+      "fdcId": 170686,
+      "description": "Buckwheat groats, roasted, cooked",
+      "kcal": 92,
+      "cupGrams": 168
+    }
+  },
+  "amaranth": {
+    "dry": {
+      "fdcId": 170682,
+      "description": "Amaranth grain, uncooked",
+      "kcal": 371,
+      "cupGrams": 193
+    },
+    "cooked": {
+      "fdcId": 170683,
+      "description": "Amaranth grain, cooked",
+      "kcal": 102,
+      "cupGrams": 246
+    }
+  },
+  "teff": {
+    "dry": {
+      "fdcId": 169747,
+      "description": "Teff, uncooked",
+      "kcal": 367,
+      "cupGrams": 193
+    },
+    "cooked": {
+      "fdcId": 168918,
+      "description": "Teff, cooked",
+      "kcal": 101,
+      "cupGrams": 252
+    }
+  },
+  "grits": {
+    "dry": {
+      "fdcId": 171654,
+      "description": "Cereals, corn grits, white, regular and quick, enriched, dry",
+      "kcal": 370,
+      "cupGrams": 156
+    },
+    "cooked": {
+      "fdcId": 171655,
+      "description": "Cereals, corn grits, white, regular and quick, enriched, cooked with water, without salt",
+      "kcal": 71,
+      "cupGrams": 257
+    }
+  },
+  "farina": {
+    "dry": {
+      "fdcId": 171658,
+      "description": "Cereals, farina, enriched, assorted brands including CREAM OF WHEAT, quick (1-3 minutes), dry",
+      "kcal": 360,
+      "cupGrams": 176
+    },
+    "cooked": {
+      "fdcId": 171659,
+      "description": "Cereals, farina, enriched, assorted brands including CREAM OF WHEAT, quick (1-3 minutes), cooked with water, without salt",
+      "kcal": 55,
+      "cupGrams": 239
+    }
+  }
+}

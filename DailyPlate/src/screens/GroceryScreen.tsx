@@ -9,7 +9,7 @@ import { ClearDatesButton } from "@/components/ClearDatesButton";
 import { cookedMeals } from "@/utils/boughtMeals";
 import { batchPrepFor } from "@/utils/batchPrep";
 import { useAppStore } from "@/store/useAppStore";
-import { applyPantryAmounts, batchAlreadyCooked, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, simplifyGroceryList } from "@/utils/grocery";
+import { applyPantryAmounts, batchAlreadyCooked, buyGrainsDry, groceriesFromMeals, groceryMealsForDay, groceryVolumeLabel, mergeGroceryLists, simplifyGroceryList } from "@/utils/grocery";
 import { usePantryRemoval } from "@/components/PantryUndoToast";
 import { entriesForRow, ownedFor, pantrySummary } from "@/utils/pantry";
 import { PantryAmountSheet } from "@/components/PantryAmountSheet";
@@ -157,7 +157,7 @@ export function GroceryScreen() {
       );
     });
     // G7: subtract what's at home; only the shortfall is bought.
-    return applyPantryAmounts(simplifyGroceryList(mergeGroceryLists(lists)), pantryAmounts);
+    return applyPantryAmounts(buyGrainsDry(simplifyGroceryList(mergeGroceryLists(lists))), pantryAmounts);
   }, [
     pantryAmounts,
     todayHouseholdOverride,
@@ -173,7 +173,11 @@ export function GroceryScreen() {
     userProfile?.prioritizeMinProtein,
   ]);
 
-  const purchasedSet = useMemo(() => new Set(purchasedKeys), [purchasedKeys]);
+  // G7: a dry grain row is also checked when the cooked rows it stands for were, in a save from before.
+  const purchasedSet = useMemo(
+    () => new Set([...purchasedKeys, ...items.filter((i) => i.from?.every((key) => purchasedKeys.includes(key))).map((i) => i.key)]),
+    [purchasedKeys, items],
+  );
   // G7: a row fully covered by a pantry amount counts as in the pantry (shown pre-checked, G6).
   const coveredKeys = useMemo(
     () => items.filter((i) => i.have != null && i.quantity <= 0).map((i) => i.key),
@@ -347,7 +351,7 @@ export function GroceryScreen() {
                           const owned = ownedSet.has(item.key);
                           const purchased = purchasedSet.has(item.key);
                           if (purchased || owned) {
-                            if (purchased) togglePurchased(item.key);
+                            if (purchased) for (const key of [item.key, ...(item.from ?? [])]) if (purchasedKeys.includes(key)) togglePurchased(key);
                             if (owned) removeFromPantry(item);
                           } else {
                             togglePurchased(item.key);

@@ -28,7 +28,7 @@ describe("G8: adding foods from a plain list", () => {
     const none = () => {};
     const html = renderToStaticMarkup(createElement(FoodMatches, { kind: "pantry", matches, onRemove: none, onChange: none, onBerry: none, onAdd: none }));
     expect(html.match(/<li/g)).toHaveLength(3);
-    expect(text(html)).toMatch(/\|Rice\| · 500 g\|.*\|Eggs\| · 12\|.*\|Olive oil\|/);
+    expect(text(html)).toMatch(/\|Rice \(dry\)\| · 500 g\|.*\|Eggs\| · 12\|.*\|Olive oil\|/);
     expect(text(html)).toContain("Add 3 foods");
     expect(matches.map(avoidWord)).toEqual(["rice", "eggs", "olive oil"]);
   });
@@ -46,9 +46,9 @@ describe("G8: adding foods from a plain list", () => {
 });
 
 describe("G7, G8: the grocery list follows", () => {
-  it("500 g of rice on hand and a week needing 700 g asks for 200 g", () => {
-    store().setPantryItem("rice", { quantity: 500, unit: "g" });
-    const [r] = applyPantryAmounts([row("Cooked white rice", 700, "g")], store().pantryAmounts);
+  it("500 g of ground turkey on hand and a week needing 700 g asks for 200 g", () => {
+    store().setPantryItem("ground turkey", { quantity: 500, unit: "g" });
+    const [r] = applyPantryAmounts([row("Lean ground turkey", 700, "g")], store().pantryAmounts);
     expect(r).toMatchObject({ quantity: 200, have: 500, needed: 700 });
     expect(groceryVolumeLabel(r!)).toBe("Buy about 200 g (you have about 500 g)");
   });
