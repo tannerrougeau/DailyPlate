@@ -41,11 +41,8 @@ export function HowIEatSettings({ onApplied }: { onApplied?: (profile: UserProfi
   const sources = profile.mealSources ?? {};
   const limits = profile.cookingLimits ?? [];
   return (
-    <section className="space-y-4 border-b border-slate-100 pb-5">
-      <div>
-        <h3 className="text-base font-semibold text-slate-900">How I eat</h3>
-        <p className="text-xs text-slate-500">Optional. Your plan works either way.</p>
-      </div>
+    <section className="space-y-4">
+      <p className="text-xs text-slate-500">Optional. Your plan works either way.</p>
       {MEAL_SOURCE_SLOTS.map((slot) => (
         <Row key={slot} label={capitalize(slot)}>
           {MEAL_SOURCE_OPTIONS.map((o) => (

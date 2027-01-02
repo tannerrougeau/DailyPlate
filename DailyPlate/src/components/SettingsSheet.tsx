@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { X } from "lucide-react";
-import { AccountSection } from "@/components/AccountSection";
+import { AccountSection, syncStatusText } from "@/components/AccountSection";
+import { AvoidList } from "@/components/FoodListBox";
+import { SettingsSection } from "@/components/SettingsSection";
+import { useSyncUi } from "@/sync/syncEngine";
+import { customTokens } from "@/utils/chipMatching";
 import { CustomCaloriesField } from "@/components/CustomCaloriesField";
 import { MealSplitEditor } from "@/components/MealSplitEditor";
 import { FeedbackCheckInButton } from "@/components/FeedbackCheckIn";
@@ -12,7 +16,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { targetsAfterProfileChange } from "@/utils/tdee";
 import { MealPatternSection } from "@/components/MealPatternSection";
 import { ProteinPreferenceSection } from "@/components/ProteinPreferenceSection";
-import { PlanningPrefsSection, type PlanningPrefsValue } from "@/components/PlanningPrefsSection";
+import { LikedProteinsPref, SkippedProteinsPref, SnackStylePref, type PlanningPrefsValue } from "@/components/PlanningPrefsSection";
 import { CookingShoppingSection } from "@/components/CookingShoppingSection";
 import type { RecipeMealSlotId } from "@/types";
 import type { HouseholdMember, MacroSplitPreference, ProteinPreference, UserProfile } from "@/types/profile";
@@ -35,6 +39,22 @@ import { ScanSettings } from "@/components/ScanSettings";
 import { withMealSourcePlan } from "@/utils/fitYourLife";
 import { DevPanel } from "@/components/DevPanel";
 import { versionLabel } from "@/utils/buildInfo";
+import {
+  accountSummary,
+  avoidItems,
+  avoidSummary,
+  checkInSummary,
+  cookingSummary,
+  displaySummary,
+  householdSummary,
+  howIEatSummary,
+  likesSummary,
+  mealsSummary,
+  personalizationSummary,
+  scanSummary,
+  snacksSummary,
+  targetsSummary,
+} from "@/utils/settingsSummary";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { DayBalanceSettings } from "@/components/DayBalanceNotes";
 import { CuisinePreferenceSection } from "@/components/CuisinePreferenceSection";
@@ -69,6 +89,12 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const userProfile = useAppStore((s) => s.userProfile);
   const setUserProfile = useAppStore((s) => s.setUserProfile);
   const setTargets = useAppStore((s) => s.setTargets);
+  const targets = useAppStore((s) => s.targets);
+  const removePreference = useAppStore((s) => s.removePreference);
+  const scanCorrections = useAppStore((s) => s.scanCorrections);
+  const signedIn = useAppStore((s) => s.authSession != null);
+  const syncStatus = useSyncUi((s) => s.status);
+  const lastSyncedAt = useSyncUi((s) => s.lastSyncedAt);
 
   const [adults, setAdults] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
@@ -106,12 +132,10 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const loaded = useRef(false);
   // True from the first render that shows the loaded form (never save the empty defaults).
   const [draftReady, setDraftReady] = useState(false);
-  const dislikedAtOpen = useRef<string | null>(null);
   useEffect(() => {
     if (!userProfile || loaded.current) return;
     loaded.current = true;
     setDraftReady(true);
-    dislikedAtOpen.current = userProfile.dislikedFoodCustom ?? "";
     const counts = resolveHouseholdCounts(userProfile);
     setAdults(counts.adults);
     setChildrenCount(counts.children);
@@ -223,13 +247,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       preferredProteinSources: planningPrefs.preferredProteinSources,
       avoidedProteinSources: planningPrefs.avoidedProteinSources,
       kitchenEquipment: planningPrefs.kitchenEquipment,
-      // From the list as it was when Settings opened, so saving while typing never keeps a half word.
-      dislikedFoodCustom: [dislikedAtOpen.current ?? userProfile.dislikedFoodCustom ?? "", planningPrefs.foodsToAvoid]
-        .flatMap((s) => s.split(","))
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .filter((v, i, arr) => arr.indexOf(v) === i)
-        .join(", "),
       // Typed value = set by hand (kept as-is); empty = follows goal, weight and preference.
       minimumProteinCustom:
         minProteinGrams.trim() !== "" && Number.isFinite(parsedProtein) && parsedProtein > 0,
@@ -244,6 +261,23 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             }),
     };
     return next;
+  }
+
+  const avoided = avoidItems(userProfile.dislikedFoodChips, userProfile.dislikedFoodCustom);
+  function removeAvoided(key: string) {
+    const item = avoided.find((i) => i.key === key);
+    if (item?.chip) removePreference("avoidChip", item.chip);
+    else if (item?.word) removePreference("avoidCustom", item.word);
+  }
+  function addAvoided(words: string[]) {
+    const now = useAppStore.getState().userProfile;
+    if (!now) return;
+    setUserProfile({
+      ...now,
+      // "Nothing to avoid" no longer holds.
+      dislikedFoodChips: (now.dislikedFoodChips ?? []).filter((id) => id !== "none"),
+      dislikedFoodCustom: [...new Set([...customTokens(now.dislikedFoodCustom ?? ""), ...words])].join(", "),
+    });
   }
 
   return (
@@ -276,28 +310,22 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         <GoalWeightSettings />
 
-        <div className="border-b border-slate-100 pb-5">
-          <AccountSection />
-        </div>
-
-        <CustomCaloriesField onProteinReset={() => setMinProteinGrams("")} />
-
-        <MinimumProteinSettings
-          derivedGrams={goalLinkedProteinGrams({
-            goal: userProfile.goal,
-            preference: proteinPreference,
-            weightKg: userProfile.weightKg,
-            heightCm: userProfile.heightCm,
-          })}
-          weightKg={userProfile.weightKg}
-          heightCm={userProfile.heightCm}
-          goal={userProfile.goal}
-          preference={proteinPreference}
-          proteinGrams={minProteinGrams}
-          onProteinGramsChange={setMinProteinGrams}
-        />
-
-        <section className="space-y-4 border-b border-slate-100 pb-5">
+        <SettingsSection title="Calories and protein" summary={targetsSummary(targets)}>
+          <CustomCaloriesField onProteinReset={() => setMinProteinGrams("")} />
+          <MinimumProteinSettings
+            derivedGrams={goalLinkedProteinGrams({
+              goal: userProfile.goal,
+              preference: proteinPreference,
+              weightKg: userProfile.weightKg,
+              heightCm: userProfile.heightCm,
+            })}
+            weightKg={userProfile.weightKg}
+            heightCm={userProfile.heightCm}
+            goal={userProfile.goal}
+            preference={proteinPreference}
+            proteinGrams={minProteinGrams}
+            onProteinGramsChange={setMinProteinGrams}
+          />
           <ProteinPreferenceSection
             value={proteinPreference}
             onChange={setProteinPreference}
@@ -307,9 +335,39 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             eatenMeals={eatenMeals}
             snacksPerDay={snacksPerDay}
           />
-        </section>
+          {display.macroSplitSetting && (
+          <section className="space-y-3">
+            <h3 className="text-base font-semibold text-slate-900">
+              Preferred macro split
+            </h3>
+            <p className="text-sm text-slate-600">
+              Protein target is always met first. Remaining calories are split between carbs and fat
+              using this preference when possible.
+            </p>
+            <div className="flex flex-col gap-2">
+              {MACRO_SPLIT_OPTIONS.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setMacroSplitPreference(o.id)}
+                  className={`rounded-2xl border-2 px-4 py-3 text-left transition-colors ${
+                    macroSplitPreference === o.id
+                      ? "border-[#2563EB] bg-blue-50 text-blue-900"
+                      : "border-slate-200 bg-white text-slate-800 hover:border-slate-300"
+                  }`}
+                >
+                  <span className="block text-sm font-semibold">{o.label}</span>
+                  <span className="mt-0.5 block text-xs font-normal text-slate-600">
+                    {o.description}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+          )}
+        </SettingsSection>
 
-        <section className="space-y-4 border-b border-slate-100 pb-5">
+        <SettingsSection title="Meals" summary={mealsSummary(userProfile)}>
           <MealPatternSection
             eatenMeals={eatenMeals}
             snacksPerDay={snacksPerDay}
@@ -317,102 +375,44 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             onSnacksPerDayChange={setSnacksPerDay}
             compact
           />
-        </section>
-
-        <MealSplitEditor />
-
-        <section className="space-y-4 border-b border-slate-100 pb-5">
-          <CookingShoppingSection value={planningPrefs} onChange={setPlanningPrefs} />
-        </section>
-
-        <section className="border-b border-slate-100 pb-5">
-          <SnackSettings />
-        </section>
-
-        <section className="space-y-4 border-b border-slate-100 pb-5">
-          <PlanningPrefsSection value={planningPrefs} onChange={setPlanningPrefs} />
-        </section>
-
-        {display.macroSplitSetting && (
-        <section className="space-y-3 border-b border-slate-100 pb-5">
-          <h3 className="text-base font-semibold text-slate-900">
-            Preferred macro split
-          </h3>
-          <p className="text-sm text-slate-600">
-            Protein target is always met first. Remaining calories are split between carbs and fat
-            using this preference when possible.
-          </p>
-          <div className="flex flex-col gap-2">
-            {MACRO_SPLIT_OPTIONS.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                onClick={() => setMacroSplitPreference(o.id)}
-                className={`rounded-2xl border-2 px-4 py-3 text-left transition-colors ${
-                  macroSplitPreference === o.id
-                    ? "border-[#2563EB] bg-blue-50 text-blue-900"
-                    : "border-slate-200 bg-white text-slate-800 hover:border-slate-300"
-                }`}
-              >
-                <span className="block text-sm font-semibold">{o.label}</span>
-                <span className="mt-0.5 block text-xs font-normal text-slate-600">
-                  {o.description}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-        )}
-
-        <section className="space-y-4 border-b border-slate-100 pb-5">
+          <MealSplitEditor />
           <DayBalanceSettings />
-        </section>
+        </SettingsSection>
 
-        <section className="space-y-4 border-b border-slate-100 pb-5">
+        <SettingsSection title="Snacks" summary={snacksSummary(userProfile)}>
+          <SnackSettings />
+          <SnackStylePref value={planningPrefs} onChange={setPlanningPrefs} />
+        </SettingsSection>
+
+        <SettingsSection title="How I eat" summary={howIEatSummary(userProfile)}>
+          <HowIEatSettings
+            onApplied={(p) =>
+              setPlanningPrefs((prev) => ({
+                ...prev,
+                cookingEventsPerWeek: p.cookingEventsPerWeek ?? prev.cookingEventsPerWeek,
+                maxPrepMinutes: p.maxPrepMinutes === undefined ? prev.maxPrepMinutes : p.maxPrepMinutes,
+                maxLeftoverStreakDays: p.maxLeftoverStreakDays ?? prev.maxLeftoverStreakDays,
+                weeklyMealPrepSlot: p.weeklyMealPrepSlot ?? prev.weeklyMealPrepSlot,
+              }))
+            }
+          />
+        </SettingsSection>
+
+        <SettingsSection title="Cooking and shopping" summary={cookingSummary(userProfile)}>
+          <CookingShoppingSection value={planningPrefs} onChange={setPlanningPrefs} hideTitle />
+        </SettingsSection>
+
+        <SettingsSection title="Foods I like" summary={likesSummary(userProfile)}>
+          <LikedProteinsPref value={planningPrefs} onChange={setPlanningPrefs} />
           <CuisinePreferenceSection selected={preferredCuisines} onChange={setPreferredCuisines} />
-        </section>
+        </SettingsSection>
 
-        <PersonalizationSettings />
+        <SettingsSection title="Foods to avoid" summary={avoidSummary(userProfile)}>
+          <AvoidList items={avoided} onRemove={removeAvoided} onAdd={addAvoided} />
+          <SkippedProteinsPref value={planningPrefs} onChange={setPlanningPrefs} />
+        </SettingsSection>
 
-        <HowIEatSettings
-          onApplied={(p) =>
-            setPlanningPrefs((prev) => ({
-              ...prev,
-              cookingEventsPerWeek: p.cookingEventsPerWeek ?? prev.cookingEventsPerWeek,
-              maxPrepMinutes: p.maxPrepMinutes === undefined ? prev.maxPrepMinutes : p.maxPrepMinutes,
-              maxLeftoverStreakDays: p.maxLeftoverStreakDays ?? prev.maxLeftoverStreakDays,
-              weeklyMealPrepSlot: p.weeklyMealPrepSlot ?? prev.weeklyMealPrepSlot,
-            }))
-          }
-        />
-
-        <DisplaySettings />
-
-        <ScanSettings />
-
-        <section className="space-y-3 border-b border-slate-100 pb-5">
-          <h3 className="text-base font-semibold text-slate-900">Check-in</h3>
-          <p className="text-sm text-slate-600">
-            Optional — open anytime to refine your calorie target, food preferences, and meal
-            planning experience. All responses are saved to your profile.
-          </p>
-          {lastFeedbackSubmittedAt && (
-            <p className="text-xs text-slate-500">
-              Last check-in:{" "}
-              {new Date(lastFeedbackSubmittedAt).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
-              {adaptiveTdeeEstimate != null &&
-                ` · Personal TDEE ~${adaptiveTdeeEstimate.toLocaleString()} kcal`}
-            </p>
-          )}
-          <FeedbackCheckInButton variant="card" onOpen={() => setFeedbackOpen(true)} />
-        </section>
-
-        <section className="space-y-3 pt-5">
-          <h3 className="text-base font-semibold text-slate-900">Household size</h3>
+        <SettingsSection title="Household" summary={householdSummary(userProfile)}>
           <HouseholdPicker
             adults={adults}
             childrenCount={childrenCount}
@@ -434,9 +434,55 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               avoidCustom={householdAvoidCustom}
               onAvoidChipsChange={setHouseholdAvoidChips}
               onAvoidCustomChange={setHouseholdAvoidCustom}
+              avoidList={
+                <AvoidList
+                  items={avoidItems([], householdAvoidCustom)}
+                  onRemove={(key) => setHouseholdAvoidCustom((c) => customTokens(c).filter((w) => `word:${w}` !== key).join(", "))}
+                  onAdd={(words) => {
+                    setHouseholdAvoidChips((c) => c.filter((id) => id !== "none"));
+                    setHouseholdAvoidCustom((c) => [...new Set([...customTokens(c), ...words])].join(", "));
+                  }}
+                />
+              }
             />
           )}
-        </section>
+        </SettingsSection>
+
+        <SettingsSection title="Display" summary={displaySummary(display)}>
+          <DisplaySettings />
+        </SettingsSection>
+
+        <SettingsSection title="Personalization" summary={personalizationSummary(userProfile)}>
+          <PersonalizationSettings />
+        </SettingsSection>
+
+        <SettingsSection title="Scanning" summary={scanSummary(scanCorrections)}>
+          <ScanSettings />
+        </SettingsSection>
+
+        <SettingsSection title="Check-in" summary={checkInSummary(lastFeedbackSubmittedAt)}>
+          <p className="text-sm text-slate-600">
+            Optional — open anytime to refine your calorie target, food preferences, and meal
+            planning experience. All responses are saved to your profile.
+          </p>
+          {lastFeedbackSubmittedAt && (
+            <p className="text-xs text-slate-500">
+              Last check-in:{" "}
+              {new Date(lastFeedbackSubmittedAt).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
+              {adaptiveTdeeEstimate != null &&
+                ` · Personal TDEE ~${adaptiveTdeeEstimate.toLocaleString()} kcal`}
+            </p>
+          )}
+          <FeedbackCheckInButton variant="card" onOpen={() => setFeedbackOpen(true)} />
+        </SettingsSection>
+
+        <SettingsSection title="Account and sync" summary={accountSummary(signedIn, syncStatusText(syncStatus, lastSyncedAt))}>
+          <AccountSection />
+        </SettingsSection>
 
         <p className="mt-6 text-center text-xs text-slate-500">Changes save as you make them.</p>
         <button

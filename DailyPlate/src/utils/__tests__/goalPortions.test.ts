@@ -15,8 +15,7 @@ import {
   nutritionForGrams,
 } from "@/utils/ingredientNutrition";
 import { fitNotice, sizeMealToTarget } from "@/utils/mealPortions";
-import { stepsWithAmounts } from "@/utils/prepSteps";
-import { createPlannedMeal, resolveRecipeIngredients, resolveRecipeInstructions } from "@/utils/recipeDisplay";
+import { createPlannedMeal, resolveRecipeIngredients } from "@/utils/recipeDisplay";
 
 function target(kcal: number): DailyTargets {
   const protein = Math.round((kcal * 0.3) / 4);
@@ -167,14 +166,5 @@ describe("fit notice threshold", () => {
   it("Teriyaki fits a 600 kcal target after sizing", () => {
     const sized = sizeMealToTarget(createPlannedMeal("dinner", teriyaki), target(600));
     expect(sized.portion!.fits).toBe(true);
-  });
-});
-
-describe("prep steps", () => {
-  it("puts the scaled amounts inline", () => {
-    const lines = portionLines(teriyakiIngredients, solveRoleMultipliers(teriyakiIngredients, target(600)));
-    const steps = stepsWithAmounts(resolveRecipeInstructions(teriyaki), lines).join(" ");
-    expect(steps).toMatch(/Brown \d+ g turkey/);
-    expect(steps).toMatch(/\d+ tbsp teriyaki sauce/);
   });
 });

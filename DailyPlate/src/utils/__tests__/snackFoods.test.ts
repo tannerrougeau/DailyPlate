@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { BerryOffers } from "@/components/SnackSettings";
+import { BerryOffers } from "@/components/FoodListBox";
 import { mealCardActions } from "@/utils/mealActions";
 import { BERRIES, saysBerries, snackFoodFrom } from "@/utils/snackFoodPick";
 import { pickedSnackFoods, pickedSnackMeal, pickedSnackText, snackForTurn } from "@/utils/snackFoods";

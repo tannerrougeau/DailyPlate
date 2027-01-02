@@ -93,9 +93,10 @@ describe("Item 72: speaking Describe it (L10)", () => {
     }
   });
 
-  it("every Describe it box has it: Swap, Add meal, Add snack, and Anything else?", () => {
+  it("every Describe it box has it: Swap, Add meal, Add snack, Anything else?, and the lists in Settings (Q8)", () => {
     const read = (f: string) => readFileSync(new URL(`../../components/${f}`, import.meta.url), "utf8");
     for (const f of ["SwapMealSheet.tsx", "AddMealSheet.tsx", "AddSnackSheet.tsx"]) expect(read(f), f).toContain("<MealBuilder");
-    expect(read("MealBuilder.tsx").split("<MicButton describe={describe}")).toHaveLength(3);
+    expect(read("MealBuilder.tsx").split("<MicButton mic={describe.mic}")).toHaveLength(3);
+    expect(read("FoodListBox.tsx")).toContain("<MicButton mic={mic}");
   });
 });

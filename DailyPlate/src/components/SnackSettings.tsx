@@ -1,44 +1,31 @@
-import { useState } from "react";
 import { X } from "lucide-react";
 import { choiceChip } from "@/components/choiceChip";
-import { FoodSearchPanel } from "@/components/FoodSearchPanel";
+import { FoodListBox } from "@/components/FoodListBox";
 import { useAppStore } from "@/store/useAppStore";
-import type { FoodItem } from "@/utils/foodTypes";
-import { BERRIES, findBerry, saysBerries, withUnit } from "@/utils/snackFoodPick";
+import type { FoodMatch } from "@/utils/foodList";
+import { withUnit } from "@/utils/snackFoodPick";
 import { snackUnitText, type SnackFood } from "@/utils/snackFoods";
 
 const NONE: SnackFood[] = [];
-const FAILED = "Couldn't get that food's portions. Check your connection and try again.";
 
 /** Settings → Snacks (F7): any snack, or only the foods the user picks. Applies right away. */
 export function SnackSettings() {
   const from = useAppStore((s) => s.userProfile?.snackFrom) ?? "any";
   const foods = useAppStore((s) => s.userProfile?.snackFoods) ?? NONE;
   const setSnackFoods = useAppStore((s) => s.setSnackFoods);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  /** A new search box after each food added. */
-  const [added, setAdded] = useState(0);
 
-  async function add(find: () => Promise<SnackFood | null>) {
-    if (busy) return;
-    setBusy(true);
-    setMessage(null);
-    const food = await find().catch(() => null);
-    setBusy(false);
-    if (!food) return setMessage(FAILED);
+  /** Each with its usual unit from USDA; the ones without one stay to change. */
+  async function add(matches: FoodMatch[]): Promise<FoodMatch[]> {
+    const found = await Promise.all(matches.map((m) => withUnit(m.food!, m.name).catch(() => null)));
+    const added = found.filter((f) => f != null);
     const now = useAppStore.getState().userProfile?.snackFoods ?? NONE;
-    setSnackFoods("picked", [...now.filter((f) => f.id !== food.id), food]);
-    setMessage(`${food.name} added.`);
-    setAdded((n) => n + 1);
+    if (added.length > 0) setSnackFoods("picked", [...now.filter((f) => !added.some((a) => a.id === f.id)), ...added]);
+    return matches.filter((_, i) => found[i] == null);
   }
 
   return (
     <section className="space-y-3">
-      <div>
-        <h3 className="text-lg font-semibold text-slate-900">Snacks</h3>
-        <p className="text-sm text-slate-500">Plan snacks from:</p>
-      </div>
+      <p className="text-sm text-slate-500">Plan snacks from:</p>
       <div className="flex flex-wrap gap-2">
         {(
           [
@@ -69,10 +56,7 @@ export function SnackSettings() {
                     type="button"
                     aria-label={`Remove ${f.name}`}
                     className="flex h-11 w-11 shrink-0 items-center justify-center text-slate-400"
-                    onClick={() => {
-                      setMessage(null);
-                      setSnackFoods("picked", foods.filter((x) => x.id !== f.id));
-                    }}
+                    onClick={() => setSnackFoods("picked", foods.filter((x) => x.id !== f.id))}
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>
@@ -80,35 +64,9 @@ export function SnackSettings() {
               ))}
             </ul>
           )}
-          <FoodSearchPanel
-            key={added}
-            noLabel
-            paged
-            secondary
-            onPick={(food: FoodItem) => void add(() => withUnit(food))}
-            first={(query) => saysBerries(query) && <BerryOffers disabled={busy} onPick={(b) => void add(() => findBerry(b))} />}
-          />
-          <p role="status" className="text-sm text-slate-600">
-            {busy ? "Adding…" : message}
-          </p>
+          <FoodListBox kind="snack" placeholder="kiwi, apples and berries" onAdd={add} />
         </>
       )}
     </section>
-  );
-}
-
-/** "berries" can be several foods, so it asks which. */
-export function BerryOffers({ disabled, onPick }: { disabled?: boolean; onPick: (berry: (typeof BERRIES)[number]) => void }) {
-  return (
-    <div className="mt-2" aria-label="Which berries?" role="group">
-      <p className="text-xs text-slate-500">Which berries?</p>
-      <div className="mt-1 flex flex-wrap gap-2">
-        {BERRIES.map((b) => (
-          <button key={b.label} type="button" disabled={disabled} className={choiceChip(false)} onClick={() => onPick(b)}>
-            {b.label}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

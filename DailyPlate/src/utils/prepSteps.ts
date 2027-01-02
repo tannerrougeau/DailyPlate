@@ -1,9 +1,9 @@
 import type { PortionLine } from "@/utils/goalPortions";
-import { cookedPerMeasured, firstIngredientOption, normalizeUnit } from "@/utils/ingredientNutrition";
+import { cookedPerMeasured, normalizeUnit } from "@/utils/ingredientNutrition";
 import { formatPracticalQty } from "@/utils/practicalScaling";
 
-/** Amount to put inline in a step, e.g. "210 g", "3", "2 tbsp", "195 g cooked". */
-export function inlineAmount(line: PortionLine): string | null {
+/** An amount in words for a prep tip, e.g. "210 g", "3", "2 tbsp", "195 g cooked". */
+function inlineAmount(line: PortionLine): string | null {
   const ing = line.ingredient;
   const unit = normalizeUnit(ing.unit);
   if (line.grams == null) return null;
@@ -20,61 +20,6 @@ export function inlineAmount(line: PortionLine): string | null {
     return `${Math.round(line.nutritionGrams / 5) * 5} g cooked`;
   }
   return `${line.grams} g`;
-}
-
-const STOP = new Set(["and", "with", "or", "the", "optional", "fresh", "plain", "low", "fat", "lean", "large", "medium", "small"]);
-
-function cleanName(name: string): string {
-  return firstIngredientOption(name)
-    .replace(/\([^)]*\)/g, " ")
-    .toLowerCase()
-    .replace(/[^a-z\s-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** Phrases to look for in steps, longest first: full name, last two words, last word. */
-function candidatePhrases(name: string): string[] {
-  const words = cleanName(name).split(" ").filter((w) => w.length > 1 && !STOP.has(w));
-  const out: string[] = [];
-  if (words.length >= 1) out.push(words.join(" "));
-  if (words.length >= 3) out.push(words.slice(-2).join(" "));
-  if (words.length >= 2) out.push(words[words.length - 1]!);
-  return [...new Set(out)].filter((p) => p.length >= 3);
-}
-
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/**
- * Put each ingredient's batch amount before its first mention in the steps ("Brown 210 g turkey").
- * A phrase shared by two ingredients, or a mention that already has a number, is left alone.
- */
-export function stepsWithAmounts(steps: string[], lines: PortionLine[]): string[] {
-  const phraseOwners = new Map<string, number>();
-  const perLine = lines.map((l) => candidatePhrases(l.ingredient.name));
-  for (const phrases of perLine) {
-    for (const p of phrases) phraseOwners.set(p, (phraseOwners.get(p) ?? 0) + 1);
-  }
-  const out = [...steps];
-  lines.forEach((line, i) => {
-    const amount = inlineAmount(line);
-    if (!amount) return;
-    for (const phrase of perLine[i]!) {
-      if ((phraseOwners.get(phrase) ?? 0) > 1) continue;
-      const re = new RegExp(`\\b${escapeRe(phrase)}\\b`, "i");
-      const stepIndex = out.findIndex((s) => re.test(s));
-      if (stepIndex < 0) continue;
-      const step = out[stepIndex]!;
-      const m = re.exec(step)!;
-      const before = step.slice(Math.max(0, m.index - 10), m.index);
-      if (/\d|⅛|½|¼|¾|⅓|⅔/.test(before)) return;
-      out[stepIndex] = `${step.slice(0, m.index)}${amount} ${step.slice(m.index)}`;
-      return;
-    }
-  });
-  return out;
 }
 
 export type PrepTip = { id: string; title: string; detail: string };

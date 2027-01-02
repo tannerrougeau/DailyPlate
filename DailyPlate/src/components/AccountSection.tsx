@@ -74,7 +74,7 @@ export function AccountSection({ onSignedOut }: { onSignedOut?: () => void }) {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-base font-semibold text-slate-900">Account</h3>
+
       <div className="text-sm text-slate-600">
         <p>Signed in as {authSession.email}</p>
         <p className={status === "notSynced" ? "font-medium text-amber-700" : undefined} role="status">

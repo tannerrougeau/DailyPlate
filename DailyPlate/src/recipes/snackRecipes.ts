@@ -19,7 +19,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Peanut butter", quantity: 2, unit: "tbsp", category: "Pantry" },
     ],
     instructions: [
-      "Slice the apple and serve with peanut butter for dipping.",
+      "Slice the apple and serve with the peanut butter for dipping.",
     ],
   },
   {
@@ -39,8 +39,8 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Mixed berries", quantity: 0.75, unit: "cup", category: "Produce" },
     ],
     instructions: [
-      "Use store-bought hard-boiled eggs, or simmer eggs 10–12 minutes, cool, and peel.",
-      "Serve with a handful of berries.",
+      "Simmer the eggs 10–12 minutes, cool, and peel, or use store-bought ones.",
+      "Serve with the berries.",
     ],
   },
   {
@@ -60,7 +60,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Hummus", quantity: 4, unit: "tbsp", category: "Pantry" },
     ],
     instructions: [
-      "Dip carrot sticks in hummus.",
+      "Dip the carrot sticks in the hummus.",
     ],
   },
   {
@@ -78,9 +78,7 @@ export const snackRecipes: RecipeSource[] = [
     ingredients: [
       { name: "Banana", quantity: 1, unit: "medium", category: "Produce" },
     ],
-    instructions: [
-      "Slice the banana.",
-    ],
+    instructions: [],
     variationDetails: [
       {
         id: "almond-butter",
@@ -88,7 +86,10 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Almond butter", quantity: 1.5, unit: "tbsp", category: "Pantry" },
         ],
-        instructions: ["Spread or dip with almond butter."],
+        instructions: [
+          "Slice the banana.",
+          "Spread or dip with the almond butter.",
+        ],
       },
       {
         id: "peanut-butter",
@@ -96,7 +97,10 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Peanut butter", quantity: 1.5, unit: "tbsp", category: "Pantry" },
         ],
-        instructions: ["Spread or dip with peanut butter."],
+        instructions: [
+          "Slice the banana.",
+          "Spread or dip with the peanut butter.",
+        ],
       },
     ],
   },
@@ -117,7 +121,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Cheese slices", quantity: 1, unit: "oz", category: "Dairy" },
     ],
     instructions: [
-      "Roll turkey around cheese and slice if you like.",
+      "Roll the turkey around the cheese, and slice if you like.",
     ],
   },
   {
@@ -138,7 +142,8 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Salt", quantity: 1, unit: "pinch", category: "Spices" },
     ],
     instructions: [
-      "Steam or microwave edamame until hot. Season with salt.",
+      "Steam or microwave the edamame until hot.",
+      "Season with the salt.",
     ],
   },
   {
@@ -160,7 +165,7 @@ export const snackRecipes: RecipeSource[] = [
     ],
     instructions: [
       "Halve the cucumber and scoop a shallow channel.",
-      "Mix tuna with mayonnaise and spoon into the cucumber.",
+      "Mix the tuna with the mayonnaise and spoon it into the cucumber.",
     ],
   },
   {
@@ -178,9 +183,7 @@ export const snackRecipes: RecipeSource[] = [
     ingredients: [
       { name: "Mixed berries", quantity: 1, unit: "cup", category: "Produce" },
     ],
-    instructions: [
-      "Add berries to a bowl.",
-    ],
+    instructions: [],
     variationDetails: [
       {
         id: "almonds",
@@ -188,7 +191,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Almonds", quantity: 0.25, unit: "cup", category: "Pantry" },
         ],
-        instructions: ["Eat with a small handful of almonds."],
+        instructions: [
+          "Add the berries to a bowl and top with the almonds.",
+        ],
       },
       {
         id: "peanuts",
@@ -196,7 +201,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Peanuts", quantity: 0.25, unit: "cup", category: "Pantry" },
         ],
-        instructions: ["Eat with a small handful of peanuts."],
+        instructions: [
+          "Add the berries to a bowl and top with the peanuts.",
+        ],
       },
       {
         id: "cashews",
@@ -204,7 +211,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Cashews", quantity: 0.25, unit: "cup", category: "Pantry" },
         ],
-        instructions: ["Eat with a small handful of cashews."],
+        instructions: [
+          "Add the berries to a bowl and top with the cashews.",
+        ],
       },
       {
         id: "mixed-nuts",
@@ -212,7 +221,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Mixed nuts", quantity: 0.25, unit: "cup", category: "Pantry" },
         ],
-        instructions: ["Eat with a small handful of mixed nuts."],
+        instructions: [
+          "Add the berries to a bowl and top with the mixed nuts.",
+        ],
       },
     ],
   },
@@ -234,8 +245,9 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Berries", quantity: 0.25, unit: "cup", category: "Produce" },
     ],
     instructions: [
-      "Stir chia into milk and chill at least 2 hours or overnight.",
-      "Top with berries before eating.",
+      "Stir the chia seeds into the milk.",
+      "Chill at least 2 hours or overnight.",
+      "Top with the berries before eating.",
     ],
   },
   {
@@ -255,7 +267,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Peanut butter", quantity: 2, unit: "tbsp", category: "Pantry" },
     ],
     instructions: [
-      "Fill celery grooves with peanut butter.",
+      "Fill the celery grooves with the peanut butter.",
     ],
   },
   {
@@ -278,7 +290,8 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Salt (optional)", quantity: 1, unit: "pinch", category: "Spices" },
     ],
     instructions: [
-      "Toss tomatoes, mozzarella, and basil. Drizzle with 1 tsp olive oil and salt if you like.",
+      "Toss the tomatoes, mozzarella, and basil.",
+      "Drizzle with olive oil, and add the salt if you like.",
     ],
   },
   {
@@ -301,7 +314,10 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Salt", quantity: 1, unit: "pinch", category: "Spices" },
     ],
     instructions: [
-      "Heat oven to 400°F. Pat chickpeas dry, toss with oil and spices, and roast 20–25 minutes until crisp.",
+      "Heat oven to 400°F (200°C).",
+      "Pat the chickpeas dry.",
+      "Toss with olive oil, the paprika, and salt.",
+      "Roast 20–25 minutes until crisp.",
     ],
   },
   {
@@ -325,14 +341,14 @@ export const snackRecipes: RecipeSource[] = [
       { name: "RXBAR or similar nut-and-egg-white bar", quantity: 1, unit: "bar", category: "Pantry" },
     ],
     instructions: [
-      "Unwrap and eat. Whole-food style bar (dates, nuts, egg whites).",
+      "Open and eat.",
     ],
     variationDetails: [
       {
         id: "whole-food-packaged",
         label: "Whole-food bar (packaged)",
         ingredients: [],
-        instructions: ["Typical RXBAR-style label: 210 kcal, 12g protein, 23g carbs, 9g fat."],
+        instructions: [],
         calories: 210,
         protein: 12,
         carbs: 23,
@@ -348,7 +364,7 @@ export const snackRecipes: RecipeSource[] = [
           { name: "Protein bar", quantity: 1, unit: "bar", category: "Pantry" },
         ],
         instructions: [
-          "Typical 60g protein-bar label: 200 kcal, 20g protein, 22g carbs, 7g fat.",
+          "Open and eat.",
         ],
         calories: 200,
         protein: 20,
@@ -381,7 +397,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Mozzarella string cheese", quantity: 1, unit: "stick", category: "Dairy" },
     ],
     instructions: [
-      "Typical label: 80 kcal, 7g protein, 1g carbs, 6g fat per stick.",
+      "Open and eat.",
     ],
   },
   {
@@ -405,7 +421,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Beef jerky", quantity: 1, unit: "oz", category: "Protein" },
     ],
     instructions: [
-      "Typical label: ~80 kcal, 13g protein, 3g carbs, 1.5g fat per 1 oz.",
+      "Open the bag and eat.",
     ],
   },
   {
@@ -429,7 +445,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Mini Babybel cheese", quantity: 1, unit: "wheel", category: "Dairy" },
     ],
     instructions: [
-      "Typical label: 70 kcal, 5g protein, 0g carbs, 6g fat per wheel.",
+      "Peel off the wax and eat.",
     ],
   },
   {
@@ -453,7 +469,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Beef or turkey meat stick", quantity: 1, unit: "stick", category: "Protein" },
     ],
     instructions: [
-      "Typical Chomps-style label: ~90 kcal, 9g protein, 0g carbs, 6g fat.",
+      "Open and eat.",
     ],
   },
   {
@@ -477,7 +493,7 @@ export const snackRecipes: RecipeSource[] = [
       { name: "Protein chips (1 bag)", quantity: 1, unit: "bag", category: "Pantry" },
     ],
     instructions: [
-      "Typical Quest-style label: 140 kcal, 18g protein, 5g carbs, 5g fat per bag.",
+      "Open the bag and eat.",
     ],
   },
   {
@@ -500,15 +516,15 @@ export const snackRecipes: RecipeSource[] = [
     ingredients: [
       { name: "Cottage cheese cup (4 oz)", quantity: 1, unit: "cup", category: "Dairy" },
     ],
-    instructions: [
-      "Open the cottage cheese cup.",
-    ],
+    instructions: [],
     variationDetails: [
       {
         id: "plain",
         label: "Plain",
         ingredients: [],
-        instructions: ["Eat as-is, straight from the cup."],
+        instructions: [
+          "Eat straight from the cup.",
+        ],
         calories: 92,
         protein: 13,
         carbs: 4,
@@ -522,7 +538,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Pineapple chunks", quantity: 0.5, unit: "cup", category: "Produce" },
         ],
-        instructions: ["Spoon pineapple over the cottage cheese."],
+        instructions: [
+          "Spoon the pineapple over the cottage cheese.",
+        ],
         calories: 133,
         protein: 13,
         carbs: 15,
@@ -537,7 +555,9 @@ export const snackRecipes: RecipeSource[] = [
         ingredients: [
           { name: "Mixed berries", quantity: 0.5, unit: "cup", category: "Produce" },
         ],
-        instructions: ["Spoon berries over the cottage cheese."],
+        instructions: [
+          "Spoon the berries over the cottage cheese.",
+        ],
         calories: 125,
         protein: 13,
         carbs: 12,

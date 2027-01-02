@@ -57,12 +57,10 @@ export function saysBerries(query: string): boolean {
 }
 
 /** The plain berry from USDA. Null when search isn't available. */
-export async function findBerry(berry: (typeof BERRIES)[number], deps: Partial<Parameters<typeof searchFoods>[1]> = {}): Promise<SnackFood | null> {
+export async function berryFood(berry: (typeof BERRIES)[number], deps: Partial<Parameters<typeof searchFoods>[1]> = {}): Promise<FoodItem | null> {
   const { remote } = await searchFoods(berry.search, { myFoods: [], ...deps });
   const wanted = foodWords(berry.search).join(" ");
-  const food = remote.find((f) => f.generic && foodWords(f.name).filter((w) => w !== "raw").join(" ") === wanted);
-  if (!food) return null;
-  return withUnit(food, berry.label);
+  return remote.find((f) => f.generic && foodWords(f.name).filter((w) => w !== "raw").join(" ") === wanted) ?? null;
 }
 
 /** A picked food with USDA's portions for it. */

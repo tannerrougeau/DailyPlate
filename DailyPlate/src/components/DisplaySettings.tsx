@@ -12,10 +12,7 @@ export function DisplaySettings() {
 
   return (
     <>
-      <section className="space-y-3 border-b border-slate-100 pb-5" aria-labelledby="display-settings-title">
-        <h3 id="display-settings-title" className="text-base font-semibold text-slate-900">
-          Display
-        </h3>
+      <section className="space-y-3" aria-label="Display">
         <p className="text-sm text-slate-600">
           Choose what shows up. Marking meals eaten, swapping, regenerating and the grocery list are always available.
         </p>
@@ -37,7 +34,7 @@ export function DisplaySettings() {
         </ul>
       </section>
 
-      <section className="space-y-3 border-b border-slate-100 pb-5" aria-labelledby="display-history-title">
+      <section className="space-y-3" aria-labelledby="display-history-title">
         <div className="flex items-center justify-between gap-2">
           <h3 id="display-history-title" className="text-base font-semibold text-slate-900">
             Display history
