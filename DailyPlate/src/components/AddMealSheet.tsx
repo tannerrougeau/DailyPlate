@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { MealSlotId, MealTrackingEntry, PlannedMeal } from "@/types";
+import type { MealSlotId, LogMeal, MealTrackingEntry, PlannedMeal } from "@/types";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { MealBuilder, type FoodListHandle } from "@/components/MealBuilder";
 import { ScanButton } from "@/components/ScanButton";
@@ -32,10 +32,10 @@ export function AddMealSheet({
   openSlots: MealSlotId[];
   /** Add meal: the unlogged planned meals a scan can match (L5). Bought meals have no recipe to match. */
   unloggedMeals?: PlannedMeal[];
-  onLogSlot: (slot: MealSlotId, entry: MealTrackingEntry) => void;
+  onLogSlot: (slot: MealSlotId, entry: MealTrackingEntry, also?: MealTrackingEntry[]) => void;
   /** The scan was the planned meal: logs the recipe itself, not something in its place. */
   onLogPlanned?: (slot: MealSlotId, entry: MealTrackingEntry) => void;
-  onLogExtra: (entry: MealTrackingEntry) => void;
+  onLogExtra: LogMeal;
   onClose: () => void;
 }) {
   useOverlayBack(true, onClose);
@@ -49,9 +49,9 @@ export function AddMealSheet({
   const [plannedLogged, setPlannedLogged] = useState<string | null>(null);
   const logSlot = slot === "extra" || slot === null ? undefined : slot;
 
-  function finish(entry: MealTrackingEntry) {
-    if (slot === "extra") onLogExtra(entry);
-    else if (slot) onLogSlot(slot, entry);
+  function finish(entry: MealTrackingEntry, also?: MealTrackingEntry[]) {
+    if (slot === "extra") onLogExtra(entry, also);
+    else if (slot) onLogSlot(slot, entry, also);
     onClose();
   }
 

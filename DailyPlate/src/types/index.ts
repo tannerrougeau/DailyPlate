@@ -259,6 +259,9 @@ export interface LoggedFood {
   microGaps?: MicroGaps;
 }
 
+/** Logs a meal, and the other foods described with it as lines of their own (B6). */
+export type LogMeal = (entry: MealTrackingEntry, also?: MealTrackingEntry[]) => void;
+
 export interface MealTrackingEntry {
   /** UI label. Prefer source + portionMultiplier for new readers. */
   status: MealTrackingStatus;

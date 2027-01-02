@@ -27,7 +27,7 @@ export function BoughtMealCard({
   dateKey: string;
   target: Pick<DailyTargets, "calories" | "protein">;
   trackingEntry?: MealTrackingEntry;
-  onLog: (entry: MealTrackingEntry | null) => void;
+  onLog: (entry: MealTrackingEntry | null, also?: MealTrackingEntry[]) => void;
   onCookInstead: () => void;
 }) {
   const [searchOpen, setSearchOpen] = useState(false);

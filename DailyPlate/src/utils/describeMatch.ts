@@ -6,7 +6,7 @@
 import type { DescribedFood } from "@/server/describe/types";
 import { brandProducts } from "@/utils/brandMatch";
 import { commonFormIds, isUnaskedSalt } from "@/utils/commonForms";
-import { dishName, hasLeftOut, isLeftOut, leftOut, withoutLeftOut, type LeftOut } from "@/utils/describedDish";
+import { dishName, hasLeftOut, isLeftOut, isSideDish, leftOut, withoutLeftOut, type LeftOut } from "@/utils/describedDish";
 import { sizeParts } from "@/utils/dishParts";
 import { everydayForms, isSauceFor, SAUCE_TBSP, sauceOf, withoutSauce } from "@/utils/everydayForms";
 import type { FoodItem } from "@/utils/foodTypes";
@@ -317,8 +317,9 @@ function refine(text: string, split: DescribedFood[]): CheckedFood[] {
     return { ...f, amount: hit.times * v.amount, unit: v.unit, typical: true };
   });
   // B6: two or more parts are one meal, named after the dish.
-  const ofDish = listed && parts.length > 1 ? dishName(listed.kind, listed.dish) : null;
-  const dish = withSauces(sizedFoods, times).map((f, i) => (ofDish && parts.includes(out[i]!) ? { ...f, dish: ofDish } : f));
+  const inMeal = (f: CheckedFood) => parts.includes(f) && !isSideDish(f.name, Boolean(listed?.sandwich));
+  const ofDish = listed && parts.filter(inMeal).length > 1 ? dishName(listed.kind, listed.dish) : null;
+  const dish = withSauces(sizedFoods, times).map((f, i) => (ofDish && inMeal(out[i]!) ? { ...f, dish: ofDish } : f));
   return withNamedFats(text, dish, dish.filter((_, i) => parts.includes(out[i]!)));
 }
 

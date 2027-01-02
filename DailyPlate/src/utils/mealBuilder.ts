@@ -6,6 +6,7 @@
 import type { AddedLine } from "@/utils/addedMeal";
 import { fdcIdOf, partForGrams, scaledFoodMicros } from "@/utils/micros";
 import { applyPortion } from "@/utils/foodSearch";
+import { isNamedBread } from "@/utils/everydayForms";
 import { shortName } from "@/utils/foodName";
 import type { FoodItem, FoodPortion } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
@@ -99,7 +100,8 @@ export function unitOptions(food: FoodItem, portions: FoodPortion[]): UnitOption
   };
   if (food.generic) {
     for (const p of portions) {
-      const parsed = parseLabel(p.label);
+      // A slice of cooked bacon: "1 medium slice (yield after cooking)".
+      const parsed = parseLabel(p.label.replace(/(?<=\bslice) \(yield after cooking\)$/i, ""));
       // "1 oz yields" is the cooked weight of a raw ounce, and "RACC" is a labeling term.
       if (!parsed || /\b(yields?|RACC|milliliters?)\b/i.test(parsed.unit)) continue;
       if (isWeight(normalizeUnit(parsed.unit.split(",")[0]!))) continue;
@@ -280,11 +282,11 @@ function settleAmount(line: BuilderLine): BuilderLine {
   return { ...line, loading: false, wanted: null, units, amount: String(round2(chosen.amount)), unit: chosen.unit, typical };
 }
 
-/** B1: a medium slice of sourdough is twice a sandwich's usual one (B3), so there the size nearest the usual is picked. */
+/** B1: a bread named by its kind starts on the middle size. Nobody named one: a medium slice twice a sandwich's usual weight (B3) gives way to the nearest size. */
 function dishSlice(wanted: WantedAmount, units: UnitOption[], resolved: { amount: number; unit: string } | null) {
   const gramsOf = (unit: string) => units.find((o) => o.unit === unit)?.grams ?? 0;
   const sizes = sliceSizes(units);
-  if (!resolved || !wanted.typical || !wanted.grams || wanted.size || !sizes.some((s) => s.unit === resolved.unit)) return resolved;
+  if (!resolved || isNamedBread(wanted.name ?? "") || !wanted.typical || !wanted.grams || wanted.size || !sizes.some((s) => s.unit === resolved.unit)) return resolved;
   const each = wanted.grams / resolved.amount;
   if (gramsOf(resolved.unit) <= each * 2) return resolved;
   const unit = sizes.reduce((a, b) => (Math.abs(gramsOf(b.unit) - each) < Math.abs(gramsOf(a.unit) - each) ? b : a)).unit;

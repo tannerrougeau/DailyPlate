@@ -80,6 +80,14 @@ export function addedMealEntry(input: {
   };
 }
 
+/** Other foods described with a dish (B6), each a log of its own. The times differ, since a log is found by its time. */
+export function ownLineEntries(dateKey: string, slot: MealSlotId | undefined, foods: { name: string; lines: AddedLine[] }[], after: string): MealTrackingEntry[] {
+  return foods.map(({ name, lines }, i) => ({
+    ...addedMealEntry({ dateKey, slot, name, lines, made: 1, ate: 1 }),
+    loggedAt: new Date(Date.parse(after) + i + 1).toISOString(),
+  }));
+}
+
 const FLAVOR = /\b(sauce|vinegar|mustard|ketchup|salsa|spices?|seasoning|salt|pepper, black|herbs?|garlic powder|broth|stock)\b/i;
 const DAIRY = /\b(milk|yogurt|cheese|cream|kefir)\b/i;
 const GRAIN = /\b(rice|bread|toast|pasta|noodles?|oats?|oatmeal|tortillas?|quinoa|cereal|bagel|flour|couscous|crackers?)\b/i;

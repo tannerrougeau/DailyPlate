@@ -10,7 +10,7 @@ import { keepInPlace } from "@/utils/scrollAnchor";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { allRecipes } from "@/recipes/recipePool";
 import { useAppStore } from "@/store/useAppStore";
-import type { MealTrackingEntry } from "@/types";
+import type { LogMeal, MealTrackingEntry } from "@/types";
 import { isBeverageRecipe } from "@/utils/beverages";
 import {
   commonSnackItems,
@@ -37,7 +37,7 @@ export function AddSnackSheet({
   /** Calories and protein left today, for the fit line after picking a found food. */
   remaining?: { calories: number; protein: number };
   onClose: () => void;
-  onLogged: (entry: MealTrackingEntry) => void;
+  onLogged: LogMeal;
 }) {
   useOverlayBack(true, onClose);
   const snackLogs = useAppStore((s) => s.snackLogs);
@@ -72,8 +72,8 @@ export function AddSnackSheet({
     [userRecipes],
   );
 
-  function finish(entry: MealTrackingEntry) {
-    onLogged(entry);
+  function finish(entry: MealTrackingEntry, also?: MealTrackingEntry[]) {
+    onLogged(entry, also);
     onClose();
   }
   const log = (item: SnackItem, servings = 1) => finish(snackLogEntry(dateKey, item, servings));
