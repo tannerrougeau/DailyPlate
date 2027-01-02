@@ -95,8 +95,8 @@ describe("yield factors", () => {
     const rice: RecipeIngredient = { name: "Cooked rice", quantity: 1, unit: "cup", category: "Grains" };
     const line = roundPortionLine(rice, 1, "carb");
     expect(line.stateLabel).toBe("dry");
-    expect(line.grams).toBe(60); // 158 g cooked ÷ 2.6 ≈ 61 g → 60 g
-    expect(line.nutritionGrams).toBeCloseTo(60 * 2.6, 6);
+    expect(line.grams).toBe(55); // 156 g cooked ÷ 2.81 ≈ 56 g → 55 g
+    expect(line.nutritionGrams).toBeCloseTo(156, 6);
   });
 });
 

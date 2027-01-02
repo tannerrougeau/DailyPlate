@@ -1410,11 +1410,12 @@ add({
  * role:  protein | carb | fat | vegetable | flavor — default for goal-based portions (recipes can override).
  * state: raw | dry | cooked | as-sold — how the recipe amount is measured.
  * yield: cookedPerRaw = cooked weight ÷ weight as measured (raw or dry). Cooked-state foods
- *        keep the factor so the dry amount can be shown (dry = cooked ÷ cookedPerRaw);
- *        dryCupGrams gives the household measure for that dry amount.
+ *        keep it so the dry amount can be shown. Grains name their entry in src/data/grains.json instead
+ *        of a factor (src/utils/grainYield.ts).
  */
 const MEAT_YIELD_SOURCE =
   "Approximate; typical of USDA Table of Cooking Yields for Meat and Poultry (Release 2, 2014). Verify per cut.";
+const GRAIN_YIELD_SOURCE = "USDA's calories for the dry and cooked entries (src/data/grains.json).";
 const VEG_YIELD_SOURCE =
   "Estimate of sauté moisture loss; not from a USDA table. Applied only in recipes cooked together.";
 
@@ -1479,21 +1480,9 @@ const YIELD_BY_ID = {
   "chicken-thigh-raw-skin": { cookedPerRaw: 0.75, source: MEAT_YIELD_SOURCE },
   "sirloin-raw": { cookedPerRaw: 0.75, source: MEAT_YIELD_SOURCE },
   "salmon-raw": { cookedPerRaw: 0.8, source: MEAT_YIELD_SOURCE },
-  "rice-white-cooked": {
-    cookedPerRaw: 2.6,
-    dryCupGrams: 185,
-    source:
-      "Derived from USDA FoodData Central portion weights: 1 cup dry long-grain rice ≈ 185 g yields ≈ 3 cups cooked at 158 g.",
-  },
-  "pasta-dry": {
-    cookedPerRaw: 2.5,
-    source:
-      "Derived from USDA FoodData Central portion weights: 56 g (2 oz) dry yields ≈ 1 cup cooked at 140 g.",
-  },
-  "protein-pasta-dry": {
-    cookedPerRaw: 2.5,
-    source: "Assumed same as wheat pasta (USDA FoodData Central portion weights).",
-  },
+  "rice-white-cooked": { grain: "rice", source: GRAIN_YIELD_SOURCE },
+  "pasta-dry": { grain: "pasta", source: GRAIN_YIELD_SOURCE },
+  "protein-pasta-dry": { grain: "pasta", source: `Assumed same as wheat pasta. ${GRAIN_YIELD_SOURCE}` },
   "oats-dry": {
     cookedPerRaw: 1,
     source:

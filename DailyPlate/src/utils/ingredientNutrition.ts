@@ -1,4 +1,5 @@
 import catalogJson from "@/data/ingredients.json";
+import { grainYield, type GrainId } from "@/utils/grainYield";
 import type { IngredientCategory, IngredientRole, RecipeIngredient } from "@/types";
 
 export type NutrientVector = {
@@ -22,8 +23,8 @@ export type IngredientRecord = {
   cost?: "low" | "medium" | "high";
   /** How recipe amounts are measured: raw, dry, cooked, or as sold. */
   state?: IngredientState;
-  /** cookedPerRaw = cooked weight ÷ measured weight, with its source. */
-  yield?: { cookedPerRaw: number; source: string; dryCupGrams?: number } | null;
+  /** cookedPerRaw = cooked weight ÷ measured weight, with its source; a grain's comes from USDA's entries for it. */
+  yield?: { cookedPerRaw?: number; grain?: GrainId; source: string } | null;
   /** Bone-in cuts: share of the bought weight that is eaten (nutrition uses only this part). */
   edible?: { fraction: number; source: string } | null;
   /** Set by scripts/fetchUsda.ts: the USDA food the values came from. */
@@ -164,7 +165,8 @@ export function ingredientState(name: string): IngredientState {
 
 /** Cooked weight ÷ measured weight; 1 when the food does not change weight. */
 export function cookedPerMeasured(name: string): number {
-  const y = matchIngredient(name)?.yield?.cookedPerRaw;
+  const from = matchIngredient(name)?.yield;
+  const y = from?.grain ? grainYield(from.grain) : from?.cookedPerRaw;
   return y != null && Number.isFinite(y) && y > 0 ? y : 1;
 }
 

@@ -714,9 +714,8 @@
     "cost": "low",
     "state": "cooked",
     "yield": {
-      "cookedPerRaw": 2.6,
-      "dryCupGrams": 185,
-      "source": "Derived from USDA FoodData Central portion weights: 1 cup dry long-grain rice ≈ 185 g yields ≈ 3 cups cooked at 158 g."
+      "grain": "rice",
+      "source": "USDA's calories for the dry and cooked entries (src/data/grains.json)."
     },
     "usda": {
       "description": "Rice, white, long-grain, regular, enriched, cooked",
@@ -785,8 +784,8 @@
     "cost": "low",
     "state": "dry",
     "yield": {
-      "cookedPerRaw": 2.5,
-      "source": "Derived from USDA FoodData Central portion weights: 56 g (2 oz) dry yields ≈ 1 cup cooked at 140 g."
+      "grain": "pasta",
+      "source": "USDA's calories for the dry and cooked entries (src/data/grains.json)."
     },
     "usda": {
       "description": "Pasta, dry, enriched",
@@ -821,8 +820,8 @@
     "cost": "medium",
     "state": "dry",
     "yield": {
-      "cookedPerRaw": 2.5,
-      "source": "Assumed same as wheat pasta (USDA FoodData Central portion weights)."
+      "grain": "pasta",
+      "source": "Assumed same as wheat pasta. USDA's calories for the dry and cooked entries (src/data/grains.json)."
     }
   },
   {

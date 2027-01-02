@@ -23,7 +23,7 @@ type Food = {
   /** Portion role, measuring state, and yield — set by buildIngredients.mjs; kept as-is on refresh. */
   role?: string;
   state?: string;
-  yield?: { cookedPerRaw: number; source: string; dryCupGrams?: number } | null;
+  yield?: { cookedPerRaw?: number; grain?: string; source: string } | null;
   edible?: { fraction: number; source: string } | null;
   usda?: { description: string; dataType?: string } | null;
   /** Reason this food keeps typed values (wrong or no USDA match). */

@@ -4,7 +4,8 @@
  * one added by name has no unit and covers every row of that food.
  */
 import type { GroceryItem, PantryAmount } from "@/types";
-import { grainCovers, grainGrams, grainOf, grainYield, isDriedBeans, pantryLabel, pantryName } from "@/utils/grains";
+import { grainCovers, grainGrams, grainOf, isDriedBeans, pantryLabel, pantryName } from "@/utils/grains";
+import { grainYield } from "@/utils/grainYield";
 import { foodWords } from "@/utils/foodWords";
 import { firstIngredientOption, gramsPerUnit, normalizeUnit } from "@/utils/ingredientNutrition";
 
