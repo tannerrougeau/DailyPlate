@@ -1,5 +1,5 @@
 import type { MealSlotId, Recipe, RecipeMealSlotId, RecipeVariationDetail } from "@/types";
-import { customTokens, DISLIKE_MATCHERS, mergeFoodAvoidLists } from "@/utils/chipMatching";
+import { customTokens, DISLIKE_MATCHERS, mergeFoodAvoidLists, textHasFood } from "@/utils/chipMatching";
 import { isSnackPlanSlot, recipeSlotForPlanSlot } from "@/utils/planningPrefs";
 import type { BudgetPreference, UserProfile } from "@/types/profile";
 import { resolveRecipeMacros } from "@/utils/recipeDisplay";
@@ -79,16 +79,7 @@ export function variationExcludedByAvoids(
     if (patterns && matchesAny(text, patterns)) return true;
   }
   const tokens = customTokens(custom);
-  if (
-    tokens.some((t) => {
-      if (text.includes(t)) return true;
-      const stem = t.endsWith("s") && t.length > 3 ? t.slice(0, -1) : t;
-      return stem.length >= 3 && text.includes(stem);
-    })
-  ) {
-    return true;
-  }
-  return false;
+  return tokens.some((t) => textHasFood(text, t));
 }
 
 export function allowedVariationDetails(

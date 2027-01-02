@@ -16,8 +16,7 @@ export function PersonalizationSettings() {
   const basic = Boolean(profile.basicMode);
   const paused = isPaused(profile.questionsPausedUntil, new Date());
   return (
-    <section className="space-y-3 border-b border-slate-100 pb-5">
-      <h3 className="text-base font-semibold text-slate-900">Personalization</h3>
+    <section className="space-y-3">
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How DailyPlate works for you">
         {[
           { basic: true, label: "Basic", text: BASIC_TEXT },

@@ -1,5 +1,6 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
-import { Mic, Square, X } from "lucide-react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { X } from "lucide-react";
+import { MicButton, MicHint, useDictation } from "@/components/Dictation";
 import { BuildRow, FoodResults, FoodSearchPanel, LabelEntry } from "@/components/FoodSearchPanel";
 import { DESCRIBE_MAX_CHARS, type DescribedFood } from "@/server/describe/types";
 import { useAppStore } from "@/store/useAppStore";
@@ -48,7 +49,6 @@ import { findSavedCopy } from "@/utils/savedCopy";
 import { matchingSavedMeals, sameName, savedMealEntry, savedMeals, takeSavedMeal, type SavedMeal } from "@/utils/savedMeals";
 import { keepInPlace } from "@/utils/scrollAnchor";
 import { recentSnacks, SNACK_FOOD } from "@/utils/snackItems";
-import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening } from "@/utils/speech";
 
 export type Row =
   /** from: what was described, and the other foods it could be (B1). */
@@ -146,7 +146,7 @@ export function MealBuilder({
       return named ? named.rest : text;
     },
   );
-  const boxed = useBoxMatches(describe.text, Boolean(oneBox) && !describe.busy && !describe.listening);
+  const boxed = useBoxMatches(describe.text, Boolean(oneBox) && !describe.busy && !describe.mic.listening);
   const nextKey = useRef(0);
   /** Foods that come in together share a batch, so the ones added later can be told apart (B6). */
   const nextBatch = useRef(reopened ? 1 : 0);
@@ -770,48 +770,17 @@ function useDescribe(
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const [listening, setListening] = useState(false);
-  const session = useRef<Listening | null>(null);
-  const canTalk = speechRecognizer() != null;
-
-  function stopListening() {
-    session.current?.cancel();
-    session.current = null;
-    setListening(false);
-  }
-  useEffect(() => () => session.current?.cancel(), []);
-
-  /** Speech-to-text into the box, after anything already typed. Nothing is added until the user taps the button. */
-  function toggleMic(box: HTMLElement | null) {
-    if (listening) {
-      session.current?.stop();
-      return;
-    }
-    const Recognition = speechRecognizer();
-    if (!Recognition || busy) return;
-    session.current?.cancel();
-    // The keyboard isn't needed while talking.
-    box?.blur();
-    setMessage(null);
-    setListening(true);
-    session.current = listen(Recognition, {
-      text: (spoken) => setText(withSpoken(text, spoken, DESCRIBE_MAX_CHARS)),
-      end: (problem) => {
-        setListening(false);
-        setMessage(problem);
-      },
-    });
-  }
+  const mic = useDictation({ text, setText, max: DESCRIBE_MAX_CHARS, busy, onMessage: setMessage });
 
   /** Typing wins over speech still arriving. */
   function edit(value: string) {
-    stopListening();
+    mic.cancel();
     setText(value);
   }
 
   async function submit(box: HTMLElement | null) {
     if (busy || text.trim().length < 2) return;
-    stopListening();
+    mic.cancel();
     setMessage(null);
     const rest = takeSaved(text);
     if (rest !== text) setText(rest);
@@ -837,7 +806,7 @@ function useDescribe(
     onFoods(out.foods, text);
   }
 
-  return { text, edit, busy, message, submit, listening, canTalk, toggleMic, canSubmit: !busy && text.trim().length >= 2 };
+  return { text, edit, busy, message, submit, mic, canSubmit: !busy && text.trim().length >= 2 };
 }
 type Describe = ReturnType<typeof useDescribe>;
 
@@ -898,31 +867,6 @@ export function BoxMatches({ query, outcome, onPick, onBuild }: Boxed & { onPick
   );
 }
 
-/** Talk instead of typing (L10). Not shown where the browser has no speech-to-text; MicHint is. */
-function MicButton({ describe, box }: { describe: Describe; box: RefObject<HTMLElement | null> }) {
-  if (!describe.canTalk) return null;
-  const Icon = describe.listening ? Square : Mic;
-  return (
-    <button
-      type="button"
-      onClick={() => describe.toggleMic(box.current)}
-      disabled={describe.busy}
-      aria-label={describe.listening ? "Stop listening" : "Speak"}
-      aria-pressed={describe.listening}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border disabled:opacity-40 ${
-        describe.listening ? "border-[#2563EB] bg-blue-50 text-[#2563EB]" : "border-slate-200 text-slate-600"
-      }`}
-    >
-      <Icon className="h-5 w-5" aria-hidden />
-    </button>
-  );
-}
-
-function MicHint({ describe }: { describe: Describe }) {
-  if (describe.canTalk) return null;
-  return <p className="mt-1 text-xs text-slate-500">{KEYBOARD_MIC_HINT}</p>;
-}
-
 /** "Anything else?": Describe it in one line, always on screen above the total once there are foods. */
 function MoreBox({ describe, matches }: { describe: Describe; matches?: ReactNode }) {
   const boxRef = useRef<HTMLInputElement>(null);
@@ -939,11 +883,11 @@ function MoreBox({ describe, matches }: { describe: Describe; matches?: ReactNod
           value={describe.text}
           onChange={(e) => describe.edit(e.target.value)}
           maxLength={DESCRIBE_MAX_CHARS}
-          placeholder={describe.listening ? "Listening…" : "Anything else?"}
+          placeholder={describe.mic.listening ? "Listening…" : "Anything else?"}
           aria-label="Anything else? Describe more foods"
           className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-base outline-none focus:border-[#2563EB]"
         />
-        <MicButton describe={describe} box={boxRef} />
+        <MicButton mic={describe.mic} box={boxRef} />
         <button
           type="submit"
           disabled={!describe.canSubmit}
@@ -953,7 +897,7 @@ function MoreBox({ describe, matches }: { describe: Describe; matches?: ReactNod
         </button>
       </div>
       {matches}
-      <MicHint describe={describe} />
+      <MicHint mic={describe.mic} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
           {describe.message}
@@ -987,13 +931,13 @@ function DescribeBox({ describe, readyToType, matches, oneBox }: { describe: Des
           maxLength={DESCRIBE_MAX_CHARS}
           rows={2}
           autoFocus={readyToType}
-          placeholder={describe.listening ? "Listening…" : oneBox ? "Type a food to find it, or describe it all: 2 eggs and toast" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
+          placeholder={describe.mic.listening ? "Listening…" : oneBox ? "Type a food to find it, or describe it all: 2 eggs and toast" : "2 scrambled eggs, 4 oz salmon, 1 tbsp olive oil"}
           className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-base font-normal outline-none focus:border-[#2563EB]"
         />
-        <MicButton describe={describe} box={boxRef} />
+        <MicButton mic={describe.mic} box={boxRef} />
       </div>
       {matches}
-      <MicHint describe={describe} />
+      <MicHint mic={describe.mic} />
       {describe.message && (
         <p role="status" className="mt-1 text-xs text-amber-800">
           {describe.message}

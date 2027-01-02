@@ -71,7 +71,7 @@ export function MealSplitEditor() {
   };
 
   return (
-    <section className="space-y-3 border-b border-slate-100 pb-5">
+    <section className="space-y-3">
       <div>
         <h3 className="text-base font-semibold text-slate-900">Meal split</h3>
         <p className="text-sm text-slate-600">How the day's calories are shared between your meals.</p>

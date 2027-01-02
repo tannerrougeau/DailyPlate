@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { HouseholdMember } from "@/types/profile";
 import { DISLIKED_FOOD_CHIPS } from "@/utils/chipMatching";
 import {
@@ -22,6 +23,7 @@ export function HouseholdDetailsSection({
   avoidCustom,
   onAvoidChipsChange,
   onAvoidCustomChange,
+  avoidList,
 }: {
   members: HouseholdMember[];
   onMembersChange: (next: HouseholdMember[]) => void;
@@ -29,6 +31,8 @@ export function HouseholdDetailsSection({
   avoidCustom: string;
   onAvoidChipsChange: (next: string[]) => void;
   onAvoidCustomChange: (next: string) => void;
+  /** Settings: the list with Describe it (Q8), in place of the text field. */
+  avoidList?: ReactNode;
 }) {
   const otherAdults = members
     .map((m, index) => ({ m, index }))
@@ -128,18 +132,20 @@ export function HouseholdDetailsSection({
             </button>
           ))}
         </div>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-500">
-            Other household avoids
-          </span>
-          <input
-            type="text"
-            value={avoidCustom}
-            onChange={(e) => onAvoidCustomChange(e.target.value)}
-            placeholder="e.g. peanuts, shellfish"
-            className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white px-4 text-sm text-slate-900 outline-none focus:border-[#2563EB]"
-          />
-        </label>
+        {avoidList ?? (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-slate-500">
+              Other household avoids
+            </span>
+            <input
+              type="text"
+              value={avoidCustom}
+              onChange={(e) => onAvoidCustomChange(e.target.value)}
+              placeholder="e.g. peanuts, shellfish"
+              className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-white px-4 text-sm text-slate-900 outline-none focus:border-[#2563EB]"
+            />
+          </label>
+        )}
       </section>
     </div>
   );

@@ -52,7 +52,7 @@ export const DISLIKE_MATCHERS: Record<string, RegExp[]> = {
   red_meat: [/beef|steak|lamb|pork(?! chop)/i],
   dairy: [/cheese|cream|milk|butter|yogurt|cottage/i],
   eggs: [/egg/i],
-  gluten: [/wheat|bread|pasta|flour|tortilla|wrap|noodle|gluten/i],
+  gluten: [/wheat|bread|pasta|flour|tortilla|wrap|noodle|gluten|bagel|biscuit|croissant/i],
   soy: [/soy|tofu|tempeh|edamame/i],
   nuts: [/almond|peanut|walnut|cashew|nut butter|pecan/i],
   mushrooms: [/mushroom/i],
@@ -70,10 +70,17 @@ export function customTokens(raw: string): string[] {
     .filter((t) => t.length >= 2);
 }
 
+/** A typed food to avoid in a recipe's words: "apples" also finds "apple". "olives" isn't olive oil. */
+export function textHasFood(text: string, token: string): boolean {
+  if (text.includes(token)) return true;
+  const single = token.endsWith("s") && token.length > 3 ? token.slice(0, -1) : token;
+  return single.length >= 3 && text.replace(/olive oil/g, " ").includes(single);
+}
+
 function recipeMatchesCustomTokens(recipe: Recipe, tokens: string[]): boolean {
   if (tokens.length === 0) return false;
   const text = recipeText(recipe);
-  return tokens.some((t) => text.includes(t));
+  return tokens.some((t) => textHasFood(text, t));
 }
 
 export function recipeFavoriteBoost(
@@ -135,11 +142,7 @@ export function recipeExcludedByDislikeChips(
         if (patterns && matchesAny(text, patterns)) return false;
       }
       if (
-        customTokens(dislikedCustom).some((t) => {
-          if (text.includes(t)) return true;
-          const stem = t.endsWith("s") && t.length > 3 ? t.slice(0, -1) : t;
-          return stem.length >= 3 && text.includes(stem);
-        })
+        customTokens(dislikedCustom).some((t) => textHasFood(text, t))
       ) {
         return false;
       }

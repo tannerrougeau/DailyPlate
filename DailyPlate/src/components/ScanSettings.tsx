@@ -17,8 +17,7 @@ export function ScanSettings() {
   }, [on]);
 
   return (
-    <section className="space-y-2 border-b border-slate-100 pb-5">
-      <h3 className="text-base font-semibold text-slate-900">Scanning</h3>
+    <section className="space-y-2">
       <label className="flex items-start justify-between gap-3">
         <span>
           <span className="block text-sm font-semibold text-slate-800">Help improve scanning</span>

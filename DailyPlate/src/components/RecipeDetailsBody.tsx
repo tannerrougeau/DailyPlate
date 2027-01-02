@@ -20,7 +20,7 @@ import {
   mealPortionLines,
   servingSummary,
 } from "@/utils/mealPortions";
-import { prepTips, stepsWithAmounts } from "@/utils/prepSteps";
+import { prepTips } from "@/utils/prepSteps";
 import { sideLabel, sideLines } from "@/utils/mealSides";
 import { useDisplayPrefs } from "@/hooks/useDisplayPrefs";
 import { NutritionDetails } from "@/components/NutritionDetails";
@@ -124,13 +124,13 @@ export function RecipeDetailsBody({
   const previewIngredients = batchLines
     ? null
     : scaledIngredientsForMeal(recipe, selectedId, mealScale, householdMult, selectedCarbId, selectedFatId);
-  const baseInstructions = resolveRecipeInstructions(
+  // R4: amounts are in the ingredient list, not in the steps.
+  const instructions = resolveRecipeInstructions(
     recipe,
     selectedId,
     selectedCarbId,
     selectedFatId,
   );
-  const instructions = batchLines ? stepsWithAmounts(baseInstructions, batchLines) : baseInstructions;
   const tips = batchLines ? prepTips(batchLines) : [];
   const serveLine = formatHouseholdServesLine(profile, countsOverride);
   const serving = previewMeal ? servingSummary(previewMeal, householdMult) : null;

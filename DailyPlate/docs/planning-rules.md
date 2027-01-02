@@ -92,6 +92,7 @@ Users can tailor a recipe when that keeps them cooking it instead of avoiding it
 - **R1. User versions:** the user can add or remove ingredients or shift a recipe's carb/fat balance for taste. The change is saved as their version; the original stays in the library. *Proposed (with accounts)*
 - **R2. Ask in plain words:** a short request ("less rice, more chicken", "no onions", "creamier") lets the AI propose a changed ingredient list. The user confirms it, and nutrition is recalculated from ingredient data (P1). *Proposed (saves through R1)*
 - **R3. Recipes screen:** the top row starts with All, before Breakfast, and All is picked when the screen opens. Search looks only within the highlighted one; All searches every recipe. *Live*
+- **R4. Short steps:** every recipe's prep has at most 6 steps, each one sentence of about 15 words or fewer. Amounts stay in the ingredient list; steps keep times, temperatures and doneness cues ("cook until the eggs are just set", "chicken to 165°F"). *Live*
 
 ## Fit and fallbacks
 
@@ -116,6 +117,7 @@ Plans get more personal only as fast as the user's own answers and actions take 
 - **Q5. "How I eat" filters:** equipment limits are hard filters; budget ranks recipes by estimated cost per serving; bought meals add nothing to the grocery list. Budget is optional for the user, and its details will get their own rule set later. *Live*
 - **Q6. Next best step:** only after 7 logged days, at most one a week, picking the biggest benefit for the least effort. For an often-skipped meal, offer an easier version before dropping it. *Live*
 - **Q7. Display** changes only through a Yes or Settings. Each change saves a checkpoint, and Simplest view is always available. Messages at the top of Today can be closed with ✕; a closed message comes back only after about a week, and may be replaced by a different one. Every message is short and plain (P8). *Live*
+- **Q8. Settings in sections:** Goal and Current weight stay open at the top (Q1, T9); every other section starts closed, showing its name and a one-line summary of its current values ("Snacks · kiwi, apple, strawberries"), and opens with a tap. Changes still save at once. Lists of foods (snack foods, foods to avoid) have a Describe it box: a plain list, typed or spoken, is split into foods and matched with the food search (L3) for the user to confirm, with no AI call. *Live*
 
 ## Logging and scanning
 

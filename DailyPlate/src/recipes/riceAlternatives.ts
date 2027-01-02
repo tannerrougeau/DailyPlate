@@ -25,16 +25,6 @@ export const RICED_BROCCOLI_MACROS: Record<RiceCupAmount, MacroSlice> = {
   1: { calories: 47, protein: 4, carbs: 8, fat: 0.4 },
 };
 
-export const RICED_CAULIFLOWER_PREP_INSTRUCTIONS = [
-  "Bagged: use store-bought riced cauliflower — microwave or sauté per package until tender and excess moisture evaporates (3–5 minutes).",
-  "From whole: trim 1 small head of cauliflower, pulse florets in a food processor to rice-sized pieces (or grate with a box grater), then sauté in a dry skillet 5–7 minutes until tender.",
-];
-
-export const RICED_BROCCOLI_PREP_INSTRUCTIONS = [
-  "Bagged: use store-bought riced broccoli — microwave or sauté per package until tender and moisture is cooked off (3–5 minutes).",
-  "From whole: pulse raw broccoli florets (stems removed) in a food processor to rice-sized pieces, then sauté in a dry skillet 5–7 minutes until tender-crisp.",
-];
-
 const RICE_NAME_PATTERN = /rice/i;
 const RICE_EXCLUDE_PATTERN = /vinegar|paper|wine|flour/i;
 
@@ -125,18 +115,7 @@ export function applyCarbSwapToInstructions(
   if (carbId === "white-rice") return instructions;
 
   const carbName = carbId === "riced-cauliflower" ? "riced cauliflower" : "riced broccoli";
-  const prep =
-    carbId === "riced-cauliflower"
-      ? RICED_CAULIFLOWER_PREP_INSTRUCTIONS
-      : RICED_BROCCOLI_PREP_INSTRUCTIONS;
-
-  const swapped = instructions.map((step) =>
-    step.replace(/\b(cooked )?(white )?rice\b|\bmicrowave rice\b|\bwarm rice\b/gi, carbName),
-  );
-
-  return [
-    ...swapped,
-    ...prep,
-    `Use prepared ${carbName} as the base instead of rice — lower calories and higher fiber.`,
-  ];
+  const swapped = instructions.map((step) => step.replace(/\b(cooked )?(white )?rice\b(?! (vinegar|paper|wine|flour))/gi, carbName));
+  // R4: one step for it, so a recipe stays within 6.
+  return [`Cook the ${carbName} 3–7 minutes until tender and the moisture is gone.`, ...swapped];
 }
