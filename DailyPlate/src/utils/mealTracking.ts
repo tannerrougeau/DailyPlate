@@ -44,6 +44,9 @@ export function trackingMultiplier(status: MealTrackingStatus): number {
   }
 }
 
+/** How many servings a log is for. */
+export const servingsOf = (e: MealTrackingEntry): number => e.portionMultiplier ?? trackingMultiplier(e.status);
+
 export function macrosForMeal(meal: PlannedMeal): DailyTargets {
   return mealMacrosWithBeverage(meal);
 }

@@ -12,15 +12,16 @@ import { foodWords } from "@/utils/foodWords";
 import { normalizeUnit } from "@/utils/ingredientNutrition";
 import { oilAllowance, oilGrams, type HomeOil } from "@/utils/cookingOil";
 import { dishFloor, sizeFactor, type DishSize } from "@/utils/restaurant";
+import { meatSizes } from "@/utils/meatSizes";
 import { sizeFood } from "@/utils/scan/scanFlow";
 
 /** One choice in a row's unit menu. grams: weight of one, or null for foods without a weight. */
 export type UnitOption = { unit: string; grams: number | null };
 /**
  * name: the food as described ("sushi roll"), to tell a whole item from its parts. grams: about the same amount by
- * weight, used when the food isn't listed in `unit`. size, restaurant: "large", and whether to offer sizes (F6).
+ * weight, used when the food isn't listed in `unit`. usual: a meat's usual ounces (B1). size, restaurant: "large", and whether to offer sizes (F6).
  */
-export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number; size?: "small" | "large"; restaurant?: boolean; offers?: number[] };
+export type WantedAmount = { amount: number | null; unit: string | null; typical?: boolean; name?: string; grams?: number; size?: "small" | "large"; restaurant?: boolean; offers?: number[]; usual?: number };
 
 export type BuilderLine = {
   key: string;
@@ -42,6 +43,10 @@ export type BuilderLine = {
   scanned?: boolean;
   /** Restaurant food (F6): the size chosen, and the amount that is Regular. */
   sizing?: { size: DishSize; regular: number };
+  /** The dish's usual ounces of this meat: the row offers Small, Medium and Large (B1). */
+  meat?: number;
+  /** The user set the amount. */
+  edited?: boolean;
   /** Other amounts to tap: 1 or 2 tbsp of butter on buttered bread (B3). */
   offers?: { amounts: number[]; unit: string };
   /** Why the app added this row: "Restaurants usually cook with more oil…". */
@@ -224,8 +229,19 @@ export function resolveAmount(
  * usual portion (1 cup rice, 1 egg), marked typical so the user checks it (L10).
  */
 function settle(line: BuilderLine): BuilderLine {
-  const settled = withSize(settleAmount(line), line.wanted);
+  const settled = withMeatSize(withSize(settleAmount(line), line.wanted), line.wanted);
   return line.wanted?.offers && settled.unit !== "g" ? { ...settled, offers: { amounts: line.wanted.offers, unit: settled.unit } } : settled;
+}
+
+/** B1: meat starts on Medium (or the size said) unless its amount was given. Its sizes take the place of F6's. */
+function withMeatSize(line: BuilderLine, wanted: WantedAmount | null): BuilderLine {
+  const sizes = wanted?.usual ? meatSizes(wanted.usual) : [];
+  if (!wanted || sizes.length === 0 || !line.units.some((o) => o.unit === "oz" && o.grams)) return line;
+  const { sizing: _f6, ...row } = line;
+  const unit = (wanted.unit ?? "").trim();
+  const given = wanted.amount != null && !(wanted.typical && (!unit || unit === "oz")) && !(wanted.restaurant && wanted.amount === 1 && !unit);
+  if (given) return { ...row, meat: wanted.usual };
+  return { ...row, meat: wanted.usual, amount: String(sizes.find((s) => s.id === (wanted.size ?? "medium"))!.oz), unit: "oz", typical: true };
 }
 
 /** An amount by weight or volume was measured, so a size doesn't change it. */
@@ -251,7 +267,7 @@ export function chooseSize(line: BuilderLine, size: DishSize): BuilderLine {
 
 /** An amount or unit the user set is the regular one from then on. */
 export function editedLine(line: BuilderLine): BuilderLine {
-  return { ...line, typical: false, ...(line.sizing ? { sizing: { size: "regular", regular: Number(line.amount) } } : {}) };
+  return { ...line, typical: false, edited: true, ...(line.sizing ? { sizing: { size: "regular", regular: Number(line.amount) } } : {}) };
 }
 
 /** L10: with USDA's portions in, one of these is far below the dish's usual size, so it can't be what was meant. */

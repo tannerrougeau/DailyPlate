@@ -129,6 +129,8 @@ export type CheckedFood = DescribedFood & {
   /** From a restaurant (F6): its entries come first, and the row offers sizes. */
   restaurant?: boolean;
   size?: "small" | "large";
+  /** The dish's usual ounces of a meat, for its sizes (B1). */
+  usual?: number;
   /** "Greasy", "buttery" or "fried". */
   fat?: FatWord;
   /** The foods listed as parts of one dish: they share one allowance of added fat. */

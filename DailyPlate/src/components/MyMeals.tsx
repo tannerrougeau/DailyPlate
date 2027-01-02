@@ -9,14 +9,15 @@ import { linesTotal } from "@/utils/addedMeal";
 import { fetchPortions } from "@/utils/foodSearch";
 import { addPortions, scannedLine, sizedLine, type BuilderLine } from "@/utils/mealBuilder";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
-import { matchingSavedMeals, savedMeals, type SavedMeal } from "@/utils/savedMeals";
+import type { RecipeCategory } from "@/utils/recipeProteinSource";
+import { matchingSavedMeals, savedMeals, savedMealsIn, type SavedMeal } from "@/utils/savedMeals";
 
 const SHOWN = 4;
 
 /** L9: Recipes → "My meals", the meals saved for tracking only. Not shown until there is one. */
-export function MyMeals({ query, onNotice }: { query: string; onNotice: (text: string) => void }) {
+export function MyMeals({ query, category = "all", onNotice }: { query: string; category?: RecipeCategory; onNotice: (text: string) => void }) {
   const savedSnacks = useAppStore((s) => s.savedSnacks);
-  const meals = useMemo(() => savedMeals(savedSnacks), [savedSnacks]);
+  const meals = useMemo(() => savedMealsIn(savedMeals(savedSnacks), category), [savedSnacks, category]);
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<SavedMeal | null>(null);
   const found = query.trim() ? matchingSavedMeals(query, meals) : meals;

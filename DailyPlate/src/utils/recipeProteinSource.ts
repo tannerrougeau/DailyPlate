@@ -1,7 +1,8 @@
 import type { Recipe, RecipeMealSlotId } from "@/types";
 import { isBeverageRecipe } from "@/utils/beverages";
 
-export type RecipeCategory = RecipeMealSlotId;
+/** all: every recipe (R3). */
+export type RecipeCategory = RecipeMealSlotId | "all";
 export type ProteinSourceFilter =
   | "all"
   | "chicken"
@@ -13,6 +14,7 @@ export type ProteinSourceFilter =
   | "mixed_other";
 
 export const RECIPE_CATEGORY_TABS: { id: RecipeCategory; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "breakfast", label: "Breakfast" },
   { id: "lunch", label: "Lunch" },
   { id: "dinner", label: "Dinner" },
@@ -29,6 +31,8 @@ export const PROTEIN_SOURCE_FILTERS: { id: ProteinSourceFilter; label: string; s
   { id: "vegetarian", label: "Vegetarian / Plant-based", shortLabel: "Veg" },
   { id: "mixed_other", label: "Mixed / Other", shortLabel: "Other" },
 ];
+
+const inTab = (recipe: Recipe, category: RecipeCategory) => !isBeverageRecipe(recipe) && (category === "all" || recipe.mealSlots.includes(category));
 
 function recipeSearchText(recipe: Recipe): string {
   return `${recipe.name} ${(recipe.searchAliases ?? []).join(" ")} ${recipe.ingredients.map((i) => i.name).join(" ")}`.toLowerCase();
@@ -112,7 +116,7 @@ export function filterRecipesForLibrary(
 ): Recipe[] {
   const q = query.trim().toLowerCase();
 
-  let list = recipes.filter((r) => !isBeverageRecipe(r) && r.mealSlots.includes(category));
+  let list = recipes.filter((r) => inTab(r, category));
 
   if (proteinSource !== "all") {
     list = list.filter((r) => getProteinSource(r) === proteinSource);
@@ -129,7 +133,7 @@ export function countRecipesByProtein(
   recipes: Recipe[],
   category: RecipeCategory,
 ): Record<ProteinSourceFilter, number> {
-  const inCategory = recipes.filter((r) => !isBeverageRecipe(r) && r.mealSlots.includes(category));
+  const inCategory = recipes.filter((r) => inTab(r, category));
   const counts: Record<ProteinSourceFilter, number> = {
     all: inCategory.length,
     chicken: 0,

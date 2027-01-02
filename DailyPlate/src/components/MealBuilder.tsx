@@ -7,7 +7,9 @@ import type { DailyTargets, LogMeal, MealSlotId, Recipe } from "@/types";
 import { addedMealEntry, eatenFromPot, linesTotal, ownLineEntries, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import { BOX_SEARCH_DELAY_MS, boxMatches, boxQuery } from "@/utils/boxSearch";
 import { DESCRIBE_MESSAGES, describeMeal } from "@/utils/describeClient";
-import { dishMealName, isSandwichDish, isUsualPart, isWholeDish, splitMeal, type Dish, type NamedFood } from "@/utils/describedDish";
+import type { KeptFood, ReopenedMeal } from "@/utils/eatenMeal";
+import { meatSizes, usualOunces } from "@/utils/meatSizes";
+import { dishMealName, isSandwichDish, isUsualPart, isWholeDish, nameAfterPick, splitMeal, type Dish, type NamedFood } from "@/utils/describedDish";
 import { addedSauce, distinctChoices, isNamedBread, knownPortions, type FoodChoice } from "@/utils/everydayForms";
 import { sizeParts } from "@/utils/dishParts";
 import { shortName } from "@/utils/foodName";
@@ -48,12 +50,12 @@ import { KEYBOARD_MIC_HINT, listen, speechRecognizer, withSpoken, type Listening
 
 type Row =
   /** from: what was described, and the other foods it could be (B1). */
-  | { kind: "food"; key: string; line: BuilderLine; from?: Described }
+  | { kind: "food"; key: string; line: BuilderLine; from?: Described; kept?: Omit<KeptFood, "line"> }
   /** A described food without a sure match: results null while searching. */
   | { kind: "unsure"; key: string; item: CheckedFood; dishKey: string; results: FoodItem[] | null; searching: boolean; build?: Build | null; dish?: Dish };
 
-/** dish: the one it's a part of (B6). picked: from the choices. */
-type Described = { item: CheckedFood; dishKey: string; results: FoodItem[]; dish?: Dish; picked?: boolean };
+/** dish: the one it's a part of (B6). picked: from the choices. called: its name since then. */
+type Described = { item: CheckedFood; dishKey: string; results: FoodItem[]; dish?: Dish; picked?: boolean; called?: string };
 
 /** Lets the sheet's scan add its foods to the list. */
 export type FoodListHandle = { addScanned: (foods: AddedLine[]) => void; hasFoods: () => boolean };
@@ -80,6 +82,7 @@ export function MealBuilder({
   below,
   snack,
   oneBox,
+  reopened,
   ref,
 }: {
   mode?: "log" | "recipe";
@@ -103,6 +106,8 @@ export function MealBuilder({
   snack?: boolean;
   /** Typing a food in Describe it shows matches to tap, in place of the search at the end (Swap). */
   oneBox?: boolean;
+  /** L11: an eaten meal, opened to change what was logged. */
+  reopened?: ReopenedMeal;
   ref?: Ref<FoodListHandle>;
 }) {
   const myFoods = useAppStore((s) => s.myFoods);
@@ -114,9 +119,12 @@ export function MealBuilder({
   const bought = useAppStore((s) => slot != null && isBoughtMeal(s.userProfile, s.slotSourceOverrides, dateKey, slot));
   /** L9: tracking-only meals, for logging only. */
   const meals = useMemo(() => (mode === "log" ? savedMeals(savedSnacks) : []), [mode, savedSnacks]);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [name, setName] = useState("");
-  const [nameTyped, setNameTyped] = useState(false);
+  const [rows, setRows] = useState<Row[]>(() => (reopened?.foods ?? []).map(({ line, ...kept }, i): Row => {
+    const key = `row0.kept${i}`;
+    return { kind: "food", key, line: toFill({ ...scannedLine(key, line), scanned: false }), kept };
+  }));
+  const [name, setName] = useState(reopened?.name ?? "");
+  const [nameTyped, setNameTyped] = useState(Boolean(reopened?.name));
   const [made, setMade] = useState(1);
   // L9 offers to save it; off until the user ticks it.
   const [saveRecipe, setSaveRecipe] = useState(false);
@@ -139,7 +147,7 @@ export function MealBuilder({
   const boxed = useBoxMatches(describe.text, Boolean(oneBox) && !describe.busy && !describe.listening);
   const nextKey = useRef(0);
   /** Foods that come in together share a batch, so the ones added later can be told apart (B6). */
-  const nextBatch = useRef(0);
+  const nextBatch = useRef(reopened ? 1 : 0);
   const newBatch = () => nextBatch.current++;
   const newKey = (batch: number) => `row${batch}.${nextKey.current++}`;
   /** Lines the user moved into or out of the dish. */
@@ -149,6 +157,9 @@ export function MealBuilder({
   const [show, setShow] = useState<[string, string] | null>(null);
   /** The dish in the list, for foods described after it. */
   const dishNow = useRef<Dish | null>(null);
+  /** The same as saidRestaurant, for foods sized before the next render. */
+  const atRestaurant = useRef(false);
+  useEffect(() => fillIn(rows.flatMap((r) => (r.kind === "food" && r.kept ? [r.line] : []))), []);
 
   // Added foods are there to be checked, so bring them into view, moving no further than needed so that
   // Describe it stays at hand for the next foods.
@@ -224,10 +235,13 @@ export function MealBuilder({
 
   /** Rows that already have their amounts; their unit menus and any missing nutrients fill in after. */
   function addLines(ready: BuilderLine[]) {
-    const lines = ready.map((line) => (needsNutrients(line.food) ? { ...line, filling: true } : line));
+    const lines = ready.map(toFill);
     if (lines.length === 0) return;
     setRows((rs) => [...rs, ...lines.map((line): Row => ({ kind: "food", key: line.key, line }))]);
     setShow([lines[0]!.key, lines.at(-1)!.key]);
+    fillIn(lines);
+  }
+  function fillIn(lines: BuilderLine[]) {
     for (const { key, food, filling } of lines) {
       if (!food.generic && !filling) continue;
       void fetchDetails(food).then((details) =>
@@ -252,7 +266,10 @@ export function MealBuilder({
   useImperativeHandle(ref, () => ({ addScanned, hasFoods: () => rows.length > 0 }));
 
   async function addDescribed(split: DescribedFood[], text: string) {
-    if (saysRestaurant(text)) setSaidRestaurant(true);
+    if (saysRestaurant(text)) {
+      setSaidRestaurant(true);
+      atRestaurant.current = true;
+    }
     const items = refineDescribed(text, split);
     // B2: a tomato added to a sandwich is a sandwich's tomato, not a whole one.
     const to = dishNow.current;
@@ -268,7 +285,7 @@ export function MealBuilder({
   /** Foods to look up, added to the list, or in place of the row `replace` (a sandwich's parts). */
   async function addItems(items: CheckedFood[], replace?: string) {
     const batch = replace ? batchOf(replace) : newBatch();
-    const added = items.map((item) => ({ key: newKey(batch), item }));
+    const added = items.map((item) => ({ key: newKey(batch), item: { ...item, usual: usualOunces(item, atRestaurant.current) } }));
     const dishKey = added.find((a) => a.item.part)?.key ?? "";
     const dishOf = (item: CheckedFood, key: string): Dish | undefined =>
       item.dish ? { id: added[0]!.key, name: item.dish } : isWholeDish(item.name) ? { id: key, name: item.name, whole: true } : undefined;
@@ -384,6 +401,8 @@ export function MealBuilder({
   /** My foods is newest first, so save in reverse to keep the list's order in the chips. */
   function rememberFoods() {
     for (const { line } of [...sized].reverse()) {
+      // What was logged before isn't new.
+      if (reopened && batchOf(line.key) === 0) continue;
       const food = savedFood(line);
       // Snack items have their own lists.
       if (food && !food.id.startsWith(SNACK_FOOD) && !isAddedFat(food)) saveMyFood(food);
@@ -491,7 +510,7 @@ export function MealBuilder({
                   <>
                     {r.from && hasSliceSizes(r.from, r.line) && <SliceSizes line={r.line} onChange={(change) => updateLine(r.key, change)} />}
                     {r.from && !(isNamedBread(r.from.item.name) && hasSliceSizes(r.from, r.line)) && (
-                      <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f) => placeDescribed(r.key, f, { ...asEdited(r.from!, r.line), picked: true })} />
+                      <Choices item={r.from.item} results={r.from.results} chosen={r.line.food} onPick={(f, label) => placeDescribed(r.key, f, { ...asEdited(r.from!, r.line), picked: true, called: nameAfterPick(r.from!.item.name, f.name, label) })} />
                     )}
                     {moveButton(i)}
                   </>
@@ -597,7 +616,7 @@ export function MealBuilder({
                   onClick={log}
                   className="min-h-[48px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
                 >
-                  Log
+                  {reopened ? "Save changes" : "Log"}
                 </button>
               ) : (
                 <>
@@ -633,11 +652,11 @@ const namedFoods = (rows: Row[], moves: Record<string, "in" | "out">): NamedFood
     r.kind === "unsure"
       ? { name: r.item.name, group: r.key, batch: batchOf(r.key), dish: r.dish, move: moves[r.key] }
       : {
-          name: r.from?.item.name ?? r.line.food.name,
-          group: ownerKey(r.key),
+          name: r.from?.called ?? r.from?.item.name ?? r.kept?.called ?? r.line.food.name,
+          group: r.kept?.group ?? ownerKey(r.key),
           batch: batchOf(r.key),
-          move: moves[r.key],
-          dish: r.from?.dish ?? dishOfRow(rows, ownerKey(r.key)),
+          move: moves[r.kept?.group ?? r.key],
+          dish: r.from?.dish ?? r.kept?.dish ?? dishOfRow(rows, ownerKey(r.key)),
           extra: isAddedFat(r.line.food) || r.line.note != null,
         },
   );
@@ -679,12 +698,15 @@ export function CookedWith({ value, onChange }: { value: HomeOil; onChange: (v: 
   );
 }
 
-const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams, size: item.size, restaurant: item.restaurant, offers: item.offers });
+const wantedOf = (item: CheckedFood): WantedAmount => ({ amount: item.amount, unit: item.unit, typical: item.typical, name: item.name, grams: item.grams, size: item.size, restaurant: item.restaurant, offers: item.offers, usual: item.usual });
+
+/** A food saved without its nutrients waits for them. */
+const toFill = (line: BuilderLine): BuilderLine => (needsNutrients(line.food) ? { ...line, filling: true } : line);
 
 /** An amount the user changed stays when they pick another choice (P3). */
 function asEdited(from: Described, line: BuilderLine): Described {
   const sized = sizedLine(line);
-  const settled = !line.loading && !line.typical && sized && (from.item.typical || from.item.amount == null);
+  const settled = !line.loading && !line.typical && sized && (line.edited || from.item.typical || from.item.amount == null);
   if (!settled) return from;
   const grams = line.units.find((o) => o.unit === line.unit)?.grams;
   return { ...from, item: { ...from.item, amount: Number(line.amount), unit: line.unit, typical: false, size: undefined, grams: grams ? Math.round(grams * Number(line.amount)) : undefined } };
@@ -1053,6 +1075,26 @@ export function FoodRow({
           )}
         </div>
       )}
+      {!line.loading && line.meat != null && (
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`Size of ${food.name}`}>
+          {meatSizes(line.meat).map(({ id, label, oz }) => {
+            const on = line.unit === "oz" && Number(line.amount) === oz;
+            const size = sizedLine({ ...line, amount: String(oz), unit: "oz" });
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChange((l) => (on ? l : editedLine({ ...l, amount: String(oz), unit: "oz" })))}
+                className={`min-h-[40px] rounded-xl border px-3 text-sm ${on ? "border-[#2563EB] bg-blue-50 font-semibold text-[#2563EB]" : "border-slate-200 text-slate-700"}`}
+              >
+                {label} · {oz} oz
+                {size && <span className="whitespace-nowrap text-xs font-normal tabular-nums text-slate-500"> · {Math.round(linesTotal([size]).calories)} kcal</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!line.loading && line.sizing && (
         <div className="mt-2 flex gap-1.5" role="group" aria-label={`Size of ${food.name}`}>
           {DISH_SIZES.map((s) => (
@@ -1133,7 +1175,7 @@ export function UnsureRow({
       </div>
       {results && results.length > 0 && (
         <div className="mt-2 space-y-1.5">
-          <Choices item={item} results={results} onPick={onPick} />
+          <Choices item={item} results={results} onPick={(f) => onPick(f)} />
           {build && <BuildRow build={build} onBuild={() => onBuild(build)} />}
           <div className="flex flex-wrap gap-x-4">
             <button type="button" aria-expanded={searching} onClick={(e) => keepInPlace(e.currentTarget, onSearch)} className="min-h-[40px] text-sm font-semibold text-[#2563EB]">
@@ -1168,7 +1210,7 @@ const FIRST_CHOICES = 4;
 const MORE_CHOICES = 5;
 
 /** The distinct foods a described one could be (B1): a few at first, "More" for 5 at a time, and a way to hide them. */
-export function Choices({ item, results, chosen, onPick }: { item: CheckedFood; results: FoodItem[]; chosen?: FoodItem; onPick: (food: FoodItem) => void }) {
+export function Choices({ item, results, chosen, onPick }: { item: CheckedFood; results: FoodItem[]; chosen?: FoodItem; onPick: (food: FoodItem, label?: string) => void }) {
   const [open, setOpen] = useState(true);
   const [more, setMore] = useState(0);
   const all = useMemo(() => distinctChoices(item, results).filter((c) => c.food.id !== chosen?.id), [item, results, chosen?.id]);
@@ -1183,7 +1225,7 @@ export function Choices({ item, results, chosen, onPick }: { item: CheckedFood; 
       {open && (
         <div className={chosen ? "flex flex-wrap gap-1.5" : "space-y-1.5"}>
           {all.slice(0, shown).map((c) => (
-            <Choice key={c.food.id} choice={c} item={item} small={Boolean(chosen)} onPick={() => onPick(c.food)} />
+            <Choice key={c.food.id} choice={c} item={item} small={Boolean(chosen)} onPick={() => onPick(c.food, c.usual ? c.label : undefined)} />
           ))}
         </div>
       )}

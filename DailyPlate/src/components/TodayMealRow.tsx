@@ -10,6 +10,8 @@ import { isEatenInstead, mealCardActions } from "@/utils/mealActions";
 import { AddToMealSheet } from "@/components/AddToMealSheet";
 import { FREEZE_NOTE, isFreezerPortion, isLeftoverMeal, LEFTOVER_LABEL } from "@/utils/leftovers";
 import { additionLabel } from "@/utils/freeAdditions";
+import { EatenMealSheet } from "@/components/EatenMealSheet";
+import { isDescribedLog, loggedTitle } from "@/utils/eatenMeal";
 import { MealLines } from "@/components/MealLines";
 import { MealParts } from "@/components/MealParts";
 import { RecipeDetailsBody } from "@/components/RecipeDetailsBody";
@@ -36,7 +38,7 @@ import {
   formatHouseholdServesLine,
   householdMultiplierFor,
 } from "@/utils/household";
-import { foodLogForServings, hasNoNutrition, loggedNutrition, trackingLabel } from "@/utils/mealTracking";
+import { foodLogForServings, formatServings, hasNoNutrition, loggedNutrition, servingsOf, trackingLabel } from "@/utils/mealTracking";
 import { variationIsMealPrep } from "@/utils/mealPrep";
 import { SLOT_LABELS } from "@/utils/planningPrefs";
 import {
@@ -66,6 +68,7 @@ export function TodayMealRow({
   onMealPrep,
   onSized,
   onAteSomethingElse,
+  onEdit,
 }: {
   meal: PlannedMeal;
   dateKey: string;
@@ -84,6 +87,8 @@ export function TodayMealRow({
   onSized?: (message: string, undo: () => void) => void;
   /** Swap → "Describe what you're having": logged in this meal's place; the rest of the day re-sizes. */
   onAteSomethingElse?: LogMeal;
+  /** L11: change what was logged for this eaten meal; the change can also change the plan first. */
+  onEdit?: (change: () => MealTrackingEntry, also?: MealTrackingEntry[]) => void;
 }) {
   const { recipe, slot } = meal;
   const freezer = useAppStore((s) => isFreezerPortion(meal, dateKey, s.dailyPlans));
@@ -91,6 +96,7 @@ export function TodayMealRow({
   const [addOpen, setAddOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [variationId, setVariationId] = useState(() => effectiveVariationId(meal));
   const [carbVariationId, setCarbVariationId] = useState<CarbVariationId>(() =>
@@ -196,10 +202,37 @@ export function TodayMealRow({
         trackingEntry={trackingEntry}
         mealLines={mealLines}
         onRemoveLine={onRemoveLine}
+        onEdit={onEdit}
         onLog={onLog}
         onCookInstead={cookToday}
       />
     );
+  }
+
+  const described = onEdit != null && isDescribedLog(trackingEntry, meal);
+  /** L11: an eaten meal opens like any other, a recipe on its details and a described meal on its parts. */
+  function open() {
+    if (described) {
+      setEditOpen(true);
+      return;
+    }
+    if (checked && !expanded && !detailsOpen) {
+      recordUsage("details");
+      setDetailsOpen(true);
+    }
+    onToggleExpand();
+  }
+  /** Changes to the recipe of an eaten meal change its log too. */
+  function changeRecipe(change: () => void) {
+    if (!checked || !onEdit || !trackingEntry) {
+      change();
+      return;
+    }
+    onEdit(() => {
+      change();
+      const now = useAppStore.getState().dailyPlans[dateKey]?.find((m) => m.slot === slot) ?? meal;
+      return foodLogForServings(dateKey, now, servingsOf(trackingEntry));
+    });
   }
 
   function handleCircle() {
@@ -241,7 +274,8 @@ export function TodayMealRow({
 
         <button
           type="button"
-          onClick={(e) => keepInPlace(e.currentTarget, onToggleExpand)}
+          onClick={(e) => keepInPlace(e.currentTarget, open)}
+          aria-expanded={described ? undefined : expanded}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
           <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-100">
@@ -381,7 +415,7 @@ export function TodayMealRow({
               onClick={() => setAdjustOpen(true)}
               className="text-[11px] font-semibold text-[#2563EB]"
             >
-              Adjust
+              {checked && trackingEntry ? `You ate ${formatServings(servingsOf(trackingEntry))}. Change` : "Adjust"}
             </button>
           </div>
           {meal.sides?.length ? (
@@ -435,7 +469,7 @@ export function TodayMealRow({
               value={resolveBeverage(meal.beverageId).id}
               aria-label="Drink"
               onChange={(e) =>
-                setMealBeverage(dateKey, slot, e.target.value as BeverageId)
+                changeRecipe(() => setMealBeverage(dateKey, slot, e.target.value as BeverageId))
               }
               className="min-w-0 flex-1 truncate rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
             >
@@ -498,17 +532,17 @@ export function TodayMealRow({
                 variationId={variationId}
                 onVariationChange={(id) => {
                   setVariationId(id);
-                  setMealVariation(dateKey, slot, id);
+                  changeRecipe(() => setMealVariation(dateKey, slot, id));
                 }}
                 carbVariationId={carbVariationId}
                 onCarbVariationChange={(id) => {
                   setCarbVariationId(id);
-                  setMealCarbVariation(dateKey, slot, id);
+                  changeRecipe(() => setMealCarbVariation(dateKey, slot, id));
                 }}
                 fatVariationId={fatVariationId}
                 onFatVariationChange={(id) => {
                   setFatVariationId(id);
-                  setMealFatVariation(dateKey, slot, id);
+                  changeRecipe(() => setMealFatVariation(dateKey, slot, id));
                 }}
                 householdMult={householdMult}
                 userProfile={userProfile}
@@ -552,10 +586,25 @@ export function TodayMealRow({
           title={mealDisplayName(meal)}
           servingGrams={serving?.grams ?? null}
           current={trackingEntry?.portionMultiplier}
-          onChoose={(servings) => onLog(foodLogForServings(dateKey, meal, servings))}
+          onChoose={(servings) => (checked && onEdit ? onEdit(() => foodLogForServings(dateKey, meal, servings)) : onLog(foodLogForServings(dateKey, meal, servings)))}
           onClose={() => setAdjustOpen(false)}
         />
       )}
+      {editOpen &&
+        trackingEntry &&
+        onEdit &&
+        createPortal(
+          <EatenMealSheet
+            entry={trackingEntry}
+            title={loggedTitle(trackingEntry, meal)}
+            also={mealLines}
+            dateKey={dateKey}
+            slot={slot}
+            onSave={(entry, also) => onEdit(() => entry, also)}
+            onClose={() => setEditOpen(false)}
+          />,
+          document.body,
+        )}
       {addOpen && createPortal(<AddToMealSheet dateKey={dateKey} slot={slot} onClose={() => setAddOpen(false)} />, document.body)}
       {swapOpen &&
         createPortal(

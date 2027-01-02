@@ -28,7 +28,7 @@ import {
 export function RecipesScreen() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Recipe | null>(null);
-  const [category, setCategory] = useState<RecipeCategory>("breakfast");
+  const [category, setCategory] = useState<RecipeCategory>("all");
   const [proteinSource, setProteinSource] = useState<ProteinSourceFilter>("all");
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -67,7 +67,8 @@ export function RecipesScreen() {
     [library, category, proteinSource, query],
   );
 
-  const categoryLabel = RECIPE_CATEGORY_TABS.find((t) => t.id === category)?.label ?? category;
+  /** "breakfast ", or nothing for All. */
+  const categoryWord = category === "all" ? "" : `${RECIPE_CATEGORY_TABS.find((t) => t.id === category)!.label.toLowerCase()} `;
 
   if (selected) {
     return (
@@ -142,11 +143,11 @@ export function RecipesScreen() {
         />
       )}
 
-      <MyMeals query={query} onNotice={setSaveNotice} />
+      <MyMeals query={query} category={category} onNotice={setSaveNotice} />
 
       {/* Meal category */}
       <section aria-label="Meal category" className="mb-3 card-surface p-1.5">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-1">
           {RECIPE_CATEGORY_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -217,8 +218,8 @@ export function RecipesScreen() {
 
       <p className="mb-4 px-0.5 text-xs text-slate-500">
         {filtered.length === 0
-          ? `No ${categoryLabel.toLowerCase()} recipes match`
-          : `${filtered.length} ${categoryLabel.toLowerCase()} recipe${filtered.length === 1 ? "" : "s"}`}
+          ? `No ${categoryWord}recipes match`
+          : `${filtered.length} ${categoryWord}recipe${filtered.length === 1 ? "" : "s"}`}
         {proteinSource !== "all" &&
           ` · ${PROTEIN_SOURCE_FILTERS.find((o) => o.id === proteinSource)?.label}`}
         {filtered.length > 0 && " · sorted A–Z"}

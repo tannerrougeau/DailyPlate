@@ -365,6 +365,12 @@ export function sandwichFoods<T extends DescribedFood>(parts: T[], said: { dish:
   return out;
 }
 
+/** B3: a sandwich's ounces of a meat; null for what it counts otherwise. */
+export function sandwichMeatOunces(name: string, restaurant: boolean): number | null {
+  const food = filling(name.toLowerCase().trim(), true);
+  return food?.unit === "oz" ? ((restaurant && food.atRestaurant) || food.amount) : null;
+}
+
 /** Meats B3 covers that the general kinds of food don't name. */
 const SANDWICH_MEAT = /\b(bacon|sausages?|salami|bologna|pastrami|corned beef|mortadella|pepperoni|prosciutto|lox|nova|meatballs?)$/i;
 /** B3's list, for a food added to a sandwich afterwards: a meat, cheese, avocado, greens, tomato, onion, a spread or a sauce. */

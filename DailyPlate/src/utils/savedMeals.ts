@@ -7,6 +7,7 @@ import type { MealSlotId, MealTrackingEntry, Recipe } from "@/types";
 import { addedMealEntry, eatenFoods, eatenMicros, linesTotal, recipeFromAddedMeal, type AddedLine } from "@/utils/addedMeal";
 import type { FoodItem } from "@/utils/foodTypes";
 import { foodWords } from "@/utils/foodWords";
+import type { RecipeCategory } from "@/utils/recipeProteinSource";
 import { isRestaurantFood, saysRestaurant } from "@/utils/restaurant";
 import type { SavedSnack, SnackItem } from "@/utils/snackItems";
 
@@ -19,6 +20,10 @@ export const isSavedMeal = (s: SavedSnack): s is SavedMeal => (s.meal?.lines?.le
 export function savedMeals(saved: SavedSnack[]): SavedMeal[] {
   return saved.filter(isSavedMeal).sort((a, b) => b.meal.savedAt.localeCompare(a.meal.savedAt));
 }
+
+/** R3: the ones for the highlighted meal on the Recipes screen. */
+export const savedMealsIn = (meals: SavedMeal[], category: RecipeCategory): SavedMeal[] =>
+  category === "all" ? meals : meals.filter((m) => m.meal.slot.replace(/_\d$/, "") === category);
 
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
