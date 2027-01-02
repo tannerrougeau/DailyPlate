@@ -11,3 +11,6 @@ scripts/scan-samples/
 
 # Data exports from the app (personal, kept local)
 dailyplate-export*.json
+
+# Programs and installers, in any folder
+*.[eE][xX][eE]
