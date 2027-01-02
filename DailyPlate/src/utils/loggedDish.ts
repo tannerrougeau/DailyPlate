@@ -35,6 +35,9 @@ function partName(entry: string): string {
   return food !== first ? food : shortName(entry).split(",")[0]!.trim();
 }
 
+/** Days before this showed their foods separately, and past days don't change (D8). */
+const GROUP_FROM = "2027-01-01";
+
 const SANDWICH: Dish = { id: "logged", name: "Sandwich" };
 const isBread = (name: string) => {
   const first = name.split(",")[0]!;
@@ -61,6 +64,7 @@ const MACROS = ["calories", "protein", "carbs", "fat", "fiber"] as const;
 
 /** The foods of a logged meal as a sandwich and the rest; null when they aren't one, or the meal has a name of its own. */
 export function groupLog(entry: MealTrackingEntry, lines: MealTrackingEntry[], title: string): ShownLog | null {
+  if ((entry.date ?? entry.loggedAt) < GROUP_FROM) return null;
   const { base, place } = splitPlace(title);
   const own = entry.foods?.length ? entry.foods : [wholeOf(base, entry)];
   const listed = own.map((f) => shortName(f.name)).join(" + ");
@@ -107,9 +111,9 @@ export function groupLog(entry: MealTrackingEntry, lines: MealTrackingEntry[], t
   };
 }
 
-/** An eaten meal as its card shows it. past: a past day shows its logs as they are (D8). */
-export function shownMeal(meal: PlannedMeal, entry: MealTrackingEntry | undefined, lines: MealTrackingEntry[], past: boolean): { meal: PlannedMeal; entry: MealTrackingEntry | undefined; lines: MealTrackingEntry[] } {
-  const shown = !past && entry && isDescribedLog(entry, meal) && entry.source !== "recipe" ? groupLog(entry, lines, loggedTitle(entry, meal)) : null;
+/** An eaten meal as its card shows it. */
+export function shownMeal(meal: PlannedMeal, entry: MealTrackingEntry | undefined, lines: MealTrackingEntry[]): { meal: PlannedMeal; entry: MealTrackingEntry | undefined; lines: MealTrackingEntry[] } {
+  const shown = entry && isDescribedLog(entry, meal) && entry.source !== "recipe" ? groupLog(entry, lines, loggedTitle(entry, meal)) : null;
   if (!shown) return { meal, entry, lines };
   return { ...shown, meal: isEatenInstead(meal.recipe) ? { ...meal, recipe: { ...meal.recipe, name: shown.entry.note! } } : meal };
 }
@@ -119,7 +123,7 @@ export const shownExtra = (entry: MealTrackingEntry): ShownLog => (!entry.slot &
 
 /** Today for Day details: the same meals as on the cards. */
 export function shownDay(meals: PlannedMeal[], tracking: Record<string, MealTrackingEntry> | undefined, logs: MealTrackingEntry[]) {
-  const shown = meals.map((m) => shownMeal(m, tracking?.[m.slot], linesOfMeal(logs, m.slot), false));
+  const shown = meals.map((m) => shownMeal(m, tracking?.[m.slot], linesOfMeal(logs, m.slot)));
   const slots = new Set(meals.map((m) => m.slot));
   return {
     meals: shown.map((s) => s.meal),

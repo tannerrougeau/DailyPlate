@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Lock, X } from "lucide-react";
-import { MealCard } from "@/components/MealCard";
+import { X } from "lucide-react";
 import { confirmAction, notify } from "@/components/ConfirmHost";
-import { clearDayConfirm, planDaysConfirm, planDaysNotice, replaceDayConfirm } from "@/utils/confirmWords";
+import { DayPlan, formatDayHeading } from "@/components/DayPlan";
+import { planDaysConfirm, planDaysNotice } from "@/utils/confirmWords";
 import { MealPrepSheet } from "@/components/MealPrepSheet";
 import type { PlannedMeal, Recipe } from "@/types";
 import { RollingWeekCalendar } from "@/components/RollingWeekCalendar";
@@ -10,7 +10,6 @@ import { useAppStore } from "@/store/useAppStore";
 import {
   appDay,
   dateKeysInclusive,
-  fromDateKey,
   isDateKeyBefore,
   isDateKeyOnOrAfter,
   rollingVisibleWeeks,
@@ -22,14 +21,6 @@ import { sumPlannedMacros } from "@/utils/generateDayPlan";
 import { useOverlayBack } from "@/hooks/useOverlayBack";
 import { useIsWide } from "@/hooks/useIsWide";
 import { weeklyPrepCapNote } from "@/utils/weeklyMealPrep";
-
-function formatDayHeading(key: string): string {
-  return fromDateKey(key).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 export function PlanScreen() {
   const todayKey = useAppStore((s) => s.todayDateKey);
@@ -48,11 +39,8 @@ export function PlanScreen() {
   const isWide = useIsWide();
   const setSelectedPlanDateKey = useAppStore((s) => s.setSelectedPlanDateKey);
   const generateForDateKeys = useAppStore((s) => s.generateForDateKeys);
-  const generateDay = useAppStore((s) => s.generateDay);
-  const clearDayMeals = useAppStore((s) => s.clearDayMeals);
   const dailyPlans = useAppStore((s) => s.dailyPlans);
   const lockedDays = useAppStore((s) => s.lockedDays);
-  const toggleDayLock = useAppStore((s) => s.toggleDayLock);
 
   const selectedDateSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const visibleDays = useMemo(
@@ -206,7 +194,6 @@ export function PlanScreen() {
           inline={isWide}
           dateKey={selectedDateKey}
           meals={selectedMeals}
-          locked={lockedDays.includes(selectedDateKey)}
           calories={Math.round(sumPlannedMacros(selectedMeals).calories)}
           protein={Math.round(sumPlannedMacros(selectedMeals).protein)}
           targetCalories={targets.calories}
@@ -214,16 +201,6 @@ export function PlanScreen() {
           visibleDays={visibleDays}
           onClose={() => setSelectedPlanDateKey(null)}
           onGoToDay={(key) => setSelectedPlanDateKey(key)}
-          onToggleLock={() => toggleDayLock(selectedDateKey)}
-          onRegenerate={async () => {
-            if (selectedMeals.length > 0 && !(await confirmAction(replaceDayConfirm(formatDayHeading(selectedDateKey))))) return;
-            generateDay(selectedDateKey);
-          }}
-          onClearDay={async () => {
-            if (selectedMeals.length === 0) return;
-            if (!(await confirmAction(clearDayConfirm(formatDayHeading(selectedDateKey))))) return;
-            clearDayMeals(selectedDateKey);
-          }}
           onMealPrep={(recipe, variationId) => setMealPrep({ recipe, variationId })}
         />
         </div>
@@ -246,7 +223,6 @@ function DayDetailSheet({
   inline = false,
   dateKey,
   meals,
-  locked,
   calories,
   protein,
   targetCalories,
@@ -254,14 +230,10 @@ function DayDetailSheet({
   visibleDays,
   onClose,
   onGoToDay,
-  onToggleLock,
-  onRegenerate,
-  onClearDay,
   onMealPrep,
 }: {
   dateKey: string;
   meals: PlannedMeal[];
-  locked: boolean;
   calories: number;
   protein: number;
   targetCalories: number;
@@ -269,9 +241,6 @@ function DayDetailSheet({
   visibleDays: string[];
   onClose: () => void;
   onGoToDay: (key: string) => void;
-  onToggleLock: () => void;
-  onRegenerate: () => void;
-  onClearDay: () => void;
   onMealPrep: (recipe: Recipe, variationId?: string) => void;
   /** Wide screens: render beside the calendar instead of as an overlay. */
   inline?: boolean;
@@ -343,67 +312,7 @@ function DayDetailSheet({
             <X className="h-5 w-5" />
           </button>
         </div>
-        {locked && (
-          <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
-            <Lock className="h-3 w-3" /> Day locked
-          </p>
-        )}
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleLock}
-            className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700"
-          >
-            {locked ? "Unlock Day" : "Lock Day"}
-          </button>
-          {meals.length > 0 && (
-            <button
-              type="button"
-              disabled={locked}
-              onClick={onRegenerate}
-              className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 disabled:opacity-40"
-            >
-              Regenerate
-            </button>
-          )}
-          {meals.length > 0 && (
-            <button
-              type="button"
-              disabled={locked}
-              onClick={onClearDay}
-              className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 disabled:opacity-40"
-            >
-              Remove meals
-            </button>
-          )}
-        </div>
-        {meals.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-5">
-            <p className="text-sm text-slate-500">No meals yet</p>
-            <button
-              type="button"
-              disabled={locked}
-              onClick={onRegenerate}
-              className="mt-3 min-h-[44px] w-full rounded-xl bg-[#2563EB] text-sm font-semibold text-white disabled:opacity-40"
-            >
-              Generate this day
-            </button>
-          </div>
-        ) : (
-          <ul className="space-y-3">
-            {meals.map((meal) => (
-              <li key={meal.slot}>
-                <MealCard
-                  meal={meal}
-                  dateKey={dateKey}
-                  dayMeals={meals}
-                  inlineDetailsDropdown
-                  onMealPrep={onMealPrep}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <DayPlan dateKey={dateKey} meals={meals} onMealPrep={onMealPrep} />
       </section>
     </div>
   );

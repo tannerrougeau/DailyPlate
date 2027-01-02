@@ -40,7 +40,8 @@ import {
   RebalanceOffer,
   calorieFloorText,
 } from "@/components/DayBalanceNotes";
-import { fromDateKey } from "@/utils/date";
+import { OtherDay } from "@/components/OtherDay";
+import { fromDateKey, stepDay } from "@/utils/date";
 import {
   countsFromOverride,
   formatHouseholdChip,
@@ -85,6 +86,7 @@ type Offer =
 
 
 export function TodayScreen() {
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openSettingsOnStart = useAppStore((s) => s.openSettingsOnStart);
   const consumeOpenSettingsRequest = useAppStore((s) => s.consumeOpenSettingsRequest);
@@ -184,7 +186,13 @@ export function TodayScreen() {
   const householdChip = formatHouseholdChip(userProfile, todayCountsOverride);
   const currentCounts = resolveHouseholdCounts(userProfile, todayCountsOverride);
 
-  const viewDate = fromDateKey(todayDateKey);
+  /** D15: the day showing. A new day at 2 am (D14) moves the ends, and a day past them goes back to today. */
+  const viewKey = (pickedDay && stepDay(pickedDay, 0, todayDateKey)) || todayDateKey;
+  const isToday = viewKey === todayDateKey;
+  const goTo = (by: number) => {
+    const next = stepDay(viewKey, by, todayDateKey);
+    return next ? () => setPickedDay(next === todayDateKey ? null : next) : undefined;
+  };
   const mealsForViewDate = mealsForDateKey(
     todayDateKey,
     dailyPlans,
@@ -524,12 +532,18 @@ export function TodayScreen() {
   return (
     <div className="mx-auto max-w-lg px-4 pb-32 pt-3 lg:max-w-5xl lg:pb-12">
       <TodayHeader
-        viewDate={viewDate}
+        viewDate={fromDateKey(viewKey)}
+        onBack={goTo(-1)}
+        onForward={goTo(1)}
+        onToday={isToday ? undefined : () => setPickedDay(null)}
         householdChip={householdChip}
         onHousehold={() => setHouseholdSheetOpen(true)}
         onSettings={() => setSettingsOpen(true)}
       />
 
+      {!isToday && <OtherDay key={viewKey} dateKey={viewKey} />}
+      {isToday && (
+      <>
       {!todayNoteDismissed && (
         <div className="section-gap">
           <TodayMessage onClose={() => dismissUsageNote("today")}>
@@ -782,6 +796,8 @@ export function TodayScreen() {
       )}
       </div>
       </div>
+      </>
+      )}
 
       {openExtra && (
         <EatenMealSheet
